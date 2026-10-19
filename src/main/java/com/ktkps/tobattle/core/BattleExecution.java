@@ -47,6 +47,13 @@ final class BattleExecution {
     void stage(Battle.Stage stage) {
         if (!finished()) { state.stage = stage; publicEvent("stage_changed", Map.of("stage", stage.name(), "turn", Long.toString(state.turn))); }
     }
+    void toggleAttackSkip(Card card) {
+        boolean skip = !combat.attackSkipped(card);
+        long turn = skip ? state.turn : 0;
+        if (card.type() == Type.HERO) state.players.get(card.owner).heroSkippedAttackTurn = turn;
+        else card.skippedAttackTurn = turn;
+        cardEvent(card, "attack_skip_changed", Map.of("card", Long.toString(card.id), "skipped", Boolean.toString(skip)));
+    }
     Card create(UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose) {
         work.step();
         Card card = new Card(++state.nextCard, owner, definition, zone, pose, state.turn);

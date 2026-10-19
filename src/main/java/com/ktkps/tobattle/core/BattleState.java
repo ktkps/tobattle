@@ -11,7 +11,7 @@ final class BattleState {
         final UUID owner;
         final CardDefinition definition;
         int attack, health, maximumHealth, durability, targetPriority;
-        long enteredTurn, attackedTurn;
+        long enteredTurn, attackedTurn, skippedAttackTurn;
         boolean attackAllowed = true, entryAttackAllowed;
         Battle.Zone zone;
         UUID holder;
@@ -25,6 +25,7 @@ final class BattleState {
             Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
+            copy.skippedAttackTurn = skippedAttackTurn;
             copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
             copy.holder = holder;
             return copy;
@@ -43,12 +44,13 @@ final class BattleState {
         }
     }
     static final class Player {
-        long hero, heroAttackedTurn;
+        long hero, heroAttackedTurn, heroSkippedAttackTurn;
         int energy = 1, maximum = 1, cap = 9, creatureLimit = 4, handLimit = 10, fatigue = 1;
         final Map<String, Integer> tokens = new LinkedHashMap<>();
         Player copy() {
             Player copy = new Player();
             copy.hero = hero; copy.heroAttackedTurn = heroAttackedTurn; copy.energy = energy; copy.maximum = maximum;
+            copy.heroSkippedAttackTurn = heroSkippedAttackTurn;
             copy.cap = cap; copy.creatureLimit = creatureLimit; copy.handLimit = handLimit; copy.fatigue = fatigue;
             copy.tokens.putAll(tokens); return copy;
         }

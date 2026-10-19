@@ -128,7 +128,8 @@ public final class BattleAnimator {
     private static void health(ClientBattleState.CardObject object, int health) {
         Battle.Stats stats = object.shown.visibleStats();
         object.present(copy(object.shown, object.shown.zone(), object.shown.pose(), new Battle.Stats(stats.type(), stats.attack(), health,
-                stats.maximumHealth(), stats.durability(), stats.attackAllowed(), stats.entryAttackAllowed(), stats.targetPriority())));
+                stats.maximumHealth(), stats.durability(), stats.attackAllowed(), stats.entryAttackAllowed(), stats.targetPriority(),
+                stats.attackReady(), stats.attackSkipped())));
     }
     private static Battle.CardView copy(Battle.CardView card, Battle.Zone zone, BoardGeometry.Pose pose, Battle.Stats stats) {
         return new Battle.CardView(card.id(), card.controller(), zone, card.visibleDefinition(), stats, pose, card.holder(), card.face(), card.attackTarget());

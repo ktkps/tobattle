@@ -32,6 +32,9 @@ final class CardPainter {
         if (card == null || card.face() == null) return;
         graphics.pose().pushPose(); graphics.pose().translate(925, 215, 120); graphics.pose().scale(1.5f, 1.5f, 1);
         face(graphics, card, viewer, false, 1, false); graphics.pose().popPose();
+        if (card.visibleStats() != null && card.visibleStats().attackSkipped()) {
+            graphics.drawCenteredString(font, "Атака пропущена", 925, 299, 0xFFE4B778);
+        }
         wrapped(graphics, card.face().description(), 870, 310, 115, 18, 0xFFD7DED6);
     }
     private void face(GuiGraphics graphics, Battle.CardView card, UUID viewer, boolean hover, double alpha, boolean hit) {
@@ -62,6 +65,10 @@ final class CardPainter {
             graphics.fill(15, 39, 39, 56, color(0xFF943F3D, alpha)); text(graphics, Integer.toString(value), 27, 43, 0xFFFFFFFF, alpha);
         }
         if (card.holder() != null) graphics.fill(-32, 34, 32, 36, color(0xFFE4B658, alpha));
+        if (stats.attackSkipped()) {
+            graphics.fill(-32, 27, 32, 38, color(0xFF534339, alpha));
+            text(graphics, "ПРОПУСК", 0, 29, 0xFFFFD39A, alpha);
+        }
     }
     private void mini(GuiGraphics graphics, Battle.CardView card, UUID viewer, ClientBattleState.CardObject object, boolean hovered, long now) {
         int w = (int) object.width / 2, h = (int) object.height / 2;
@@ -89,10 +96,17 @@ final class CardPainter {
         }
     }
     void indicator(GuiGraphics graphics, ClientBattleState.CardObject object, boolean ray) {
-        if (object.shown == null || object.shown.attackTarget() == null || object.alpha < .95) return;
+        if (object.shown == null || object.alpha < .95) return;
+        boolean skipped = object.shown.visibleStats() != null && object.shown.visibleStats().attackSkipped();
+        if (!skipped && object.shown.attackTarget() == null) return;
         graphics.pose().pushPose(); graphics.pose().translate(object.x, object.y, 100);
         graphics.pose().mulPose(Axis.ZP.rotationDegrees((float) object.angle));
         float half = (float) (object.width / 2), top = (float) (-object.height / 2 - 4);
+        if (skipped) {
+            line(graphics, -4, top - 8, 4, top, 2, 0xFFE4B778);
+            line(graphics, 4, top - 8, -4, top, 2, 0xFFE4B778);
+            graphics.pose().popPose(); return;
+        }
         line(graphics, -half, top, 0, top - 6, 1.5, 0xFFE8C879);
         line(graphics, 0, top - 6, half, top, 1.5, 0xFFE8C879);
         if (ray) line(graphics, 0, top - 6, 0, top - 150, .7, 0x779EDBD7);

@@ -25,7 +25,8 @@ public final class Battle {
         public Transition { events = List.copyOf(events); }
     }
     public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
-                        boolean attackAllowed, boolean entryAttackAllowed, int targetPriority) {}
+                        boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
+                        boolean attackReady, boolean attackSkipped) {}
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
                            BoardGeometry.Pose pose, UUID holder, Face face, Long attackTarget) {}
     public record Face(String name, String description, int cost) {}
@@ -109,6 +110,22 @@ public final class Battle {
         return error == null ? accept(execution -> new TurnFlow(execution).end()) : refusal(error);
     }
 
+    /** Changes only the voluntary automatic-attack choice for this turn, not effect-imposed attack rules. */
+    public Transition toggleAttackSkip(UUID actor, long cardId, long expectedRevision) {
+        checkThread();
+        String error = activeCommand(actor, expectedRevision);
+        if (error != null) return refusal(error);
+        BattleState.Card card = state.cards.get(cardId);
+        if (card == null || card.zone != Zone.PLAY_AREA || !card.owner.equals(actor)
+                || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO) {
+            return refusal("not_an_allied_character");
+        }
+        if (card.holder != null) return refusal("card_already_held");
+        BattleCombat combat = new BattleCombat(state);
+        if (!combat.attackSkipped(card) && !combat.readyToAttack(card)) return refusal("attack_not_ready");
+        return accept(execution -> execution.toggleAttackSkip(execution.state.cards.get(cardId)));
+    }
+
     /** Both participants can arrange board cards in the active stage; ownership is not a movement lock. */
     public Transition grab(UUID actor, long cardId, long expectedRevision) {
         checkThread(); String error = boardCommand(actor, cardId, expectedRevision);
@@ -188,7 +205,8 @@ public final class Battle {
         BattleCombat combat = new BattleCombat(state);
         return new CardView(card.id, card.owner, card.zone, visible ? card.definition.id() : null,
                 visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
-                        card.attackAllowed, card.entryAttackAllowed, card.targetPriority) : null,
+                        card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
+                        (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card)) : null,
                 card.zone == Zone.PLAY_AREA ? card.pose : null, card.holder,
                 visible ? new Face(card.definition.name(), card.definition.description(), card.definition.cost()) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)

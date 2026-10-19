@@ -168,7 +168,7 @@ public final class BattleScreen extends Screen {
         graphics.drawCenteredString(font, "Энергия", 72, 575, 0xFF9ECBD5);
         graphics.drawCenteredString(font, view.resources().getOrDefault("energy", 0) + " / " + view.resources().getOrDefault("maximum_energy", 0), 72, 594, 0xFFE7F3EA);
         graphics.drawCenteredString(font, "Потолок " + view.resources().getOrDefault("energy_cap", 9), 72, 613, 0xFF8DA99D);
-        graphics.drawCenteredString(font, "ЛКМ — перенести · Колесо — поворот/масштаб · Esc — отмена · " + ToBattleClient.openKeyLabel() + " — стол", 480, 681, 0xFF9AB2A3);
+        graphics.drawCenteredString(font, "ЛКМ — перенести · ПКМ — пропуск атаки · Колесо — поворот/масштаб · Esc — отмена · " + ToBattleClient.openKeyLabel() + " — стол", 480, 681, 0xFF9AB2A3);
         if (!model().available()) graphics.drawCenteredString(font, "Обновление состояния…", 500, 326, 0xFFE8CF93);
         else if (model().view().stage() == Battle.Stage.FAULTED) graphics.drawCenteredString(font, "Партия остановлена", 500, 326, 0xFFE89C8C);
     }
@@ -197,7 +197,12 @@ public final class BattleScreen extends Screen {
         if (surrenderConfirmation) return true;
         if (layout == null || model().view() == null) return false;
         double x = cx(mouseX), y = cy(mouseY);
-        if (button == 1) { controls.cancel(); inspection = null; return true; }
+        if (button == 1) {
+            // A drag or open stack consumes the click as cancellation, never as an attack choice.
+            if (model().gesture.active() || inspection != null) { controls.cancel(); inspection = null; }
+            else controls.toggleAttackSkip(cardAt(x, y), viewer());
+            return true;
+        }
         if (button != 0) return false;
         for (var zone : layout.zones()) if (zone.box().contains(x, y)) {
             controls.cancel(); inspection = inspection != null && zone.zone() == inspection.zone() && java.util.Objects.equals(zone.owner(), inspection.owner()) ? null : zone;

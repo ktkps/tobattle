@@ -128,6 +128,7 @@ public final class BattleSessions {
             case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
+            case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(player.getUUID(), request.card(), request.revision());
             case MOVE -> session.battle.move(player.getUUID(), request.card(), request.pose(), request.revision());
             case GRAB -> session.battle.grab(player.getUUID(), request.card(), request.revision());
             case RELEASE -> session.battle.release(player.getUUID(), request.card(), request.revision());

@@ -23,6 +23,14 @@ final class BattleCombat {
         return weapon == null ? card.definition.attackMode() : weapon.definition.attackMode();
     }
     boolean canAutoAttack(Card card) {
+        return readyToAttack(card) && !attackSkipped(card);
+    }
+    boolean attackSkipped(Card card) {
+        if (card.zone != Battle.Zone.PLAY_AREA) return false;
+        return card.type() == Type.HERO ? state.players.get(card.owner).heroSkippedAttackTurn == state.turn
+                : card.type() == Type.CREATURE && card.skippedAttackTurn == state.turn;
+    }
+    boolean readyToAttack(Card card) {
         if (card.zone != Battle.Zone.PLAY_AREA || !card.owner.equals(state.active) || !card.attackAllowed
                 || card.health <= 0 || attack(card) <= 0) return false;
         if (card.type() == Type.HERO) return state.players.get(card.owner).heroAttackedTurn != state.turn;

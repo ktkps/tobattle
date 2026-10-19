@@ -62,6 +62,14 @@ public final class TableControls {
     public void endTurn() {
         if (interactive() && !gesture().active()) commandRequest = connection.send(Action.END_TURN, 0, null);
     }
+    public void toggleAttackSkip(ClientBattleState.CardObject object, UUID actor) {
+        if (!interactive() || gesture().active() || object == null || object.confirmed() == null) return;
+        Battle.CardView card = object.confirmed();
+        Battle.Stats stats = card.visibleStats();
+        if (card.zone() != Battle.Zone.PLAY_AREA || !actor.equals(card.controller()) || stats == null) return;
+        if (!stats.attackReady() && !stats.attackSkipped()) return;
+        commandRequest = connection.send(Action.TOGGLE_ATTACK_SKIP, card.id(), null);
+    }
     public void surrender() {
         if (connection.ready() && !gesture().active() && model().view().stage() == Battle.Stage.ACTIVE) {
             commandRequest = connection.send(Action.SURRENDER, 0, null);
@@ -133,6 +141,8 @@ public final class TableControls {
             case "card_already_held", "card_not_held_by_actor" -> "Карта уже недоступна для захвата.";
             case "rate_limited" -> "Сервер занят. Состояние обновляется.";
             case "execution_failed" -> "Партия остановлена из-за ошибки эффекта.";
+            case "attack_not_ready" -> "Карта не готова атаковать.";
+            case "not_an_allied_character" -> "Выберите своё существо или героя на столе.";
             default -> "Сервер отклонил действие.";
         };
     }
