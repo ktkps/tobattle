@@ -97,6 +97,16 @@ public final class BattleAnimator {
                 if (object != null && object.shown != null) health(object, object.shown.visibleStats().health() + Integer.parseInt(values.get("amount")));
                 return 120;
             }
+            case "weapon_worn" -> {
+                if (object != null && object.shown != null && object.shown.visibleStats() != null) {
+                    Battle.Stats stats = object.shown.visibleStats();
+                    object.present(copy(object.shown, object.shown.zone(), object.shown.pose(), new Battle.Stats(
+                            stats.type(), stats.attack(), stats.health(), stats.maximumHealth(), Integer.parseInt(values.get("durability")),
+                            stats.attackAllowed(), stats.entryAttackAllowed(), stats.targetPriority(), stats.attackReady(), stats.attackSkipped())));
+                    object.flashUntil = now + 260_000_000;
+                }
+                return 120;
+            }
             case "card_moved" -> {
                 if (object != null && object.shown != null) {
                     Battle.CardView card = object.shown;

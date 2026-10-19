@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "type": "weapon",
+  "name": "Учебный клинок",
+  "description": "Позволяет герою атаковать. Каждая атака героя расходует 1 прочность.",
+  "cost": 1,
+  "attack": 3,
+  "max_health": 0,
+  "durability": 2,
+  "departure": "default",
+  "attack_mode": "melee"
+}
