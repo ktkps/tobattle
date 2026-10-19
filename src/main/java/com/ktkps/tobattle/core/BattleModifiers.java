@@ -84,7 +84,7 @@ final class BattleModifiers {
         for (Card source : sources) {
             work.step(); var player = state.players.get(source.owner);
             var context = new Context(battle, source.owner, state.active, player.hero, source.id, null, null,
-                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.owner), null, null);
+                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.owner), null, null, null, source.definition.data());
             String program = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
             for (Continuous effect : runtime.continuous(content.programs().get(program), context, work)) {
                 Objects.requireNonNull(effect.operation());

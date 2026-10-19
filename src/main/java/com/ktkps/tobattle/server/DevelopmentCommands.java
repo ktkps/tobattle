@@ -59,7 +59,7 @@ public final class DevelopmentCommands {
         if (BattleSessions.contains(first) || BattleSessions.contains(second)) return fail(source, "Участник уже находится в dev-партии.");
         try {
             BattleContent content = MinecraftBattleContent.load(source.getServer().getResourceManager());
-            LuaEffectRuntime runtime = new LuaEffectRuntime(); content.programs().values().forEach(runtime::validate);
+            LuaEffectRuntime runtime = new LuaEffectRuntime(); runtime.validate(content);
             MinecraftBattleDecks.Deck deck = MinecraftBattleDecks.load(source.getServer().getResourceManager(), content, deckId);
             Battle battle = new Battle(content, runtime,
                     new Battle.Participant(first.getUUID(), deck.hero(), deck.cards()),

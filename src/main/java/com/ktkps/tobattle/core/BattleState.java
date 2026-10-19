@@ -66,6 +66,7 @@ final class BattleState {
     final Map<UUID, Player> players = new LinkedHashMap<>();
     final Map<Long, Card> cards = new LinkedHashMap<>();
     final Map<Long, BattleModifiers.Modifier> modifiers = new LinkedHashMap<>();
+    BattlePrograms programs = new BattlePrograms();
     Battle.Stage stage = Battle.Stage.START;
     UUID active, winner;
     boolean draw;
@@ -75,6 +76,7 @@ final class BattleState {
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
         cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
         copy.modifiers.putAll(modifiers);
+        copy.programs = programs.copy();
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
         copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;
         copy.signalSequence = signalSequence;

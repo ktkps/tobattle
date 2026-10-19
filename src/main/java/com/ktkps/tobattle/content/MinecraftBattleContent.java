@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.CardDefinition;
 import com.ktkps.tobattle.core.BattleSignal;
+import com.ktkps.tobattle.core.ProgramData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -35,7 +36,7 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners").containsAll(json.keySet())) {
+                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -66,12 +67,39 @@ public final class MinecraftBattleContent {
                         json.has("attack_mode") ? CardDefinition.AttackMode.valueOf(string(json.get("attack_mode")).toUpperCase(Locale.ROOT))
                                 : CardDefinition.AttackMode.MELEE,
                         json.has("name") ? string(json.get("name")) : id,
-                        json.has("description") ? string(json.get("description")) : "", hooks, listeners));
+                        json.has("description") ? string(json.get("description")) : "", hooks, listeners,
+                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of()));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }
         }
         return new BattleContent(cards, programs);
+    }
+
+    private static Map<String, Object> data(JsonObject json) {
+        @SuppressWarnings("unchecked") Map<String, Object> values = (Map<String, Object>) ProgramData.freeze(value(json, 0));
+        return values;
+    }
+    private static Object value(JsonElement json, int depth) {
+        if (depth > 8) throw new IllegalArgumentException("Card data nesting exceeded");
+        if (json.isJsonObject()) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            json.getAsJsonObject().entrySet().forEach(entry -> values.put(entry.getKey(), value(entry.getValue(), depth + 1)));
+            return values;
+        }
+        if (json.isJsonArray()) {
+            var values = new java.util.ArrayList<Object>();
+            json.getAsJsonArray().forEach(item -> values.add(value(item, depth + 1)));
+            return values;
+        }
+        if (json.isJsonPrimitive()) {
+            var primitive = json.getAsJsonPrimitive();
+            if (primitive.isString()) return primitive.getAsString();
+            if (primitive.isBoolean()) return primitive.getAsBoolean();
+            double number = primitive.getAsDouble();
+            if (Double.isFinite(number) && number == Math.rint(number) && number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE) return (int) number;
+        }
+        throw new IllegalArgumentException("Unsupported card data value");
     }
 
     private static void loadProgram(ResourceManager manager, Map<String, BattleContent.Program> programs, String program, int[] remaining) throws IOException {

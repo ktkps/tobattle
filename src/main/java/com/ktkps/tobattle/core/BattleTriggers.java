@@ -48,7 +48,10 @@ final class BattleTriggers {
         if (batches != 0 || draining) return;
         draining = true;
         try {
-            while (!finished.getAsBoolean() && !queue.isEmpty()) { work.step(); execute.accept(queue.removeFirst()); }
+            // The execution scheduler prepends children; install this batch in reverse to retain FIFO order.
+            var pending = new java.util.ArrayList<Invocation>();
+            while (!queue.isEmpty()) { work.step(); pending.add(queue.removeFirst()); }
+            for (int index = pending.size() - 1; index >= 0 && !finished.getAsBoolean(); index--) execute.accept(pending.get(index));
         } catch (RuntimeException failure) { queue.clear(); throw failure; }
         finally { draining = false; if (finished.getAsBoolean()) queue.clear(); }
     }

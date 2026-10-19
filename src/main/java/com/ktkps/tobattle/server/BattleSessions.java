@@ -175,6 +175,7 @@ public final class BattleSessions {
         MinecraftServer server = actor.getServer(); Store store = store(server);
         Session session = store.members.get(actor.getUUID());
         if (session == null) return false;
+        session.battle.close();
         for (UUID member : session.members) {
             if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
@@ -204,5 +205,8 @@ public final class BattleSessions {
             store.sequences.remove(player.getUUID());
         }
     }
-    public static void stopped(ServerStoppedEvent event) { SERVERS.remove(event.getServer()); }
+    public static void stopped(ServerStoppedEvent event) {
+        Store store = SERVERS.remove(event.getServer());
+        if (store != null) store.members.values().stream().distinct().forEach(session -> session.battle.close());
+    }
 }

@@ -27,6 +27,7 @@ final class BattleExecution {
     private final BattleTriggers triggers;
     private final BattleModifiers modifiers;
     private long damageGroup;
+    private long currentExecution;
 
     BattleExecution(UUID id, BattleContent content, EffectRuntime runtime, BattleState state,
                     List<Battle.Event> events, Work work) {
@@ -79,47 +80,90 @@ final class BattleExecution {
         if (program == null) return;
         invoke(source, program, hook.name(), sacrificed, target, null, null);
     }
+    void schedule(BattlePrograms.Task... tasks) { state.programs.schedule(currentExecution, tasks); }
+    void drain() {
+        while (!finished() && state.programs.waiting == null && !state.programs.tasks.isEmpty()) {
+            work.step(); var next = state.programs.tasks.removeFirst();
+            long parent = currentExecution; currentExecution = next.parent();
+            try { next.task().run(this); } finally { currentExecution = parent; }
+        }
+    }
+    private Context context(BattlePrograms.Frame frame) {
+        Player player = state.players.get(frame.actor());
+        var instance = state.programs.instance(frame.program());
+        return new Context(id, frame.actor(), state.active, player.hero, frame.source(), frame.sacrificed(), frame.target(),
+                frame.trigger(), player.resources(), Battle.visibleCards(state, frame.actor()), frame.event(), frame.lastKnown(),
+                new Invocation(state.programs.root, state.programs.action, frame.id(), frame.parent(), instance.id(), instance.revision(), instance.values()),
+                card(frame.source()).definition.data());
+    }
     private void invoke(Card source, String program, String trigger, Long sacrificed, Long target,
                         BattleSignal event, Battle.CardView sourceAtTrigger) {
+        long sourceId = source.id, parent = currentExecution;
+        schedule(execution -> execution.startProgram(sourceId, program, trigger, sacrificed, target, event, sourceAtTrigger, parent));
+    }
+    private void startProgram(long sourceId, String program, String trigger, Long sacrificed, Long target,
+                              BattleSignal event, Battle.CardView lastKnown, long parent) {
         if (finished()) return;
-        work.enter();
+        if (state.programs.frames.size() >= 32) throw new IllegalStateException("Live continuation limit exceeded");
+        var source = card(sourceId); var resource = content.programs().get(program);
+        var instance = state.programs.instance(sourceId, resource, runtime, work);
+        long executionId = ++state.programs.nextExecution;
+        var metadata = new BattlePrograms.Frame(executionId, parent, instance.id(), sourceId, source.owner,
+                program, trigger, sacrificed, target, event, lastKnown, null);
+        Fiber fiber = runtime.start(resource, context(metadata), work);
+        state.programs.frames.put(executionId, new BattlePrograms.Frame(executionId, parent, instance.id(), sourceId,
+                source.owner, program, trigger, sacrificed, target, event, lastKnown, fiber));
+        schedule(execution -> execution.advanceProgram(executionId));
+    }
+    private void advanceProgram(long executionId) {
+        var frame = state.programs.frames.get(executionId);
+        if (frame == null || finished()) return;
+        // Children scheduled by an operation run before its Lua continuation.
+        schedule(execution -> execution.advanceProgram(executionId));
+        currentExecution = executionId; state.programs.action++;
         try {
-            Player player = state.players.get(source.owner);
-            Context context = new Context(id, source.owner, state.active, player.hero, source.id, sacrificed, target,
-                    trigger, player.resources(), Battle.visibleCards(state, source.owner), event, sourceAtTrigger);
-            runtime.execute(content.programs().get(program), context, host(source.owner, source.id), work);
-        } finally { work.leave(); }
+            Step step = frame.fiber().advance(host(frame));
+            if (step instanceof Done) { frame.fiber().close(); state.programs.frames.remove(executionId); }
+            else if (step instanceof Await wait) {
+                var token = UUID.randomUUID();
+                state.programs.waiting = new BattlePrograms.Waiting(token, executionId, frame.actor(), wait.reason(), state.stage);
+                releaseHolds(null, "PROGRAM_WAIT"); stage(Battle.Stage.WAITING);
+            }
+        } finally { currentExecution = 0; }
     }
     private void react(BattleTriggers.Invocation reaction) {
+        schedule(execution -> execution.runReaction(reaction));
+    }
+    private void runReaction(BattleTriggers.Invocation reaction) {
         Card source = state.cards.get(reaction.source().id());
         Map<String, String> values = Map.of("card", Long.toString(source.id), "event", reaction.event().kind().name(),
                 "event_sequence", Long.toString(reaction.event().sequence()), "event_card", Long.toString(reaction.event().card().id()));
         publicEvent("trigger_started", values);
+        schedule(execution -> execution.publicEvent("trigger_finished", values));
         invoke(source, reaction.program(), reaction.event().kind().name(), null, null, reaction.event(), reaction.source());
-        if (!finished()) publicEvent("trigger_finished", values);
     }
     void sacrifice(Card card) {
-        triggers.batch(() -> {
-            var listeners = triggers.capture();
-            publicEvent("sacrifice_accepted", Map.of("actor", card.owner.toString(), "card", Long.toString(card.id)));
-            card.zone = Battle.Zone.SACRIFICE_AREA;
-            burn(card.id, "SACRIFICE");
-            triggers.emit(new BattleSignal(BattleSignal.Kind.CARD_SACRIFICED, ++state.signalSequence,
-                    Battle.cardView(state, card, card.owner), Battle.Zone.HAND, Battle.Zone.ASH, "SACRIFICE"), listeners);
-            Card hero = state.cards.get(state.players.get(card.owner).hero);
-            hook(hero, Hook.SACRIFICE, card.id);
-            if (!finished()) publicEvent("sacrifice_finished", Map.of("hero", Long.toString(hero.id)));
-        });
+        var listeners = triggers.capture();
+        publicEvent("sacrifice_accepted", Map.of("actor", card.owner.toString(), "card", Long.toString(card.id)));
+        card.zone = Battle.Zone.SACRIFICE_AREA; burn(card.id, "SACRIFICE");
+        var signal = new BattleSignal(BattleSignal.Kind.CARD_SACRIFICED, ++state.signalSequence,
+                Battle.cardView(state, card, card.owner), Battle.Zone.HAND, Battle.Zone.ASH, "SACRIFICE");
+        long heroId = state.players.get(card.owner).hero, sacrificedId = card.id;
+        schedule(execution -> execution.hook(execution.card(heroId), Hook.SACRIFICE, sacrificedId),
+                execution -> execution.publicEvent("sacrifice_finished", Map.of("hero", Long.toString(heroId))),
+                execution -> execution.triggers.batch(() -> execution.triggers.emit(signal, listeners)));
     }
     void boardHooks(Hook hook) {
         // Snapshot membership and order; sources created during this event do not receive it retroactively.
         List<Card> sources = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA)
                 .sorted(sourceOrder(false)).toList();
-        for (Card card : sources) {
-            work.step();
-            if (finished()) return;
-            if (card.zone == Battle.Zone.PLAY_AREA) hook(card, hook, null);
-        }
+        schedule(sources.stream().map(card -> {
+            long sourceId = card.id;
+            return (BattlePrograms.Task) execution -> {
+                Card current = execution.card(sourceId);
+                if (current.zone == Battle.Zone.PLAY_AREA) execution.hook(current, hook, null);
+            };
+        }).toArray(BattlePrograms.Task[]::new));
     }
     Comparator<Card> sourceOrder(boolean death) {
         Comparator<Card> geometry = Comparator.comparingDouble((Card card) -> card.pose.x());
@@ -129,10 +173,15 @@ final class BattleExecution {
     }
     void play(Card card, BoardGeometry.Pose pose, Long target) {
         work.step();
+        long playedId = card.id;
+        schedule(execution -> execution.resolvePlay(execution.card(playedId), pose, target));
         changeResource(card.owner, Resource.ENERGY, null, Operation.ADD, -card.definition.cost());
-        if (finished()) return;
+    }
+    private void resolvePlay(Card card, BoardGeometry.Pose pose, Long target) {
         publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", card.owner.toString(),
                 "target", target == null ? "0" : Long.toString(target)));
+        long playedId = card.id;
+        schedule(execution -> execution.hook(execution.card(playedId), Hook.PLAY, null, target));
         if (card.type() == Type.HERO) {
             installHero(card, pose);
         } else {
@@ -142,7 +191,6 @@ final class BattleExecution {
             }
             enterBoard(card, pose == null ? placement(card.owner) : pose, "card_entered_board");
         }
-        if (!finished()) hook(card, Hook.PLAY, null, target);
     }
     void replaceHero(UUID participant, String definition) {
         Card previous = state.cards.get(state.players.get(participant).hero);
@@ -162,8 +210,12 @@ final class BattleExecution {
     private void enterBoard(Card card, BoardGeometry.Pose pose, String fact) {
         card.zone = Battle.Zone.PLAY_AREA; card.pose = pose; card.enteredTurn = state.turn;
         cardEvent(card, fact, Map.of("card", Long.toString(card.id), "definition", card.definition.id()));
+        long enteredId = card.id;
+        schedule(execution -> {
+            Card current = execution.card(enteredId);
+            if (current.zone == Battle.Zone.PLAY_AREA) execution.hook(current, Hook.ENTER_BOARD, null);
+        });
         settle();
-        if (!finished() && card.zone == Battle.Zone.PLAY_AREA) hook(card, Hook.ENTER_BOARD, null);
     }
     void autoAttack(Card attacker, Card target) {
         work.step();
@@ -182,8 +234,17 @@ final class BattleExecution {
         applyDamage(hits, equipped);
         publicEvent("attack_finished", Map.of("attacker", Long.toString(attacker.id), "target", Long.toString(target.id)));
     }
-    private Host host(UUID actor, long source) {
+    private Host host(BattlePrograms.Frame frame) {
+        UUID actor = frame.actor(); long source = frame.source();
         return new Host() {
+            @Override public Context readContext() { return context(frame); }
+            @Override public Map<String, Object> readState() { return state.programs.instance(frame.program()).values(); }
+            @Override public long stateRevision() { return state.programs.instance(frame.program()).revision(); }
+            @Override public boolean writeState(long revision, Map<String, Object> patch, List<String> clear) {
+                requireRunning();
+                if (stateRevision() != revision) return false;
+                state.programs.write(frame.program(), revision, patch, clear); return true;
+            }
             @Override public int change(Resource resource, String token, Operation operation, int value) {
                 requireRunning(); return changeResource(actor, resource, token, operation, value);
             }
@@ -191,20 +252,27 @@ final class BattleExecution {
             @Override public List<HealthResult> damage(List<Hit> targets) { requireRunning(); return applyDamage(targets, null); }
             @Override public HealthResult heal(long target, int amount) {
                 requireRunning(); work.step(); nonnegative(amount);
-                Card card = living(target); int before = card.health;
+                Card card = card(target); requireCharacter(card); int before = card.health;
+                if (card.zone != Battle.Zone.PLAY_AREA || card.health <= 0) return new HealthResult(target, 0, before, before, Outcome.SKIPPED);
                 card.health = (int) Math.min(card.maximumHealth, (long) before + amount);
                 int after = card.health;
                 publicEvent("health_restored", Map.of("card", Long.toString(target), "amount", Integer.toString(after - before)));
                 settle(); return new HealthResult(target, after - before, before, after);
             }
-            @Override public void burn(long target) { requireRunning(); BattleExecution.this.burn(target, "EFFECT"); }
-            @Override public void changeCard(long target, Property property, Operation operation, int value) {
-                requireRunning(); BattleExecution.this.changeCard(source, target, property, operation, value);
+            @Override public boolean burn(long target) {
+                requireRunning(); Card card = card(target);
+                if (card.zone == Battle.Zone.ASH || card.zone == Battle.Zone.VOID) return false;
+                BattleExecution.this.burn(target, "EFFECT"); return true;
             }
-            @Override public void modifyCard(long target, Property property, Operation operation, int value, Duration duration) {
+            @Override public boolean changeCard(long target, Property property, Operation operation, int value) {
+                requireRunning(); Card card = card(target);
+                if (card.zone == Battle.Zone.ASH || card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.DISCARD) return false;
+                BattleExecution.this.changeCard(source, target, property, operation, value); return true;
+            }
+            @Override public boolean modifyCard(long target, Property property, Operation operation, int value, Duration duration) {
                 requireRunning();
-                if (card(target).zone != Battle.Zone.PLAY_AREA) throw new IllegalArgumentException("modify_card requires board target");
-                modifiers.add(source, target, property, operation, value, duration); settle();
+                if (card(target).zone != Battle.Zone.PLAY_AREA) return false;
+                modifiers.add(source, target, property, operation, value, duration); settle(); return true;
             }
             @Override public long summon(String definition) {
                 requireRunning(); work.step(); CardDefinition template = content.card(definition);
@@ -336,11 +404,14 @@ final class BattleExecution {
         for (Hit hit : hits) {
             work.step(); nonnegative(hit.amount());
             if (!unique.add(hit.target())) throw new IllegalArgumentException("Duplicate damage target");
-            Card card = living(hit.target());
-            result.add(new HealthResult(card.id, hit.amount(), card.health, Math.subtractExact(card.health, hit.amount())));
+            Card card = card(hit.target()); requireCharacter(card);
+            boolean available = card.zone == Battle.Zone.PLAY_AREA && card.health > 0;
+            result.add(available ? new HealthResult(card.id, hit.amount(), card.health, Math.subtractExact(card.health, hit.amount()))
+                    : new HealthResult(card.id, 0, card.health, card.health, Outcome.SKIPPED));
         }
         String group = result.isEmpty() ? "" : Long.toString(++damageGroup);
         for (HealthResult hit : result) {
+            if (hit.outcome() == Outcome.SKIPPED) continue;
             state.cards.get(hit.target()).health = hit.after();
             publicEvent("damage_applied", Map.of("card", Long.toString(hit.target()), "amount", Integer.toString(hit.amount()),
                     "before", Integer.toString(hit.before()), "after", Integer.toString(hit.after()), "group", group));
@@ -378,12 +449,13 @@ final class BattleExecution {
         List<Card> deaths = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
                 && card.type() == Type.CREATURE && card.health <= 0).sorted(sourceOrder(true)).toList();
         var listeners = deaths.isEmpty() ? List.<BattleTriggers.Listener>of() : triggers.capture();
+        List<BattleSignal> signals = new ArrayList<>();
         // Capture the entire group before the first departure, including listeners dying in this group.
         for (Card card : deaths) {
             boolean burning = card == burned;
-            triggers.emit(new BattleSignal(BattleSignal.Kind.CREATURE_DIED, ++state.signalSequence,
+            signals.add(new BattleSignal(BattleSignal.Kind.CREATURE_DIED, ++state.signalSequence,
                     Battle.cardView(state, card, card.owner), Battle.Zone.PLAY_AREA, burning ? Battle.Zone.ASH : card.departure(),
-                    burning ? "BURN" : "DEATH"), listeners);
+                    burning ? "BURN" : "DEATH"));
         }
         // All lethal objects leave together; every slot is free before the first death hook.
         for (Card card : deaths) {
@@ -404,7 +476,14 @@ final class BattleExecution {
             finish(winner, draw, "LETHAL");
             return;
         }
-        for (Card card : deaths) { if (finished()) return; hook(card, Hook.DEATH, null); }
+        // Own final hooks finish before the observers captured for this group.
+        if (!signals.isEmpty()) schedule(execution -> execution.triggers.batch(() -> {
+            for (BattleSignal signal : signals) execution.triggers.emit(signal, listeners);
+        }));
+        schedule(deaths.stream().map(card -> {
+            long deadId = card.id;
+            return (BattlePrograms.Task) execution -> execution.hook(execution.card(deadId), Hook.DEATH, null);
+        }).toArray(BattlePrograms.Task[]::new));
     }
     void finish(UUID winner, boolean draw, String reason) {
         if (finished()) return;
@@ -412,6 +491,7 @@ final class BattleExecution {
         state.draw = draw;
         state.stage = Battle.Stage.FINISHED;
         triggers.clear();
+        state.programs.clear();
         releaseHolds(null, "BATTLE_FINISHED");
         publicEvent("battle_finished", Map.of("draw", Boolean.toString(draw), "winner", winner == null ? "" : winner.toString(), "reason", reason));
     }
@@ -422,11 +502,6 @@ final class BattleExecution {
     private Card card(long id) {
         Card card = state.cards.get(id);
         if (card == null) throw new IllegalArgumentException("Unknown battle card");
-        return card;
-    }
-    private Card living(long id) {
-        Card card = card(id); requireCharacter(card);
-        if (card.zone != Battle.Zone.PLAY_AREA || card.health <= 0) throw new IllegalArgumentException("Target is not a living board character");
         return card;
     }
     private static void requireCharacter(Card card) {

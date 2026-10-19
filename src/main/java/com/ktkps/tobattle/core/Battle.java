@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 /** Authoritative command boundary. No Minecraft, transport or presentation dependencies. */
 public final class Battle {
     public enum Zone { PLAY_AREA, SACRIFICE_AREA, HAND, DRAW, DISCARD, VOID, ASH }
-    public enum Stage { START, ACTIVE, END_LOCK, ATTACKS, END_EFFECTS, CLEANUP, FINISHED, FAULTED }
+    public enum Stage { START, ACTIVE, END_LOCK, ATTACKS, END_EFFECTS, CLEANUP, WAITING, FINISHED, FAULTED }
     public enum Status { APPLIED, REFUSED, FAILED }
     public record Participant(UUID id, String hero, List<String> deck) {
         public Participant { Objects.requireNonNull(id); deck = List.copyOf(deck); }
@@ -52,13 +52,19 @@ public final class Battle {
         BattleExecution execution = execution(state, new ArrayList<>());
         addParticipant(execution, first, 100, 0);
         addParticipant(execution, second, -100, 180);
+        List<BattlePrograms.Task> initial = new ArrayList<>();
         for (BattleState.Player player : state.players.values()) {
-            execution.hook(state.cards.get(player.hero), CardDefinition.Hook.ENTER_BOARD, null);
+            long hero = player.hero;
+            initial.add(e -> e.hook(e.state.cards.get(hero), CardDefinition.Hook.ENTER_BOARD, null));
         }
         for (BattleState.Player player : state.players.values()) {
-            execution.hook(state.cards.get(player.hero), CardDefinition.Hook.BATTLE_START, null);
+            long hero = player.hero;
+            initial.add(e -> e.hook(e.state.cards.get(hero), CardDefinition.Hook.BATTLE_START, null));
         }
-        if (!execution.finished()) new TurnFlow(execution).begin(true);
+        initial.add(e -> new TurnFlow(e).begin(true));
+        execution.schedule(initial.toArray(BattlePrograms.Task[]::new));
+        try { execution.drain(); }
+        catch (RuntimeException failure) { state.programs.clear(); throw failure; }
     }
 
     private void addParticipant(BattleExecution execution, Participant participant, double y, double angle) {
@@ -182,11 +188,37 @@ public final class Battle {
     /** Trusted rule-host operation; not a free command available to participants. */
     public Transition replaceHero(UUID participant, String definition) {
         checkThread();
-        if (!state.players.containsKey(participant) || state.stage == Stage.FINISHED || state.stage == Stage.FAULTED) {
+        if (!state.players.containsKey(participant) || state.stage == Stage.WAITING || state.stage == Stage.FINISHED || state.stage == Stage.FAULTED) {
             return refusal("invalid_participant_or_stage");
         }
         if (content.card(definition).type() != CardDefinition.Type.HERO) throw new IllegalArgumentException("Expected hero");
         return accept(execution -> execution.replaceHero(participant, definition));
+    }
+
+    /** Server-only wait port. Client choices and timeout policies are supplied by the choice subsystem. */
+    public record Pending(UUID token, UUID actor, String reason) {}
+    public Pending pending() {
+        checkThread(); var waiting = state.programs.waiting;
+        return waiting == null ? null : new Pending(waiting.token(), waiting.actor(), waiting.reason());
+    }
+    public Transition resume(UUID actor, UUID token, long expectedRevision, Map<String, Object> response) {
+        checkThread(); var waiting = state.programs.waiting;
+        if (state.stage != Stage.WAITING || waiting == null) return refusal("no_pending_execution");
+        if (state.revision != expectedRevision) return refusal("stale_command");
+        if (!waiting.actor().equals(actor) || !waiting.token().equals(token)) return refusal("invalid_wait_response");
+        Map<String, Object> data;
+        try { data = ProgramData.record(response); }
+        catch (IllegalArgumentException invalid) { return refusal("invalid_response_data"); }
+        return accept(execution -> {
+            var pending = execution.state.programs.waiting;
+            execution.state.programs.frames.get(pending.execution()).fiber().resume(data);
+            execution.state.programs.waiting = null;
+            execution.stage(pending.previousStage());
+        });
+    }
+    public void close() {
+        checkThread(); state.programs.clear();
+        if (state.stage != Stage.FINISHED) state.stage = Stage.FAULTED;
     }
 
     public long revision() { checkThread(); return state.revision; }
@@ -239,19 +271,26 @@ public final class Battle {
         return card != null && card.zone == Zone.HAND && card.owner.equals(actor);
     }
     private BattleExecution execution(BattleState target, List<Event> events) {
-        return new BattleExecution(id, content, effects, target, events, new EffectRuntime.Work());
+        if (target.programs.work == null) {
+            target.programs.work = new EffectRuntime.Work(); target.programs.root++;
+        }
+        return new BattleExecution(id, content, effects, target, events, target.programs.work);
     }
     private Transition accept(Consumer<BattleExecution> action) {
         BattleState draft = state.copy();
         List<Event> events = new ArrayList<>();
+        if (draft.programs.waiting == null) {
+            draft.programs.work = new EffectRuntime.Work(); draft.programs.root++;
+        }
         BattleExecution execution = execution(draft, events);
         Status status = Status.APPLIED;
         String reason = "";
-        try { action.accept(execution); execution.settle(); }
+        try { action.accept(execution); execution.settle(); execution.drain(); }
         catch (RuntimeException failure) {
             // Accepted actions are never replayed or rolled back after a paid, committed effect step.
             status = Status.FAILED; reason = "execution_failed: " + failure.getMessage();
             if (draft.stage != Stage.FINISHED) draft.stage = Stage.FAULTED;
+            draft.programs.clear();
             execution.releaseHolds(null, "EXECUTION_FAILED");
             execution.event("execution_failed", Map.of("reason", reason));
         }

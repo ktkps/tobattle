@@ -3,6 +3,10 @@ package com.ktkps.tobattle.scripting;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.EffectRuntime;
+import com.ktkps.tobattle.core.ProgramData;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
 import org.luaj.vm2.*;
 import org.luaj.vm2.compiler.LuaC;
 import org.luaj.vm2.lib.BaseLib;
@@ -19,11 +23,27 @@ import java.util.UUID;
 
 /** Isolated interpreter adapter. No filesystem, network, require, bytecode input or Java interop. */
 public final class LuaEffectRuntime implements EffectRuntime {
-    private record CardReference(UUID battle, long id) {}
 
     public void validate(BattleContent.Program program) {
         Globals compiler = new Globals(); LuaC.install(compiler);
         compiler.load(new StringReader(program.source()), program.id(), compiler);
+        schema(program, new Work());
+    }
+    public void validate(BattleContent content) {
+        content.programs().values().forEach(this::validate);
+        for (var card : content.cards().values()) {
+            Set<String> programs = new HashSet<>(card.programs().values()); programs.addAll(card.listeners().values());
+            for (String resource : programs) {
+                Globals globals = sandbox(new Work(), new UUID(0, 0));
+                try {
+                    var program = content.programs().get(resource);
+                    LuaValue module = globals.load(new StringReader(program.source()), program.id(), globals).call();
+                    parameters(module, card.data());
+                } catch (RuntimeException failure) {
+                    throw new IllegalArgumentException(card.id() + " program=" + resource + ": " + failure.getMessage(), failure);
+                } finally { clear(globals); }
+            }
+        }
     }
     private static Globals sandbox(Work work, UUID battle) {
         Globals globals = new Globals();
@@ -36,7 +56,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         LuaTable refs = new LuaTable();
         refs.set("same", new VarArgFunction() {
             @Override public Varargs invoke(Varargs args) {
-                return LuaValue.valueOf(reference(args.arg(1), battle) == reference(args.arg(2), battle));
+                return LuaValue.valueOf(typedReference(args.arg(1), battle).equals(typedReference(args.arg(2), battle)));
             }
         });
         globals.set("refs", refs);
@@ -46,7 +66,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         Globals globals = sandbox(work, context.battle());
         try {
             LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
-            LuaTable result = entry.checkfunction().call(input(context)).checktable();
+            LuaTable result = entryFunction(entry).call(input(entry, context)).checktable();
             int length = denseLength(result);
             List<Long> targets = new ArrayList<>(length);
             for (int index = 1; index <= length; index++) { work.step(); targets.add(reference(result.get(index), context.battle())); }
@@ -59,7 +79,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         Globals globals = sandbox(work, context.battle());
         try {
             LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
-            LuaTable result = entry.checkfunction().call(input(context)).checktable();
+            LuaTable result = entryFunction(entry).call(input(entry, context)).checktable();
             int length = denseLength(result);
             List<Continuous> modifiers = new ArrayList<>(length);
             for (int index = 1; index <= length; index++) {
@@ -73,47 +93,135 @@ public final class LuaEffectRuntime implements EffectRuntime {
             throw new IllegalStateException(program.id() + ": " + failure.getMessage(), failure);
         } finally { for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL); }
     }
-    @Override public void execute(BattleContent.Program program, Context context, Host host, Work work) {
-        Globals globals = sandbox(work, context.battle());
-        LuaTable api = new LuaTable();
-        api.set("perform", new VarArgFunction() {
-            @Override public Varargs invoke(Varargs args) {
-                LuaTable request = new LuaTable();
-                request.set("kind", "action"); request.set("operation", args.checkjstring(1));
-                request.set("payload", args.checktable(2)); request.set("next", args.checkfunction(3)); return request;
-            }
-        });
-        api.set("finish", new VarArgFunction() {
-            @Override public Varargs invoke(Varargs args) {
-                LuaTable result = new LuaTable(); result.set("kind", "done"); return result;
-            }
-        });
-        globals.set("api", api);
+    private static LuaValue entryFunction(LuaValue module) {
+        return module.istable() ? module.get("run").checkfunction() : module.checkfunction();
+    }
+    @Override public ProgramData.Schema schema(BattleContent.Program program, Work work) {
+        Globals globals = sandbox(work, new UUID(0, 0));
         try {
-            LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
-            if (!entry.isfunction()) throw new LuaError("Program must return an entry function");
-            LuaValue step = entry.call(input(context));
-            int requests = 0;
-            while (!host.finished()) {
-                LuaTable request = step.checktable();
-                String kind = request.get("kind").checkjstring();
-                if (kind.equals("done")) return;
-                if (!kind.equals("action") || ++requests > 128) throw new LuaError("Invalid or excessive effect requests");
-                work.step();
-                LuaTable receipt = perform(request.get("operation").checkjstring(), request.get("payload").checktable(), context, host);
-                if (host.finished()) return;
-                // Continuations remain inside the interpreter; they never become battle state.
-                step = request.get("next").checkfunction().call(receipt);
-            }
-        } catch (RuntimeException failure) {
-            throw new IllegalStateException(program.id() + ": " + failure.getMessage(), failure);
-        } finally {
-            for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL);
+            LuaValue module = globals.load(new StringReader(program.source()), program.id(), globals).call();
+            entryFunction(module);
+            if (module.istable()) fields(module.checktable(), "run", "state", "parameters");
+            return declaration(module, "state");
+        } catch (RuntimeException failure) { throw new IllegalStateException(program.id() + ": schema: " + failure.getMessage(), failure); }
+        finally { clear(globals); }
+    }
+    private static ProgramData.Schema declaration(LuaValue module, String name) {
+        Map<String, ProgramData.Field> fields = new LinkedHashMap<>();
+        if (module.istable()) {
+                LuaValue declaration = module.get(name);
+                if (!declaration.isnil()) for (LuaValue key : declaration.checktable().keys()) {
+                    if (key.type() != LuaValue.TSTRING) throw new LuaError("State field needs a name");
+                    LuaTable field = declaration.get(key).checktable(); fields(field, "type", "default", "optional");
+                    boolean optional = !field.get("optional").isnil() && field.get("optional").checkboolean();
+                    fields.put(key.tojstring(), new ProgramData.Field(
+                            ProgramData.Type.valueOf(text(field, "type").toUpperCase(Locale.ROOT)),
+                            field.get("default").isnil() ? null : data(field.get("default"), new UUID(0, 0)), optional));
+                }
         }
+        return new ProgramData.Schema(fields);
+    }
+    private static Map<String, Object> parameters(LuaValue module, Map<String, Object> data) {
+        var schema = declaration(module, "parameters");
+        schema.fields().keySet().forEach(com.ktkps.tobattle.core.CardDefinition::requireId);
+        Map<String, Object> selected = new LinkedHashMap<>();
+        for (String name : schema.fields().keySet()) if (data.containsKey(name)) selected.put(name, data.get(name));
+        Map<String, Object> values = new LinkedHashMap<>(data);
+        values.putAll(schema.update(schema.initial(), selected, List.of()));
+        return ProgramData.record(values);
+    }
+    @Override public Fiber start(BattleContent.Program program, Context context, Work work) { return new LuaFiber(program, context, work); }
+    private static void clear(Globals globals) { for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL); }
+    private static final class LuaFiber implements Fiber {
+        private final BattleContent.Program program;
+        private final Context context;
+        private final Work work;
+        private final Globals globals;
+        private LuaValue step, continuation;
+        private LuaTable receipt;
+        private Map<String, Object> parameters;
+        private int requests;
+        private boolean closed, waiting;
+        LuaFiber(BattleContent.Program program, Context context, Work work) {
+            this.program = program; this.context = context; this.work = work;
+            globals = sandbox(work, context.battle());
+            LuaTable api = new LuaTable();
+            api.set("perform", new VarArgFunction() {
+                @Override public Varargs invoke(Varargs args) {
+                    LuaTable request = new LuaTable(); request.set("kind", "action");
+                    request.set("operation", args.checkjstring(1)); request.set("payload", args.checktable(2));
+                    request.set("next", args.checkfunction(3)); return request;
+                }
+            });
+            api.set("await", new VarArgFunction() {
+                @Override public Varargs invoke(Varargs args) {
+                    LuaTable request = new LuaTable(); request.set("kind", "await");
+                    request.set("reason", args.checkjstring(1)); request.set("next", args.checkfunction(2)); return request;
+                }
+            });
+            api.set("finish", new VarArgFunction() {
+                @Override public Varargs invoke(Varargs args) {
+                    LuaTable result = new LuaTable(); result.set("kind", "done"); return result;
+                }
+            });
+            globals.set("api", api);
+        }
+        @Override public Step advance(Host host) {
+            if (closed || waiting) throw new IllegalStateException("Inactive Lua continuation");
+            try {
+                work.step();
+                if (step == null && continuation == null) {
+                    LuaValue module = globals.load(new StringReader(program.source()), program.id(), globals).call();
+                    parameters = parameters(module, context.parameters());
+                    LuaTable initial = input(context); initial.set("data", value(parameters));
+                    step = entryFunction(module).call(initial); return new More();
+                }
+                if (continuation != null) {
+                    LuaValue next = continuation; LuaTable result = receipt;
+                    continuation = null; receipt = null; step = next.call(result); return new More();
+                }
+                LuaTable request = step.checktable(); String kind = text(request, "kind");
+                if (kind.equals("done")) return new Done();
+                if (++requests > 128) throw new LuaError("Excessive effect requests");
+                continuation = request.get("next").checkfunction();
+                if (kind.equals("await")) { waiting = true; return new Await(text(request, "reason")); }
+                if (!kind.equals("action")) throw new LuaError("Invalid effect request");
+                receipt = perform(text(request, "operation"), request.get("payload").checktable(), context, host, parameters);
+                if (receipt.get("status").isnil()) receipt.set("status", "applied");
+                return new More();
+            } catch (RuntimeException failure) {
+                throw new IllegalStateException(program.id() + " execution=" + context.invocation().execution()
+                        + " request=" + requests + ": " + failure.getMessage(), failure);
+            }
+        }
+        @Override public void resume(Map<String, Object> response) {
+            if (closed || !waiting) throw new IllegalStateException("Continuation is not waiting");
+            receipt = value(ProgramData.record(response)).checktable(); waiting = false;
+        }
+        @Override public void close() {
+            if (closed) return;
+            closed = true; step = null; continuation = null; receipt = null; clear(globals);
+            parameters = null;
+        }
+    }
+    private static LuaTable input(LuaValue module, Context context) {
+        LuaTable input = input(context); input.set("data", value(parameters(module, context.parameters()))); return input;
     }
     private static LuaTable input(Context context) {
         LuaTable input = new LuaTable();
-        input.set("battle", context.battle().toString()); input.set("actor", context.actor().toString());
+        input.set("data", value(context.parameters()));
+        input.set("battle", context.battle().toString());
+        input.set("actor_ref", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.PARTICIPANT, context.actor().toString())));
+        input.set("active_player_ref", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.PARTICIPANT, context.activePlayer().toString())));
+        if (context.invocation() != null) {
+            Invocation call = context.invocation();
+            input.set("root", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.ROOT, Long.toString(call.root()))));
+            input.set("action", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.ACTION, Long.toString(call.action()))));
+            input.set("execution", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.EXECUTION, Long.toString(call.execution()))));
+            input.set("program", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.PROGRAM, Long.toString(call.program()))));
+            if (call.parent() != 0) input.set("parent_execution", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.EXECUTION, Long.toString(call.parent()))));
+            input.set("state", value(call.state())); input.set("state_revision", Long.toString(call.stateRevision()));
+        } input.set("actor", context.actor().toString());
         input.set("active_player", context.activePlayer().toString()); input.set("trigger", context.trigger());
         input.set("hero", ref(context.battle(), context.hero())); input.set("source", ref(context.battle(), context.source()));
         if (context.sacrificedCard() != null) input.set("sacrificed_card", ref(context.battle(), context.sacrificedCard()));
@@ -144,7 +252,10 @@ public final class LuaEffectRuntime implements EffectRuntime {
         LuaTable object = new LuaTable();
         object.set("ref", ref(battle, card.id())); object.set("controller", card.controller().toString());
         object.set("zone", card.zone().name().toLowerCase(Locale.ROOT));
-        if (card.visibleDefinition() != null) object.set("definition", card.visibleDefinition());
+        if (card.visibleDefinition() != null) {
+            object.set("definition", card.visibleDefinition());
+            object.set("definition_ref", value(new ProgramData.Reference(battle, ProgramData.Kind.DEFINITION, card.visibleDefinition())));
+        }
         if (card.visibleStats() != null) {
             Battle.Stats stats = card.visibleStats();
             object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack", stats.attack());
@@ -158,9 +269,30 @@ public final class LuaEffectRuntime implements EffectRuntime {
         }
         return object;
     }
-    private static LuaTable perform(String operation, LuaTable payload, Context context, Host host) {
+    private static LuaTable perform(String operation, LuaTable payload, Context context, Host host, Map<String, Object> parameters) {
         LuaTable receipt = new LuaTable();
         switch (operation) {
+            case "read_context" -> { fields(payload); LuaTable latest = input(host.readContext()); latest.set("data", value(parameters)); return latest; }
+            case "read_state" -> {
+                fields(payload); receipt.set("values", value(host.readState())); receipt.set("revision", Long.toString(host.stateRevision()));
+            }
+            case "write_state" -> {
+                fields(payload, "revision", "set", "clear");
+                @SuppressWarnings("unchecked") Map<String, Object> patch = payload.get("set").isnil() ? Map.of() : (Map<String, Object>) data(payload.get("set"), context.battle());
+                List<String> clear = new ArrayList<>();
+                if (!payload.get("clear").isnil()) {
+                    LuaTable names = payload.get("clear").checktable(); int count = denseLength(names);
+                    for (int i = 1; i <= count; i++) {
+                        LuaValue name = names.get(i);
+                        if (name.type() != LuaValue.TSTRING) throw new LuaError("Expected cleared field name");
+                        clear.add(name.tojstring());
+                    }
+                }
+                boolean applied = host.writeState(Long.parseLong(text(payload, "revision")), patch, List.copyOf(clear));
+                receipt.set("status", applied ? "applied" : "refused");
+                if (!applied) receipt.set("reason", "stale_state_revision");
+                receipt.set("values", value(host.readState())); receipt.set("revision", Long.toString(host.stateRevision()));
+            }
             case "change_resource" -> {
                 fields(payload, "resource", "token", "operation", "value");
                 Resource resource = Resource.valueOf(text(payload, "resource").toUpperCase(Locale.ROOT));
@@ -188,18 +320,18 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 return health(context.battle(), host.heal(reference(payload.get("target"), context.battle()), integer(payload.get("amount"))));
             }
             case "burn" -> {
-                fields(payload, "target"); host.burn(reference(payload.get("target"), context.battle()));
+                fields(payload, "target"); receipt.set("status", host.burn(reference(payload.get("target"), context.battle())) ? "applied" : "skipped");
             }
             case "change_card" -> {
                 fields(payload, "target", "property", "operation", "value");
-                host.changeCard(reference(payload.get("target"), context.battle()),
-                        Property.valueOf(text(payload, "property").toUpperCase(Locale.ROOT)), change(payload), integer(payload.get("value")));
+                receipt.set("status", host.changeCard(reference(payload.get("target"), context.battle()),
+                        Property.valueOf(text(payload, "property").toUpperCase(Locale.ROOT)), change(payload), integer(payload.get("value"))) ? "applied" : "skipped");
             }
             case "modify_card" -> {
                 fields(payload, "target", "property", "operation", "value", "duration");
-                host.modifyCard(reference(payload.get("target"), context.battle()),
+                receipt.set("status", host.modifyCard(reference(payload.get("target"), context.battle()),
                         Property.valueOf(text(payload, "property").toUpperCase(Locale.ROOT)), change(payload), integer(payload.get("value")),
-                        Duration.valueOf(text(payload, "duration").toUpperCase(Locale.ROOT)));
+                        Duration.valueOf(text(payload, "duration").toUpperCase(Locale.ROOT))) ? "applied" : "skipped");
             }
             case "summon" -> {
                 fields(payload, "definition"); long card = host.summon(text(payload, "definition"));
@@ -212,17 +344,58 @@ public final class LuaEffectRuntime implements EffectRuntime {
     }
     private static LuaTable health(UUID battle, HealthResult result) {
         LuaTable receipt = new LuaTable(); receipt.set("target", ref(battle, result.target()));
+        receipt.set("status", result.outcome().name().toLowerCase(Locale.ROOT));
         receipt.set("amount", result.amount()); receipt.set("before", result.before()); receipt.set("after", result.after()); return receipt;
     }
     private static LuaTable references(UUID battle, List<Long> cards) {
         LuaTable values = new LuaTable(); int index = 0;
         for (long card : cards) values.set(++index, ref(battle, card)); return values;
     }
-    private static LuaValue ref(UUID battle, long card) { return LuaValue.userdataOf(new CardReference(battle, card)); }
-    private static long reference(LuaValue value, UUID battle) {
+    private static LuaValue ref(UUID battle, long card) { return value(new ProgramData.Reference(battle, ProgramData.Kind.CARD, Long.toString(card))); }
+    private static ProgramData.Reference typedReference(LuaValue value, UUID battle) {
         Object raw = value.touserdata();
-        if (!(raw instanceof CardReference reference) || !reference.battle.equals(battle)) throw new LuaError("Expected card reference from this battle");
-        return reference.id;
+        if (!(raw instanceof ProgramData.Reference reference) || !reference.battle().equals(battle)) throw new LuaError("Expected reference from this battle");
+        return reference;
+    }
+    private static long reference(LuaValue value, UUID battle) {
+        var reference = typedReference(value, battle);
+        if (reference.kind() != ProgramData.Kind.CARD) throw new LuaError("Expected card reference");
+        return Long.parseLong(reference.identity());
+    }
+    private static LuaValue value(Object data) {
+        if (data instanceof Integer number) return LuaValue.valueOf(number);
+        if (data instanceof Boolean flag) return LuaValue.valueOf(flag);
+        if (data instanceof String text) return LuaValue.valueOf(text);
+        if (data instanceof ProgramData.Reference ref) return LuaValue.userdataOf(ref);
+        LuaTable table = new LuaTable();
+        if (data instanceof List<?> list) { int index = 0; for (Object item : list) table.set(++index, value(item)); }
+        else if (data instanceof Map<?, ?> map) map.forEach((key, item) -> table.set((String) key, value(item)));
+        else throw new LuaError("Unsupported program value");
+        return table;
+    }
+    private static Object data(LuaValue value, UUID battle) { return ProgramData.freeze(data(value, battle, new HashSet<>(), 0, new int[]{0})); }
+    private static Object data(LuaValue value, UUID battle, Set<LuaValue> path, int depth, int[] nodes) {
+        if (++nodes[0] > 2048 || depth > 8) throw new LuaError("Program data budget exceeded");
+        if (value.type() == LuaValue.TNUMBER) return integer(value);
+        if (value.type() == LuaValue.TSTRING) return value.tojstring();
+        if (value.type() == LuaValue.TBOOLEAN) return value.toboolean();
+        if (value.isuserdata()) return typedReference(value, battle);
+        LuaTable table = value.checktable();
+        if (!path.add(table)) throw new LuaError("Cyclic program data");
+        try {
+            boolean list = table.keyCount() > 0 && table.keys()[0].isnumber();
+            if (list) {
+                int count = denseLength(table); List<Object> values = new ArrayList<>();
+                for (int i = 1; i <= count; i++) values.add(data(table.get(i), battle, path, depth + 1, nodes));
+                return List.copyOf(values);
+            }
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (LuaValue key : table.keys()) {
+                if (key.type() != LuaValue.TSTRING) throw new LuaError("Expected record key");
+                values.put(key.tojstring(), data(table.get(key), battle, path, depth + 1, nodes));
+            }
+            return Map.copyOf(values);
+        } finally { path.remove(table); }
     }
     private static String text(LuaTable table, String key) {
         LuaValue value = table.get(key);
