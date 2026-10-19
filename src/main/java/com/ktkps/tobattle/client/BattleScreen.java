@@ -114,6 +114,8 @@ public final class BattleScreen extends Screen {
             sync.active = !surrenderConfirmation;
             String notice = controls.notice();
             if (!notice.isEmpty()) graphics.drawCenteredString(font, notice, 500, 536, 0xFFFFCC9B);
+            String fatigue = model().animator().fatigueNotice(viewer());
+            if (!fatigue.isEmpty()) graphics.drawCenteredString(font, fatigue, 500, 552, 0xFFFF9B83);
             if (finished()) outcome(graphics);
         }
         super.render(graphics, (int) x, (int) y, partialTick);

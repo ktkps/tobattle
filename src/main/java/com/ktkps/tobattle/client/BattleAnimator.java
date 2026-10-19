@@ -5,6 +5,7 @@ import com.ktkps.tobattle.core.BoardGeometry;
 import com.ktkps.tobattle.network.BattleProtocol.*;
 import java.util.ArrayDeque;
 import java.util.Map;
+import java.util.UUID;
 
 /** Plays permitted facts in order; it never calculates a game result. */
 public final class BattleAnimator {
@@ -15,8 +16,15 @@ public final class BattleAnimator {
     private int index, queuedFacts;
     private long nextAt;
     private long updatedAt;
+    private UUID fatigueParticipant;
+    private int fatigueAmount;
+    private long fatigueUntil;
     BattleAnimator(ClientBattleState model) { this.model = model; }
     public Battle.View shownView() { return shownView; }
+    public String fatigueNotice(UUID viewer) {
+        if (fatigueParticipant == null || System.nanoTime() >= fatigueUntil) return "";
+        return (viewer.equals(fatigueParticipant) ? "Усталость: " : "Усталость противника: ") + fatigueAmount + " урона";
+    }
     public boolean busy() { return current != null || !queue.isEmpty() || System.nanoTime() < nextAt; }
     public boolean settled() {
         return !busy() && model.cards().values().stream().noneMatch(card -> card.shown == null && card.alpha > .02 || card.lunge > .02);
@@ -58,6 +66,12 @@ public final class BattleAnimator {
         ClientBattleState.CardObject object = model.cards().get(id(values, "card"));
         if (fact.card() != null) { object = model.object(fact.card()); object.present(fact.card()); }
         switch (fact.name()) {
+            case "fatigue" -> {
+                fatigueParticipant = UUID.fromString(values.get("participant"));
+                fatigueAmount = Integer.parseInt(values.get("amount"));
+                fatigueUntil = now + 1_800_000_000L;
+                return 300;
+            }
             case "attack_started" -> {
                 var attacker = model.cards().get(id(values, "attacker"));
                 if (attacker != null) {
@@ -147,6 +161,7 @@ public final class BattleAnimator {
     }
     void clear() {
         queue.clear(); current = null; index = queuedFacts = 0; nextAt = 0; shownView = null;
+        fatigueParticipant = null; fatigueUntil = 0;
         for (var object : model.cards().values()) { object.attackTo = null; object.lunge = object.strike = 0; }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Добор двух карт",
+  "description": "Берёте 2 карты.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": { "play": "tobattle:draw_two" }
+}

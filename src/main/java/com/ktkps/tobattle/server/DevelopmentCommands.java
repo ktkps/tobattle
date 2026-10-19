@@ -55,9 +55,9 @@ public final class DevelopmentCommands {
         try {
             BattleContent content = MinecraftBattleContent.load(source.getServer().getResourceManager());
             LuaEffectRuntime runtime = new LuaEffectRuntime(); content.programs().values().forEach(runtime::validate);
-            List<String> deck = List.of("tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy",
-                    "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:angry_pig",
-                    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:angry_pig");
+            List<String> deck = List.of("tobattle:basic_energy", "tobattle:angry_pig", "tobattle:draw_two",
+                    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:draw_two",
+                    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:draw_two");
             Battle battle = new Battle(content, runtime,
                     new Battle.Participant(first.getUUID(), "tobattle:standard_hero", deck),
                     new Battle.Participant(second.getUUID(), "tobattle:standard_hero", deck));
