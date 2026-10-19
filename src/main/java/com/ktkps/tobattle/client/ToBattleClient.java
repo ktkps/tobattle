@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.client;
 
 import com.ktkps.tobattle.ToBattleMod;
+import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleNetwork;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
@@ -21,7 +22,7 @@ public final class ToBattleClient {
     public static final ClientBattleConnection CONNECTION = new ClientBattleConnection();
     public static final TableControls CONTROLS = new TableControls(CONNECTION);
     private static final KeyMapping OPEN = new KeyMapping("key.tobattle.table", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.tobattle");
-    private static UUID opened;
+    private static UUID opened, resultOpened;
     public ToBattleClient(IEventBus modBus) {
         BattleNetwork.installClientReceiver(CONNECTION::receive);
         modBus.addListener(ToBattleClient::keys);
@@ -30,7 +31,7 @@ public final class ToBattleClient {
         NeoForge.EVENT_BUS.addListener(ToBattleClient::tick);
     }
     private static void keys(RegisterKeyMappingsEvent event) { event.register(OPEN); }
-    private static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) { CONNECTION.clear(); opened = null; }
+    private static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) { CONNECTION.clear(); opened = resultOpened = null; }
     public static void openTable() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player != null && CONNECTION.state().view() != null && !(minecraft.screen instanceof BattleScreen)) {
@@ -45,8 +46,12 @@ public final class ToBattleClient {
         if (!minecraft.isWindowActive()) CONTROLS.cancel();
         CONTROLS.tick(minecraft.player.getUUID());
         var view = CONNECTION.state().view();
-        if (view == null) opened = null;
+        if (view == null) opened = resultOpened = null;
         else if (!view.id().equals(opened)) { opened = view.id(); openTable(); }
+        if (view != null && (view.stage() == Battle.Stage.FINISHED || view.stage() == Battle.Stage.FAULTED)
+                && CONNECTION.state().animator().settled() && !view.id().equals(resultOpened)) {
+            resultOpened = view.id(); openTable();
+        }
         while (OPEN.consumeClick()) openTable();
     }
 }

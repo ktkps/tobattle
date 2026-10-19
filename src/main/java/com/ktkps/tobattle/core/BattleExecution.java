@@ -338,14 +338,20 @@ final class BattleExecution {
         List<UUID> defeated = state.players.entrySet().stream()
                 .filter(entry -> state.cards.get(entry.getValue().hero).health <= 0).map(Map.Entry::getKey).toList();
         if (!defeated.isEmpty()) {
-            state.draw = defeated.size() == state.players.size();
-            state.winner = state.draw ? null : state.players.keySet().stream().filter(player -> !defeated.contains(player)).findFirst().orElseThrow();
-            state.stage = Battle.Stage.FINISHED;
-            releaseHolds(null, "BATTLE_FINISHED");
-            publicEvent("battle_finished", Map.of("draw", Boolean.toString(state.draw), "winner", state.winner == null ? "" : state.winner.toString()));
+            boolean draw = defeated.size() == state.players.size();
+            UUID winner = draw ? null : state.players.keySet().stream().filter(player -> !defeated.contains(player)).findFirst().orElseThrow();
+            finish(winner, draw, "LETHAL");
             return;
         }
         for (Card card : deaths) { if (finished()) return; hook(card, Hook.DEATH, null); }
+    }
+    void finish(UUID winner, boolean draw, String reason) {
+        if (finished()) return;
+        state.winner = winner;
+        state.draw = draw;
+        state.stage = Battle.Stage.FINISHED;
+        releaseHolds(null, "BATTLE_FINISHED");
+        publicEvent("battle_finished", Map.of("draw", Boolean.toString(draw), "winner", winner == null ? "" : winner.toString(), "reason", reason));
     }
     private Card card(long id) {
         Card card = state.cards.get(id);

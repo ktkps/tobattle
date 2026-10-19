@@ -127,11 +127,22 @@ public final class Battle {
         if (!actor.equals(state.cards.get(cardId).holder)) return refusal("card_not_held_by_actor");
         return accept(execution -> execution.release(execution.state.cards.get(cardId), "RELEASE"));
     }
-    /** Trusted connection-lifecycle operation; never means surrender or defeat. */
-    public Transition releaseHolds(UUID actor) {
+    /** Surrender is permitted regardless of whose turn it is. */
+    public Transition surrender(UUID actor, long expectedRevision) {
         checkThread();
-        if (state.cards.values().stream().noneMatch(card -> actor.equals(card.holder))) return refusal("nothing_held");
-        return accept(execution -> execution.releaseHolds(actor, "DISCONNECT"));
+        if (expectedRevision != state.revision) return refusal("stale_command");
+        return concede(actor, "SURRENDER");
+    }
+    /** Trusted connection-lifecycle input; it cannot change an already fixed outcome. */
+    public Transition disconnected(UUID actor) {
+        checkThread();
+        return concede(actor, "DISCONNECT");
+    }
+    private Transition concede(UUID actor, String reason) {
+        if (!state.players.containsKey(actor)) return refusal("not_a_participant");
+        if (state.stage == Stage.FINISHED || state.stage == Stage.FAULTED) return refusal("battle_stopped");
+        UUID winner = state.players.keySet().stream().filter(player -> !player.equals(actor)).findFirst().orElseThrow();
+        return accept(execution -> execution.finish(winner, false, reason));
     }
     public Transition move(UUID actor, long cardId, BoardGeometry.Pose pose, long expectedRevision) {
         checkThread(); Objects.requireNonNull(pose);

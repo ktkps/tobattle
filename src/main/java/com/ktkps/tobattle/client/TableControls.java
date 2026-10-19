@@ -10,7 +10,7 @@ public final class TableControls {
     private final ClientBattleConnection connection;
     private String notice = "";
     private long noticeUntil;
-    private Request turnRequest;
+    private Request commandRequest;
     TableControls(ClientBattleConnection connection) { this.connection = connection; }
     private ClientBattleState model() { return connection.state(); }
     private TableGesture gesture() { return model().gesture; }
@@ -60,13 +60,24 @@ public final class TableControls {
         else if (gesture.active() && gesture.phase != TableGesture.Phase.RESULT) { gesture.cancelled = true; gesture.down = false; }
     }
     public void endTurn() {
-        if (interactive() && !gesture().active()) turnRequest = connection.send(Action.END_TURN, 0, null);
+        if (interactive() && !gesture().active()) commandRequest = connection.send(Action.END_TURN, 0, null);
+    }
+    public void surrender() {
+        if (connection.ready() && !gesture().active() && model().view().stage() == Battle.Stage.ACTIVE) {
+            commandRequest = connection.send(Action.SURRENDER, 0, null);
+        }
+    }
+    public void acknowledgeResult() {
+        if (connection.ready() && model().animator().settled()
+                && (model().view().stage() == Battle.Stage.FINISHED || model().view().stage() == Battle.Stage.FAULTED)) {
+            commandRequest = connection.send(Action.ACKNOWLEDGE_RESULT, 0, null);
+        }
     }
     public void tick(UUID actor) {
-        if (turnRequest != null) {
-            Ack receipt = connection.takeReceipt(turnRequest.request());
-            if (receipt != null) { if (receipt.result() != Result.APPLIED) note(reason(receipt.reason())); turnRequest = null; }
-            else if (connection.ready()) turnRequest = null;
+        if (commandRequest != null) {
+            Ack receipt = connection.takeReceipt(commandRequest.request());
+            if (receipt != null) { if (receipt.result() != Result.APPLIED) note(reason(receipt.reason())); commandRequest = null; }
+            else if (connection.ready() || model().view() == null) commandRequest = null;
         }
         TableGesture gesture = gesture();
         if (!gesture.active()) return;

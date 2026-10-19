@@ -21,7 +21,8 @@ public final class BattleScreen extends Screen {
     private int page;
     private List<TableLayout.Slot> slots = List.of();
     private ClientBattleState.CardObject hovered;
-    private Button end, sync;
+    private Button end, sync, surrender, confirmSurrender, cancelSurrender;
+    private boolean surrenderConfirmation;
     public BattleScreen(ClientBattleConnection connection, TableControls controls) {
         super(Component.literal("ToBattle")); this.connection = connection; this.controls = controls;
     }
@@ -33,6 +34,13 @@ public final class BattleScreen extends Screen {
         end = button("Завершить ход", 865, 645, 120, 24, () -> controls.endTurn());
         sync = button("Обновить", 865, 673, 72, 21, () -> { controls.cancel(); connection.synchronize(); });
         button("×", 943, 673, 42, 21, this::onClose);
+        surrender = button("Сдаться", 865, 445, 120, 24, () -> { controls.cancel(); surrenderConfirmation = true; });
+        confirmSurrender = button("Да, сдаться", 865, 473, 120, 24, () -> { controls.surrender(); surrenderConfirmation = false; });
+        cancelSurrender = button("Отмена", 865, 501, 120, 24, () -> surrenderConfirmation = false);
+        confirmSurrender.visible = cancelSurrender.visible = false;
+    }
+    @Override public void tick() {
+        if (model().view() == null) onClose();
     }
     private Button button(String label, int x, int y, int w, int h, Runnable action) {
         return addRenderableWidget(Button.builder(Component.literal(label), button -> action.run())
@@ -48,6 +56,12 @@ public final class BattleScreen extends Screen {
         model().animator().advance(now);
         graphics.pose().pushPose(); graphics.pose().translate(originX, originY, 0); graphics.pose().scale((float) scale, (float) scale, 1);
         double x = cx(mouseX), y = cy(mouseY);
+        boolean running = model().view() != null && model().view().stage() == Battle.Stage.ACTIVE;
+        if (!running) surrenderConfirmation = false;
+        surrender.visible = running && !surrenderConfirmation;
+        surrender.active = connection.ready();
+        confirmSurrender.visible = cancelSurrender.visible = surrenderConfirmation;
+        confirmSurrender.active = connection.ready() && !model().gesture.active();
         if (model().view() == null || minecraft.player == null) {
             graphics.drawCenteredString(font, "Нет активной партии", 500, 310, 0xFFE3E9DE);
             end.active = false;
@@ -96,8 +110,8 @@ public final class BattleScreen extends Screen {
                 graphics.disableScissor();
             }
             painter.preview(graphics, hovered == null ? null : hovered.shown(), viewer());
-            end.active = controls.interactive() && !gesture.active() && viewer().equals(model().view().activePlayer());
-            sync.active = true;
+            end.active = !surrenderConfirmation && controls.interactive() && !gesture.active() && viewer().equals(model().view().activePlayer());
+            sync.active = !surrenderConfirmation;
             String notice = controls.notice();
             if (!notice.isEmpty()) graphics.drawCenteredString(font, notice, 500, 536, 0xFFFFCC9B);
             if (finished()) outcome(graphics);
@@ -156,13 +170,16 @@ public final class BattleScreen extends Screen {
         if (!model().available()) graphics.drawCenteredString(font, "Обновление состояния…", 500, 326, 0xFFE8CF93);
         else if (model().view().stage() == Battle.Stage.FAULTED) graphics.drawCenteredString(font, "Партия остановлена", 500, 326, 0xFFE89C8C);
     }
-    private boolean finished() { return model().view() != null && model().view().stage() == Battle.Stage.FINISHED && model().animator().settled(); }
+    private boolean finished() { return model().view() != null
+            && (model().view().stage() == Battle.Stage.FINISHED || model().view().stage() == Battle.Stage.FAULTED)
+            && model().animator().settled(); }
     private void outcome(GuiGraphics graphics) {
         graphics.pose().pushPose(); graphics.pose().translate(0, 0, 200);
         graphics.fill(145, 95, 855, 515, 0xE810201F);
-        String title = model().view().draw() ? "НИЧЬЯ" : viewer().equals(model().view().winner()) ? "ПОБЕДА" : "ПОРАЖЕНИЕ";
+        String title = model().view().stage() == Battle.Stage.FAULTED ? "БОЙ ОСТАНОВЛЕН ИЗ-ЗА ОШИБКИ"
+                : model().view().draw() ? "НИЧЬЯ" : viewer().equals(model().view().winner()) ? "ПОБЕДА" : "ПОРАЖЕНИЕ";
         graphics.drawCenteredString(font, title, 500, 280, 0xFFF0D194);
-        graphics.drawCenteredString(font, "Нажмите, чтобы закрыть стол", 500, 317, 0xFFC5D2C5);
+        graphics.drawCenteredString(font, connection.ready() ? "Нажмите, чтобы подтвердить результат и выйти" : "Ожидание сервера…", 500, 317, 0xFFC5D2C5);
         graphics.pose().popPose();
     }
     private void pointer(double x, double y) {
@@ -173,8 +190,9 @@ public final class BattleScreen extends Screen {
                 gesture.source == Battle.Zone.PLAY_AREA ? by - gesture.offsetY : y, layout.boardPose(bx, by, angle));
     }
     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (finished()) { onClose(); return true; }
+        if (finished()) { controls.acknowledgeResult(); return true; }
         if (super.mouseClicked(cx(mouseX), cy(mouseY), button)) return true;
+        if (surrenderConfirmation) return true;
         if (layout == null || model().view() == null) return false;
         double x = cx(mouseX), y = cy(mouseY);
         if (button == 1) { controls.cancel(); inspection = null; return true; }
@@ -201,12 +219,15 @@ public final class BattleScreen extends Screen {
         return super.mouseReleased(cx(x), cy(y), button);
     }
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        if (surrenderConfirmation || finished()) return true;
         if (model().gesture.active()) controls.rotate(dy * (hasShiftDown() ? 1 : 10));
         else if (inspection != null) page = (int) Math.clamp(page - Math.signum(dy), 0, Math.max(0, (inspection.count() - 1) / 18));
         else zoom = Math.clamp(zoom * Math.pow(1.12, dy), .25, 2.5);
         return true;
     }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == GLFW.GLFW_KEY_ESCAPE && surrenderConfirmation) { surrenderConfirmation = false; return true; }
+        if (key == GLFW.GLFW_KEY_ESCAPE && finished()) { controls.acknowledgeResult(); return true; }
         if (key == GLFW.GLFW_KEY_ESCAPE && (inspection != null || model().gesture.active() && !model().gesture.cancelled
                 && model().gesture.phase != TableGesture.Phase.RESULT)) { controls.cancel(); inspection = null; return true; }
         return super.keyPressed(key, scan, modifiers);

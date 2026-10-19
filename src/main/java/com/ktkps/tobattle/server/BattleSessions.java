@@ -114,6 +114,16 @@ public final class BattleSessions {
             // A repeat returns its original outcome plus a fresh snapshot, never its historical facts.
             sendState(player, store, session, ack, List.of()); return ack;
         }
+        if (request.action() == Action.ACKNOWLEDGE_RESULT) {
+            if (request.revision() != current.revision() || current.stage() != Battle.Stage.FINISHED && current.stage() != Battle.Stage.FAULTED) {
+                Ack ack = new Ack(request.request(), current.id(), Result.REFUSED, current.revision(),
+                        request.revision() != current.revision() ? "stale_command" : "battle_not_finished");
+                sendState(player, store, session, ack, List.of()); return ack;
+            }
+            Ack ack = new Ack(request.request(), current.id(), Result.APPLIED, current.revision(), "");
+            detach(player, store, session, ack);
+            return ack;
+        }
         Battle.Transition transition = switch (request.action()) {
             case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
@@ -121,7 +131,8 @@ public final class BattleSessions {
             case MOVE -> session.battle.move(player.getUUID(), request.card(), request.pose(), request.revision());
             case GRAB -> session.battle.grab(player.getUUID(), request.card(), request.revision());
             case RELEASE -> session.battle.release(player.getUUID(), request.card(), request.revision());
-            case SYNC -> throw new IllegalStateException("Sync already handled");
+            case SURRENDER -> session.battle.surrender(player.getUUID(), request.revision());
+            case SYNC, ACKNOWLEDGE_RESULT -> throw new IllegalStateException("Session action already handled");
         };
         Result result = Result.valueOf(transition.status().name());
         String reason = transition.status() == Battle.Status.FAILED ? "execution_failed" : transition.reason();
@@ -135,6 +146,7 @@ public final class BattleSessions {
     }
     private static void publish(MinecraftServer server, Store store, Session session, UUID sender, Ack ack, List<Battle.Event> events) {
         for (UUID member : session.members) {
+            if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
             if (player == null) continue;
             List<Fact> visible = events.stream().filter(event -> event.viewers().contains(member))
@@ -162,13 +174,18 @@ public final class BattleSessions {
         MinecraftServer server = actor.getServer(); Store store = store(server);
         Session session = store.members.get(actor.getUUID());
         if (session == null) return false;
-        UUID battle = session.battle.view(actor.getUUID()).id();
-        session.members.forEach(store.members::remove);
         for (UUID member : session.members) {
+            if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
-            if (player != null) send(player, new Message(store.sequence(member), member, battle, Kind.CLOSED, null, null, List.of()));
+            if (player != null) detach(player, store, session, null);
+            else store.members.remove(member, session);
         }
         return true;
+    }
+    private static void detach(ServerPlayer player, Store store, Session session, Ack ack) {
+        if (!store.members.remove(player.getUUID(), session)) return;
+        session.requests.remove(player.getUUID());
+        send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), session.id, Kind.CLOSED, ack, null, List.of()));
     }
     public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) perform(player, Action.SYNC, 0, null);
@@ -178,7 +195,9 @@ public final class BattleSessions {
             Store store = store(player.getServer()); store.rates.remove(player.getUUID());
             Session session = store.members.get(player.getUUID());
             if (session != null) {
-                Battle.Transition transition = session.battle.releaseHolds(player.getUUID());
+                Battle.Transition transition = session.battle.disconnected(player.getUUID());
+                store.members.remove(player.getUUID(), session);
+                session.requests.remove(player.getUUID());
                 if (transition.status() == Battle.Status.APPLIED) publish(player.getServer(), store, session, null, null, transition.events());
             }
             store.sequences.remove(player.getUUID());
