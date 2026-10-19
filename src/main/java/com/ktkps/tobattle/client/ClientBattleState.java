@@ -41,6 +41,12 @@ public final class ClientBattleState {
     public BattleAnimator animator() { return animator; }
     public Map<Long, CardObject> cards() { return Collections.unmodifiableMap(cards); }
     CardObject object(Battle.CardView card) { return cards.computeIfAbsent(card.id(), ignored -> new CardObject(card)); }
+    void presentationOrder(List<Battle.CardView> ordered) {
+        // Reorder references to the same objects; reconciliation never replaces a card identity.
+        Map<Long, CardObject> next = new LinkedHashMap<>();
+        for (var card : ordered) next.put(card.id(), object(card));
+        cards.forEach(next::putIfAbsent); cards.clear(); cards.putAll(next);
+    }
     boolean takePresentationSync() { boolean needed = presentationSync; presentationSync = false; return needed; }
     void presentationLost() { gesture.cancelled = true; presentationSync = true; }
 

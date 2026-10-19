@@ -11,15 +11,15 @@ final class BattleCombat {
     private final BattleState state;
     BattleCombat(BattleState state) { this.state = state; }
     Card weapon(UUID owner) {
-        return state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA && card.owner.equals(owner)
+        return state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA && card.controller.equals(owner)
                 && card.type() == Type.WEAPON && card.durability > 0).findFirst().orElse(null);
     }
     int attack(Card card) {
         if (card.type() != Type.HERO) return Math.max(0, card.attack);
-        Card weapon = weapon(card.owner); return weapon == null ? 0 : Math.max(0, weapon.attack);
+        Card weapon = weapon(card.controller); return weapon == null ? 0 : Math.max(0, weapon.attack);
     }
     CardDefinition.AttackMode attackMode(Card card) {
-        Card weapon = card.type() == Type.HERO ? weapon(card.owner) : null;
+        Card weapon = card.type() == Type.HERO ? weapon(card.controller) : null;
         return weapon == null ? card.definition.attackMode() : weapon.definition.attackMode();
     }
     boolean canAutoAttack(Card card) {
@@ -27,20 +27,20 @@ final class BattleCombat {
     }
     boolean attackSkipped(Card card) {
         if (card.zone != Battle.Zone.PLAY_AREA) return false;
-        return card.type() == Type.HERO ? state.players.get(card.owner).heroSkippedAttackTurn == state.turn
+        return card.type() == Type.HERO ? state.players.get(card.controller).heroSkippedAttackTurn == state.turn
                 : card.type() == Type.CREATURE && card.skippedAttackTurn == state.turn;
     }
     boolean readyToAttack(Card card) {
-        if (card.zone != Battle.Zone.PLAY_AREA || !card.owner.equals(state.active) || !card.attackAllowed
+        if (card.zone != Battle.Zone.PLAY_AREA || !card.controller.equals(state.active) || !card.attackAllowed
                 || card.health <= 0 || attack(card) <= 0) return false;
-        if (card.type() == Type.HERO) return state.players.get(card.owner).heroAttackedTurn != state.turn;
+        if (card.type() == Type.HERO) return state.players.get(card.controller).heroAttackedTurn != state.turn;
         return card.type() == Type.CREATURE && card.attackedTurn != state.turn
                 && (card.enteredTurn < state.turn || card.entryAttackAllowed);
     }
     Card target(Card attacker) {
-        UUID opponent = state.players.keySet().stream().filter(player -> !player.equals(attacker.owner)).findFirst().orElseThrow();
+        UUID opponent = state.players.keySet().stream().filter(player -> !player.equals(attacker.controller)).findFirst().orElseThrow();
         List<Card> creatures = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
-                && card.type() == Type.CREATURE && card.health > 0 && card.owner.equals(opponent)).toList();
+                && card.type() == Type.CREATURE && card.health > 0 && card.controller.equals(opponent)).toList();
         Comparator<Card> nearest = Comparator.comparingDouble((Card card) -> BoardGeometry.distanceSquared(attacker.pose, card.pose))
                 .thenComparingLong(card -> card.id);
         int priority = creatures.stream().mapToInt(card -> card.targetPriority).max().orElse(0);

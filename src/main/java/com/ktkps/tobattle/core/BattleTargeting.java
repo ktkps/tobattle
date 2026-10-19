@@ -30,12 +30,12 @@ final class BattleTargeting {
         var player = state.players.get(actor);
         var work = new EffectRuntime.Work();
         for (var source : state.cards.values()) {
-            if (!source.owner.equals(actor) || source.zone != Battle.Zone.HAND) continue;
+            if (!source.controller.equals(actor) || source.zone != Battle.Zone.HAND) continue;
             String program = source.definition.programs().get(CardDefinition.Hook.PLAY_TARGETS);
             if (program == null) continue;
             try {
                 var context = new EffectRuntime.Context(battle, actor, state.active, player.hero, source.id,
-                        null, null, "PLAY_TARGETS", player.resources(), objects, null, null, null, source.definition.data(), state.turn, state.stage);
+                        null, null, "PLAY_TARGETS", player.resources(), objects, null, null, null, source.definition.data(), state.turn, state.stage, state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow());
                 var candidates = runtime.targets(content.programs().get(program), context, work);
                 Set<Long> unique = new HashSet<>();
                 for (long id : candidates) {

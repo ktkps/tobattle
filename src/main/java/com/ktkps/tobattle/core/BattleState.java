@@ -9,7 +9,12 @@ final class BattleState {
     static final class Card {
         final long id;
         final UUID owner;
-        final CardDefinition definition;
+        UUID controller;
+        CardDefinition definition;
+        boolean created;
+        long order, form;
+        boolean outsideAttackAllowed = true, outsideEntryAttackAllowed;
+        int outsidePriority;
         // Attack/maximumHealth are derived by BattleModifiers; health stores damage/healing state.
         int attack, health, maximumHealth, durability, targetPriority;
         long enteredTurn, attackedTurn, skippedAttackTurn, continuousSince;
@@ -22,12 +27,14 @@ final class BattleState {
         UUID holder;
         BoardGeometry.Pose pose;
         Card(long id, UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose, long turn) {
-            this.id = id; this.owner = owner; this.definition = definition; this.zone = zone; this.pose = pose;
+            this.id = id; this.owner = owner; this.controller = owner; this.definition = definition; this.zone = zone; this.pose = pose;
             attack = definition.attack(); health = maximumHealth = definition.maxHealth();
             durability = definition.durability(); enteredTurn = turn;
         }
         Card copy() {
             Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
+            copy.controller = controller; copy.created = created; copy.order = order; copy.form = form;
+            copy.outsideAttackAllowed = outsideAttackAllowed; copy.outsideEntryAttackAllowed = outsideEntryAttackAllowed; copy.outsidePriority = outsidePriority;
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
             copy.skippedAttackTurn = skippedAttackTurn;
@@ -40,7 +47,7 @@ final class BattleState {
         CardDefinition.Type type() { return definition.type(); }
         boolean faceVisibleTo(UUID viewer) {
             return zone == Battle.Zone.PLAY_AREA || zone == Battle.Zone.DISCARD || zone == Battle.Zone.ASH
-                    || zone == Battle.Zone.HAND && owner.equals(viewer);
+                    || zone == Battle.Zone.HAND && controller.equals(viewer);
         }
         Battle.Zone departure() {
             return switch (definition.departure()) {
@@ -77,7 +84,8 @@ final class BattleState {
     UUID active, winner;
     boolean draw;
     boolean initializing = true;
-    long nextCard, revision, sequence, turn, signalSequence, modifierSequence, modifierExpiryTurn, effectGroup;
+    long nextCard, revision, sequence, turn, signalSequence, modifierSequence, modifierExpiryTurn, effectGroup, nextOrder, randomSeed, randomState, randomSequence;
+    final java.util.List<BattleRandom.Decision> randomHistory = new java.util.ArrayList<>();
     BattleState copy() {
         BattleState copy = new BattleState();
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
@@ -85,6 +93,7 @@ final class BattleState {
         copy.modifiers.putAll(modifiers);
         copy.programs = programs.copy();
         copy.triggers = triggers.copy(); copy.effectGroup = effectGroup;
+        copy.nextOrder = nextOrder; copy.randomSeed = randomSeed; copy.randomState = randomState; copy.randomSequence = randomSequence; copy.randomHistory.addAll(randomHistory);
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
         copy.initializing = initializing;
         copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;

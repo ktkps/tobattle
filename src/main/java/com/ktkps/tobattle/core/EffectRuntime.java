@@ -15,7 +15,7 @@ public interface EffectRuntime {
     record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
                    String trigger, Map<String, Integer> resources, List<Battle.CardView> objects,
                    BattleSignal event, Battle.CardView sourceAtTrigger, Invocation invocation, Map<String, Object> parameters,
-                   long turn, Battle.Stage stage) {
+                   long turn, Battle.Stage stage, UUID opponent) {
         public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); parameters = ProgramData.record(parameters); }
     }
     enum Resource { ENERGY, MAXIMUM_ENERGY, ENERGY_CAP, CREATURE_LIMIT, HAND_LIMIT, TOKEN }
@@ -25,7 +25,7 @@ public interface EffectRuntime {
     enum Outcome { APPLIED, SKIPPED, REFUSED, WAITING, STOPPED, FAILED }
     enum Lifetime { SOURCE, PROGRAM, EXECUTION }
     record Subscription(String key, String event, String handler, String condition, String active,
-                        Set<Battle.Zone> zones, boolean once, boolean lastKnown, Lifetime lifetime, String scope) {
+                        Set<Battle.Zone> zones, boolean once, boolean lastKnown, Lifetime lifetime, String scope, boolean cardBound, boolean retainOnReturn) {
         public Subscription {
             for (String name : List.of(key, handler, scope)) if (name == null || name.isBlank() || name.length() > 128) throw new IllegalArgumentException("Invalid subscription name");
             if (condition == null || active == null || condition.length() > 128 || active.length() > 128 || lifetime == null) throw new IllegalArgumentException("Invalid subscription condition");
@@ -44,6 +44,11 @@ public interface EffectRuntime {
     record DrawResult(List<Long> received, List<Long> overflow) {
         public DrawResult { received = List.copyOf(received); overflow = List.copyOf(overflow); }
     }
+    enum Access { VISIBLE, OWN, RULES }
+    record CardInfo(Battle.CardView view, UUID owner, boolean created, Map<String, Object> data) {
+        public CardInfo { data = ProgramData.record(data); }
+    }
+    record CardResult(Outcome outcome, long card, String reason) {}
     /** Shared by the whole root command, including nested death hooks. */
     final class Work {
         private int steps;
@@ -54,13 +59,26 @@ public interface EffectRuntime {
     }
     interface Host {
         int change(Resource resource, String token, Operation operation, int value);
-        void draw(int count, Consumer<DrawResult> complete);
+        void draw(int count, UUID participant, Battle.Zone from, Long selected, Consumer<DrawResult> complete);
         List<HealthResult> damage(List<Hit> targets);
         HealthResult heal(long target, int amount);
         boolean burn(long target);
-        boolean changeCard(long target, Property property, Operation operation, int value);
-        boolean modifyCard(long target, Property property, Operation operation, int value, Duration duration);
+        boolean changeCard(long target, Property property, Operation operation, int value, boolean retainOnReturn);
+        boolean modifyCard(long target, Property property, Operation operation, int value, Duration duration, boolean retainOnReturn);
         long summon(String definition);
+        CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top);
+        CardResult copyCard(long target, UUID controller, Battle.Zone zone, boolean top);
+        CardResult moveCard(long target, Battle.Zone zone, boolean top);
+        CardResult returnCard(long target);
+        CardResult discardCard(long target);
+        CardResult destroyCard(long target);
+        CardResult controlCard(long target, UUID controller);
+        CardResult transformCard(long target, String definition);
+        boolean exchangePiles(UUID controller, Battle.Zone first, Battle.Zone second);
+        void shuffle(UUID controller, Battle.Zone zone);
+        List<CardInfo> queryCards(UUID controller, Set<Battle.Zone> zones, Access access);
+        List<CardDefinition> definitions();
+        List<ProgramData.Reference> random(List<ProgramData.Reference> choices, int count, boolean replacement);
         boolean finished();
         Context readContext();
         Map<String, Object> readState();

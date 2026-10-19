@@ -64,7 +64,7 @@ public final class BattleAnimator {
     private long apply(Fact fact, long now) {
         Map<String, String> values = fact.values();
         ClientBattleState.CardObject object = model.cards().get(id(values, "card"));
-        if (fact.card() != null) { object = model.object(fact.card()); object.present(fact.card()); }
+        if (fact.card() != null) { object = model.object(fact.card()); object.present(fact.card().zone() == Battle.Zone.VOID ? null : fact.card()); }
         switch (fact.name()) {
             case "fatigue" -> {
                 fatigueParticipant = UUID.fromString(values.get("participant"));
@@ -148,6 +148,7 @@ public final class BattleAnimator {
     private void reconcile(Battle.View view) {
         model.cards().values().forEach(object -> { object.present(null); object.strike = 0; });
         for (Battle.CardView card : view.cards()) model.object(card).present(card);
+        model.presentationOrder(view.cards());
         shownView = view;
     }
     private void reset(Battle.View view) {

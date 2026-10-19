@@ -45,10 +45,13 @@ public final class Battle {
     private BattleState state = new BattleState();
 
     public Battle(BattleContent content, EffectRuntime effects, Participant first, Participant second) {
+        this(content, effects, first, second, UUID.randomUUID().getMostSignificantBits());
+    }
+    public Battle(BattleContent content, EffectRuntime effects, Participant first, Participant second, long randomSeed) {
         this.content = Objects.requireNonNull(content); this.effects = Objects.requireNonNull(effects);
         this.targeting = new BattleTargeting(id, content, effects);
         if (first.id.equals(second.id)) throw new IllegalArgumentException("Battle needs two distinct participants");
-        state.active = first.id; state.turn = 1;
+        state.active = first.id; state.turn = 1; state.randomSeed = state.randomState = randomSeed;
         BattleExecution execution = execution(state, new ArrayList<>());
         addParticipant(execution, first, 100, 0);
         addParticipant(execution, second, -100, 180);
@@ -74,10 +77,10 @@ public final class Battle {
         if (participant.deck.size() < 6) throw new IllegalArgumentException("Initial deck needs at least six cards");
         BattleState.Player player = new BattleState.Player();
         state.players.put(participant.id, player);
-        player.hero = execution.create(participant.id, hero, Zone.PLAY_AREA, new BoardGeometry.Pose(0, y, angle)).id;
+        player.hero = execution.cards.initial(participant.id, hero, Zone.PLAY_AREA, new BoardGeometry.Pose(0, y, angle)).id;
         int index = 0;
         for (String definition : participant.deck) {
-            execution.create(participant.id, content.card(definition), index++ < 6 ? Zone.HAND : Zone.DRAW,
+            execution.cards.initial(participant.id, content.card(definition), index++ < 6 ? Zone.HAND : Zone.DRAW,
                     new BoardGeometry.Pose(0, y, angle));
         }
     }
@@ -129,7 +132,7 @@ public final class Battle {
         String error = activeCommand(actor, expectedRevision);
         if (error != null) return refusal(error);
         BattleState.Card card = state.cards.get(cardId);
-        if (card == null || card.zone != Zone.PLAY_AREA || !card.owner.equals(actor)
+        if (card == null || card.zone != Zone.PLAY_AREA || !card.controller.equals(actor)
                 || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO) {
             return refusal("not_an_allied_character");
         }
@@ -233,16 +236,18 @@ public final class Battle {
     }
     static List<CardView> visibleCards(BattleState state, UUID viewer) {
         List<CardView> result = new ArrayList<>();
-        for (BattleState.Card card : state.cards.values()) {
+        for (BattleState.Card card : BattleZones.ordered(state)) {
             if (card.zone == Zone.VOID) continue;
             result.add(cardView(state, card, viewer));
         }
         return List.copyOf(result);
     }
     static CardView cardView(BattleState state, BattleState.Card card, UUID viewer) {
-        boolean visible = card.faceVisibleTo(viewer);
+        return cardView(state, card, viewer, card.faceVisibleTo(viewer));
+    }
+    static CardView cardView(BattleState state, BattleState.Card card, UUID viewer, boolean visible) {
         BattleCombat combat = new BattleCombat(state);
-        return new CardView(card.id, card.owner, card.zone, visible ? card.definition.id() : null,
+        return new CardView(card.id, card.controller, card.zone, visible ? card.definition.id() : null,
                 visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
                         card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
                         (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card)) : null,
@@ -253,7 +258,7 @@ public final class Battle {
     }
     static long creatureCount(BattleState state, UUID owner) {
         return state.cards.values().stream().filter(card -> card.zone == Zone.PLAY_AREA
-                && card.type() == CardDefinition.Type.CREATURE && card.owner.equals(owner)).count();
+                && card.type() == CardDefinition.Type.CREATURE && card.controller.equals(owner)).count();
     }
     private String activeCommand(UUID actor, long revision) {
         if (revision != state.revision) return "stale_command";
@@ -269,7 +274,7 @@ public final class Battle {
         return card == null || card.zone != Zone.PLAY_AREA ? "card_not_on_board" : null;
     }
     private static boolean ownHand(UUID actor, BattleState.Card card) {
-        return card != null && card.zone == Zone.HAND && card.owner.equals(actor);
+        return card != null && card.zone == Zone.HAND && card.controller.equals(actor);
     }
     private BattleExecution execution(BattleState target, List<Event> events) {
         if (target.programs.work == null) {

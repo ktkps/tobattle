@@ -13,7 +13,7 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
         public Listener { requireId(program); zones = Set.copyOf(zones); }
         public EffectRuntime.Subscription subscription(String event) {
             return new EffectRuntime.Subscription("definition/" + event, event, handler, condition, active, zones,
-                    once, lastKnown, EffectRuntime.Lifetime.PROGRAM, "definition");
+                    once, lastKnown, EffectRuntime.Lifetime.PROGRAM, "definition", true, true);
         }
     }
     public enum Type { SPELL, CREATURE, HERO, WEAPON }

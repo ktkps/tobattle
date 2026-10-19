@@ -10,11 +10,11 @@ import java.util.UUID;
 final class BattlePrograms {
     @FunctionalInterface interface Task { void run(BattleExecution execution); }
     record Scheduled(long parent, long reactionBoundary, Task task) {}
-    record Key(long source, String program) {}
-    record Instance(long id, ProgramData.Schema schema, long revision, Map<String, Object> values) {}
+    record Key(long source, long form, String program) {}
+    record Instance(long id, ProgramData.Schema schema, long revision, Map<String, Object> values, Map<String, Object> outside) {}
     record Frame(long id, long parent, long program, long source, UUID actor, String resource,
                  String trigger, Long sacrificed, Long target, BattleSignal event, Battle.CardView lastKnown,
-                 String handler, long registration, EffectRuntime.Fiber fiber) {}
+                 String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber) {}
     record Waiting(UUID token, long execution, UUID actor, String reason, Battle.Stage previousStage) {}
     final Map<Key, Instance> instances = new LinkedHashMap<>();
     final Map<Long, Frame> frames = new LinkedHashMap<>();
@@ -46,14 +46,14 @@ final class BattlePrograms {
         for (int index = 0; index < tasks.size(); index++) if (tasks.get(index).reactionBoundary() == boundary) after = index + 1;
         tasks.addAll(after, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, -1, task)).toList());
     }
-    Instance instance(long source, BattleContent.Program program, EffectRuntime runtime, EffectRuntime.Work work) {
-        Key key = new Key(source, program.id());
+    Instance instance(long source, long form, BattleContent.Program program, EffectRuntime runtime, EffectRuntime.Work work) {
+        Key key = new Key(source, form, program.id());
         Instance instance = instances.get(key);
         if (instance == null) {
             if (instances.size() >= 1024) throw new IllegalStateException("Program instance limit exceeded");
             var schema = runtime.schema(program, work);
-            instance = new Instance(++nextInstance, schema, 0, schema.initial());
-            budget(ProgramData.weight(instance.values()));
+            instance = new Instance(++nextInstance, schema, 0, schema.initial(), schema.initial());
+            budget(weight(instance));
             instances.put(key, instance);
         }
         return instance;
@@ -61,16 +61,49 @@ final class BattlePrograms {
     Instance instance(long id) {
         return instances.values().stream().filter(instance -> instance.id() == id).findFirst().orElseThrow();
     }
-    void write(long id, long revision, Map<String, Object> patch, List<String> clear) {
+    void write(long id, long revision, Map<String, Object> patch, List<String> clear, boolean onBoard) {
         var entry = instances.entrySet().stream().filter(item -> item.getValue().id() == id).findFirst().orElseThrow();
         Instance old = entry.getValue();
         if (old.revision() != revision) throw new IllegalArgumentException("Stale program state revision");
         var values = old.schema().update(old.values(), patch, clear);
-        budget(ProgramData.weight(values) - ProgramData.weight(old.values()));
-        entry.setValue(new Instance(id, old.schema(), Math.incrementExact(revision), values));
+        var outside = onBoard ? old.outside() : values;
+        budget(ProgramData.weight(values) + ProgramData.weight(outside) - weight(old));
+        entry.setValue(new Instance(id, old.schema(), Math.incrementExact(revision), values, outside));
     }
+    void returned(long source, long form) {
+        instances.replaceAll((key, old) -> {
+            if (key.source() != source || key.form() != form) return old;
+            Map<String, Object> next = new LinkedHashMap<>(old.outside());
+            old.schema().fields().forEach((name, field) -> {
+                if (field.retainOnReturn()) { if (old.values().containsKey(name)) next.put(name, old.values().get(name)); else next.remove(name); }
+            });
+            var values = ProgramData.record(next); budget(2 * ProgramData.weight(values) - weight(old)); return new Instance(old.id(), old.schema(), Math.incrementExact(old.revision()), values, values);
+        });
+    }
+    Map<Long, Long> copyInstances(long source, long form, long target, boolean onBoard) {
+        Map<Long, Long> ids = new LinkedHashMap<>();
+        for (var entry : List.copyOf(instances.entrySet())) {
+            if (entry.getKey().source() != source || entry.getKey().form() != form) continue;
+            if (instances.size() >= 1024) throw new IllegalStateException("Program instance limit exceeded");
+            var old = entry.getValue(); long id = ++nextInstance;
+            var outside = onBoard ? old.outside() : old.values(); budget(ProgramData.weight(old.values()) + ProgramData.weight(outside));
+            instances.put(new Key(target, 0, entry.getKey().program()), new Instance(id, old.schema(), old.revision(), old.values(), outside));
+            ids.put(old.id(), id);
+        }
+        return Map.copyOf(ids);
+    }
+    void remapCopied(java.util.Set<Long> programs, java.util.function.UnaryOperator<ProgramData.Reference> references) {
+        instances.replaceAll((key, old) -> {
+            if (!programs.contains(old.id())) return old;
+            @SuppressWarnings("unchecked") var values = (Map<String, Object>) ProgramData.remap(old.values(), references);
+            @SuppressWarnings("unchecked") var outside = (Map<String, Object>) ProgramData.remap(old.outside(), references);
+            budget(ProgramData.weight(values) + ProgramData.weight(outside) - weight(old));
+            return new Instance(old.id(), old.schema(), old.revision(), values, outside);
+        });
+    }
+    private static int weight(Instance instance) { return ProgramData.weight(instance.values()) + ProgramData.weight(instance.outside()); }
     private void budget(int extra) {
-        int weight = instances.values().stream().mapToInt(instance -> ProgramData.weight(instance.values())).sum();
+        int weight = instances.values().stream().mapToInt(BattlePrograms::weight).sum();
         if ((long) weight + extra > 1_048_576) throw new IllegalStateException("Battle program state size exceeded");
     }
     void clear() {

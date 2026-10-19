@@ -12,10 +12,10 @@ import java.util.UUID;
 final class BattleTriggers {
     enum Status { ACTIVE, EXPIRED, CANCELLED, SPENT }
     record Registration(long id, long source, long program, String resource, long execution,
-                        EffectRuntime.Subscription spec, Status status) {
-        Registration status(Status value) { return new Registration(id, source, program, resource, execution, spec, value); }
+                        EffectRuntime.Subscription spec, Status status, long form, UUID actor, Map<String, Object> parameters, boolean intrinsic, boolean onBoard) {
+        Registration status(Status value) { return new Registration(id, source, program, resource, execution, spec, value, form, actor, parameters, intrinsic, onBoard); }
     }
-    record Candidate(long registration, Battle.CardView source) {}
+    record Candidate(long registration, Battle.CardView source, long order) {}
     record Delivery(BattleSignal event, List<Candidate> candidates) {
         Delivery { candidates = List.copyOf(candidates); }
     }
@@ -32,7 +32,7 @@ final class BattleTriggers {
     private final BattleState state;
     private final EffectRuntime.Work work;
     BattleTriggers(BattleState state, EffectRuntime.Work work) { this.state = state; this.work = work; }
-    long register(long source, long program, String resource, long execution, EffectRuntime.Subscription spec) {
+    long register(long source, long program, String resource, long execution, EffectRuntime.Subscription spec, long form, UUID actor, Map<String, Object> parameters, boolean intrinsic) {
         if (spec.lifetime() == EffectRuntime.Lifetime.SOURCE && !spec.zones().contains(state.cards.get(source).zone))
             throw new IllegalArgumentException("Source lifetime needs an active source zone at registration");
         for (Registration old : state.triggers.registrations.values()) {
@@ -45,7 +45,7 @@ final class BattleTriggers {
         if (state.triggers.nextRegistration >= 16_384 || state.triggers.registrations.values().stream()
                 .filter(reg -> reg.status() == Status.ACTIVE).count() >= 4096) throw new IllegalStateException("Subscription budget exceeded");
         long id = ++state.triggers.nextRegistration;
-        state.triggers.registrations.put(id, new Registration(id, source, program, resource, execution, spec, Status.ACTIVE));
+        state.triggers.registrations.put(id, new Registration(id, source, program, resource, execution, spec, Status.ACTIVE, form, actor, ProgramData.record(parameters), intrinsic, state.cards.get(source).zone == Battle.Zone.PLAY_AREA));
         return id;
     }
     boolean cancel(long program, long registration) {
@@ -76,8 +76,9 @@ final class BattleTriggers {
         var candidates = state.triggers.registrations.values().stream().filter(reg -> {
             work.step(); var card = state.cards.get(reg.source());
             return reg.status() == Status.ACTIVE && reg.spec().event().equals(kind) && card != null
-                    && audience.contains(card.owner) && reg.spec().zones().contains(card.zone);
-        }).map(reg -> new Candidate(reg.id(), Battle.cardView(state, state.cards.get(reg.source()), state.cards.get(reg.source()).owner))).toList();
+                    && (!reg.spec().cardBound() || reg.form() == card.form)
+                    && audience.contains(reg.spec().cardBound() ? card.controller : reg.actor()) && reg.spec().zones().contains(card.zone);
+        }).map(reg -> new Candidate(reg.id(), Battle.cardView(state, state.cards.get(reg.source()), reg.spec().cardBound() ? state.cards.get(reg.source()).controller : reg.actor()), state.cards.get(reg.source()).order)).toList();
         return ordered(kind, candidates);
     }
     List<Candidate> combine(String kind, List<Candidate> before, List<Candidate> after) {
@@ -93,7 +94,7 @@ final class BattleTriggers {
                 .thenComparingInt(candidate -> zoneOrder(candidate.source().zone()))
                 .thenComparingDouble(candidate -> candidate.source().pose() == null ? 0 : candidate.source().pose().x())
                 .thenComparingDouble(candidate -> candidate.source().pose() == null ? 0 : (death ? -1 : 1) * candidate.source().pose().y())
-                .thenComparingLong(candidate -> candidate.source().id()).thenComparingLong(Candidate::registration)).toList();
+                .thenComparingLong(candidate -> candidate.source().zone() == Battle.Zone.PLAY_AREA ? candidate.source().id() : candidate.order()).thenComparingLong(Candidate::registration)).toList();
     }
     private static int zoneOrder(Battle.Zone zone) {
         return switch (zone) { case PLAY_AREA -> 0; case HAND -> 1; case DRAW -> 2; case DISCARD -> 3; case ASH -> 4; default -> 5; };
@@ -102,9 +103,9 @@ final class BattleTriggers {
         Registration reg = state.triggers.registrations.get(candidate.registration());
         if (reg == null || reg.status() == Status.CANCELLED || reg.status() == Status.SPENT) return null;
         var card = state.cards.get(reg.source());
-        if (card == null) return null;
+        if (card == null || reg.spec().cardBound() && reg.form() != card.form) return null;
         boolean live = reg.status() == Status.ACTIVE && reg.spec().zones().contains(card.zone)
-                && (card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO || card.health > 0);
+                && (!reg.spec().cardBound() || card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO || card.health > 0);
         // Only explicitly retained source-zone reactions survive departure. Execution end is a hard boundary.
         if (reg.status() == Status.EXPIRED && reg.spec().lifetime() == EffectRuntime.Lifetime.EXECUTION) return null;
         if (!live && !reg.spec().lastKnown()) return null;
@@ -112,6 +113,37 @@ final class BattleTriggers {
     }
     void consume(Registration reg) {
         if (reg.spec().once()) state.triggers.registrations.put(reg.id(), reg.status(Status.SPENT));
+    }
+    boolean hasDefinition(long source, long program, String key) {
+        return state.triggers.registrations.values().stream().anyMatch(reg -> reg.source() == source && reg.program() == program && reg.spec().key().equals(key));
+    }
+    void transformed(long source) {
+        state.triggers.registrations.replaceAll((id, reg) -> {
+            work.step(); return reg.source() == source && reg.spec().cardBound() ? reg.status(Status.CANCELLED) : reg;
+        });
+    }
+    void returned(long source) {
+        state.triggers.registrations.replaceAll((id, reg) -> {
+            work.step(); return reg.source() == source && reg.spec().cardBound() && !reg.intrinsic() && reg.onBoard() && !reg.spec().retainOnReturn()
+                    ? reg.status(Status.CANCELLED) : reg;
+        });
+    }
+    Map<Long, Long> copyRegistrations(long source, long form, long target, Map<Long, Long> programs) {
+        Map<String, Registration> latest = new LinkedHashMap<>();
+        for (var reg : state.triggers.registrations.values()) {
+            work.step(); if (reg.source() == source && reg.form() == form && reg.spec().cardBound() && reg.spec().lifetime() != EffectRuntime.Lifetime.EXECUTION && programs.containsKey(reg.program()))
+                latest.put(reg.program() + "/" + reg.spec().key(), reg);
+        }
+        Map<Long, Long> ids = new LinkedHashMap<>();
+        for (var reg : latest.values()) {
+            work.step();
+            if (reg.status() == Status.ACTIVE && state.triggers.registrations.values().stream().filter(item -> item.status() == Status.ACTIVE).count() >= 4096) throw new IllegalStateException("Active subscription limit exceeded");
+            if (state.triggers.nextRegistration >= 16_384) throw new IllegalStateException("Subscription budget exceeded");
+            long id = ++state.triggers.nextRegistration; var copy = state.cards.get(target);
+            state.triggers.registrations.put(id, new Registration(id, target, programs.get(reg.program()), reg.resource(), 0, reg.spec(), reg.status(),
+                    0, copy.controller, reg.parameters(), reg.intrinsic(), copy.zone == Battle.Zone.PLAY_AREA && reg.onBoard())); ids.put(reg.id(), id);
+        }
+        return Map.copyOf(ids);
     }
     void remember(BattleSignal event) {
         state.triggers.history.add(event);

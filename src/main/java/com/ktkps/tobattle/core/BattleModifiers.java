@@ -16,8 +16,8 @@ import java.util.function.BiConsumer;
 
 /** Ordered stat ledger and side-effect-free continuous queries. Card fields are its derived cache. */
 final class BattleModifiers {
-    record Modifier(long sequence, long source, long target, Property property, Operation operation,
-                    int value, long expiresTurn, String key) {}
+    record Modifier(long sequence, long order, long source, long target, Property property, Operation operation,
+                    int value, long expiresTurn, String key, boolean onBoard, boolean retainOnReturn) {}
     private record Key(long source, long target, Property property, String key) {}
     private record Numbers(int attack, int maximum, int health) {}
     private final UUID battle;
@@ -30,13 +30,13 @@ final class BattleModifiers {
     BattleModifiers(UUID battle, BattleState state, BattleContent content, EffectRuntime runtime, Work work, BiConsumer<Card, Map<String, Integer>> changed) {
         this.battle = battle; this.state = state; this.content = content; this.runtime = runtime; this.work = work; this.changed = changed;
     }
-    void add(long source, long target, Property property, Operation operation, int value, Duration duration) {
+    void add(long source, long target, Property property, Operation operation, int value, Duration duration, boolean retainOnReturn) {
         Objects.requireNonNull(operation); Objects.requireNonNull(duration);
         work.step(); validate(target, property, false);
         if (duration == Duration.TURN_END && state.modifierExpiryTurn >= state.turn) return;
         long sequence = next();
-        put(new Modifier(sequence, source, target, property, operation, value,
-                duration == Duration.TURN_END ? state.turn : 0, null));
+        put(new Modifier(sequence, sequence, source, target, property, operation, value,
+                duration == Duration.TURN_END ? state.turn : 0, null, state.cards.get(target).zone == Battle.Zone.PLAY_AREA, retainOnReturn));
     }
     void expireTurn() {
         state.modifierExpiryTurn = state.turn;
@@ -82,9 +82,9 @@ final class BattleModifiers {
                 .sorted(Comparator.comparingLong(card -> card.continuousSince)).toList();
         // Every source sees the same pass; no source's new descriptors are applied during these queries.
         for (Card source : sources) {
-            work.step(); var player = state.players.get(source.owner);
-            var context = new Context(battle, source.owner, state.active, player.hero, source.id, null, null,
-                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.owner), null, null, null, source.definition.data(), state.turn, state.stage);
+            work.step(); var player = state.players.get(source.controller);
+            var context = new Context(battle, source.controller, state.active, player.hero, source.id, null, null,
+                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.controller), null, null, null, source.definition.data(), state.turn, state.stage, state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow());
             String program = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
             for (Continuous effect : runtime.continuous(content.programs().get(program), context, work)) {
                 Objects.requireNonNull(effect.operation());
@@ -92,8 +92,9 @@ final class BattleModifiers {
                 if (effect.key() == null || effect.key().isBlank() || effect.key().length() > 128) throw new IllegalArgumentException("Invalid continuous key");
                 Key key = new Key(source.id, effect.target(), effect.property(), effect.key());
                 Modifier old = previous.get(key);
-                Modifier modifier = new Modifier(old == null ? next() : old.sequence(), source.id, effect.target(), effect.property(),
-                        effect.operation(), effect.value(), 0, effect.key());
+                long identity = old == null ? next() : old.sequence();
+                Modifier modifier = new Modifier(identity, old == null ? identity : old.order(), source.id, effect.target(), effect.property(),
+                        effect.operation(), effect.value(), 0, effect.key(), true, false);
                 if (expected.put(key, modifier) != null) throw new IllegalArgumentException("Duplicate continuous key/target/property");
             }
         }
@@ -114,7 +115,7 @@ final class BattleModifiers {
         for (int pass = 0; pass < 32; pass++) {
             work.step(); boolean descriptorsChanged = reconcile();
             Map<Long, ArrayList<Modifier>> ordered = new HashMap<>();
-            for (Modifier modifier : state.modifiers.values().stream().sorted(Comparator.comparingLong(Modifier::sequence)).toList()) {
+            for (Modifier modifier : state.modifiers.values().stream().sorted(Comparator.comparingLong(Modifier::order).thenComparingLong(Modifier::sequence)).toList()) {
                 work.step(); ordered.computeIfAbsent(modifier.target(), ignored -> new ArrayList<>()).add(modifier);
             }
             boolean numbersChanged = false;
@@ -143,6 +144,24 @@ final class BattleModifiers {
             Numbers old = before.get(card.id);
             if (old.attack() != card.attack || old.maximum() != card.maximumHealth || old.health() != card.health)
                 changed.accept(card, Map.of("attack", old.attack(), "maximum_health", old.maximum(), "health", old.health()));
+        }
+    }
+    void resetSource(long source) {
+        state.modifiers.values().removeIf(modifier -> modifier.source() == source && modifier.key() != null);
+        state.cards.get(source).continuousSince = 0;
+    }
+    void returned(long target) {
+        resetSource(target);
+        state.modifiers.values().removeIf(modifier -> modifier.target() == target && (modifier.key() != null || modifier.onBoard() && !modifier.retainOnReturn()));
+    }
+    void transformed(long target) {
+        resetSource(target); state.modifiers.values().removeIf(modifier -> modifier.target() == target);
+    }
+    void copyTo(long source, long target, boolean board) {
+        for (Modifier old : java.util.List.copyOf(state.modifiers.values())) {
+            work.step(); if (old.target() != source) continue;
+            long sequence = next(); put(new Modifier(sequence, old.order(), old.key() == null && old.source() == source ? target : old.source(), target, old.property(), old.operation(), old.value(),
+                    old.expiresTurn(), old.key(), board && old.onBoard(), old.retainOnReturn()));
         }
     }
     private static int apply(int value, Modifier modifier) {

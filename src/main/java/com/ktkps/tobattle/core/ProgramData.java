@@ -18,12 +18,21 @@ public final class ProgramData {
         }
     }
     public enum Type { INTEGER, BOOLEAN, STRING, REFERENCE, LIST, RECORD }
-    public record Field(Type type, Object initial, boolean optional) {
+    public record Field(Type type, Object initial, boolean optional, boolean retainOnReturn) {
         public Field {
             Objects.requireNonNull(type);
             if (initial != null) { initial = freeze(canonical(type, initial)); check(type, initial); }
             else if (!optional) throw new IllegalArgumentException("Required state field needs a default");
         }
+    }
+    public static Object remap(Object value, java.util.function.UnaryOperator<Reference> references) {
+        if (value instanceof Reference reference) return references.apply(reference);
+        if (value instanceof List<?> list) return list.stream().map(child -> remap(child, references)).toList();
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((key, child) -> result.put((String) key, remap(child, references))); return Map.copyOf(result);
+        }
+        return value;
     }
     public record Schema(Map<String, Field> fields) {
         public Schema {
