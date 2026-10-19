@@ -1,0 +1,30 @@
+package com.ktkps.tobattle.core;
+
+import java.util.Map;
+
+/** A battle pins one content snapshot; a resource reload only affects subsequent battles. */
+public record BattleContent(Map<String, CardDefinition> cards, Map<String, Program> programs) {
+    public record Program(String id, String source) {
+        public Program {
+            CardDefinition.requireId(id);
+            if (source == null || source.length() > 65_536) throw new IllegalArgumentException("Invalid Lua resource size");
+        }
+    }
+
+    public BattleContent {
+        cards = Map.copyOf(cards);
+        programs = Map.copyOf(programs);
+        for (var card : cards.entrySet()) {
+            if (!card.getKey().equals(card.getValue().id())) throw new IllegalArgumentException("Card ID mismatch");
+            for (String program : card.getValue().programs().values()) {
+                if (!programs.containsKey(program)) throw new IllegalArgumentException("Missing program: " + program);
+            }
+        }
+    }
+
+    public CardDefinition card(String id) {
+        CardDefinition definition = cards.get(id);
+        if (definition == null) throw new IllegalArgumentException("Unknown card: " + id);
+        return definition;
+    }
+}

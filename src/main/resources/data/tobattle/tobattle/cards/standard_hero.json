@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "type": "hero",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 30,
+  "durability": 0,
+  "departure": "default",
+  "programs": { "sacrifice": "tobattle:standard_sacrifice" }
+}

@@ -1,0 +1,236 @@
+{
+  "battle": "lua-prototype",
+  "context": {
+    "source": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "H"
+      }
+    }
+  },
+  "view": {
+    "objects": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        },
+        "category": "creature",
+        "zone": "hand",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4.0,
+          "max_health": 4.0
+        },
+        "initial_health": 4.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "A"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 2.0,
+          "max_health": 5.0
+        },
+        "initial_health": 3.0
+      }
+    ],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "frames": [
+    {
+      "label": "Before the source enters: A is attack 2, health 3/5",
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "Source enters: A becomes attack 5, health 6/8",
+      "kind": "refresh",
+      "view": {
+        "objects": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H"
+              }
+            },
+            "category": "creature",
+            "zone": "board",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "attack": 4.0,
+              "max_health": 4.0
+            },
+            "initial_health": 4.0
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "A"
+              }
+            },
+            "category": "creature",
+            "zone": "board",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "attack": 2.0,
+              "max_health": 5.0
+            },
+            "initial_health": 3.0
+          }
+        ],
+        "participants": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-2"
+              }
+            }
+          }
+        ],
+        "executions": []
+      }
+    },
+    {
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "Same boundary: no additional health gain",
+      "kind": "refresh"
+    },
+    {
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "Already resolved 4 damage to A: health 2/8",
+      "kind": "damage",
+      "request": {
+        "targets": [
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "A"
+              }
+            },
+            "amount": 4
+          }
+        ],
+        "actor": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "source": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        }
+      }
+    },
+    {
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "Directly set source health to 0: no damage event",
+      "kind": "direct_health",
+      "change": {
+        "target": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        },
+        "operation": "set",
+        "value": 0
+      }
+    },
+    {
+      "label": "Source is dead, its grant withdrawn: A has attack 2, health 2/5",
+      "kind": "inspect_properties"
+    }
+  ]
+}

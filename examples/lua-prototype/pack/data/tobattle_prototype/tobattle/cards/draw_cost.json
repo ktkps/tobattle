@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "name": "Пример: добор двух карт со скидкой",
+  "cost": 5,
+  "script": "tobattle_prototype:draw_cost"
+}

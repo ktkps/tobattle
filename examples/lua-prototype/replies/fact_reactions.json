@@ -1,0 +1,229 @@
+{
+  "battle": "lua-prototype",
+  "context": {
+    "source": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "H"
+      }
+    },
+    "target": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "A"
+      }
+    },
+    "controller": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "participant",
+        "id": "player-1"
+      }
+    }
+  },
+  "view": {
+    "objects": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4.0,
+          "max_health": 4.0
+        },
+        "initial_health": 4.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "A"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 3.0,
+          "max_health": 5.0
+        },
+        "initial_health": 5.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "B"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 3.0,
+          "max_health": 5.0
+        },
+        "initial_health": 5.0
+      }
+    ],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "frames": [
+    {
+      "kind": "damage",
+      "label": "Damage reaction creates a nested property reaction before its continuation",
+      "request": {
+        "targets": [
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "A"
+              }
+            },
+            "amount": 2
+          }
+        ],
+        "actor": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "source": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        }
+      }
+    },
+    {
+      "kind": "inspect_state"
+    },
+    {
+      "kind": "direct_health",
+      "change": {
+        "target": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "A"
+          }
+        },
+        "value": 1,
+        "operation": "set"
+      },
+      "label": "Direct health is not damage"
+    },
+    {
+      "kind": "inspect_state"
+    },
+    {
+      "kind": "damage",
+      "label": "Both deaths are committed before the source reacts using last known data",
+      "request": {
+        "targets": [
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H"
+              }
+            },
+            "amount": 4
+          },
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "B"
+              }
+            },
+            "amount": 5
+          }
+        ],
+        "actor": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "source": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        }
+      }
+    },
+    {
+      "kind": "inspect_state"
+    },
+    {
+      "kind": "inspect_properties"
+    }
+  ]
+}

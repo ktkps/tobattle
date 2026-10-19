@@ -1,0 +1,200 @@
+{
+  "contexts": [
+    {
+      "source": {
+        "$ref": {
+          "battle": "lua-prototype",
+          "kind": "card",
+          "id": "H1"
+        }
+      }
+    },
+    {
+      "source": {
+        "$ref": {
+          "battle": "lua-prototype",
+          "kind": "card",
+          "id": "H2"
+        }
+      }
+    }
+  ],
+  "view": {
+    "objects": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H1"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4,
+          "max_health": 4
+        },
+        "initial_health": 4
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H2"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4,
+          "max_health": 4
+        },
+        "initial_health": 4
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "A"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 2,
+          "max_health": 5
+        },
+        "initial_health": 3
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "enemy"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        },
+        "base_properties": {
+          "attack": 2,
+          "max_health": 3
+        },
+        "initial_health": 3
+      }
+    ],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "frames": [
+    {
+      "label": "Same snapshot: both sources retain independent bindings",
+      "kind": "refresh"
+    },
+    {
+      "label": "Resolved lethal damage to H1: preserve H2 contribution to A",
+      "kind": "damage",
+      "request": {
+        "targets": [
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H1"
+              }
+            },
+            "amount": 7
+          }
+        ],
+        "actor": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "source": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H1"
+          }
+        }
+      }
+    },
+    {
+      "label": "End only H1 program",
+      "kind": "scope_end",
+      "scope": "program-1"
+    },
+    {
+      "label": "H2 contribution remains",
+      "kind": "refresh"
+    },
+    {
+      "label": "End H2 program",
+      "kind": "scope_end",
+      "scope": "program-2"
+    }
+  ],
+  "battle": "lua-prototype"
+}

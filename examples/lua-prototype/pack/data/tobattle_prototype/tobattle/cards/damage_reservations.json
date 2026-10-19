@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "name": "Технический пример: резервирование состояния при уроне",
+  "script": "tobattle_prototype:damage_reservations"
+}

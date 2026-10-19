@@ -1,0 +1,162 @@
+{
+  "context": {
+    "controller": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "participant",
+        "id": "player-1"
+      }
+    }
+  },
+  "battle": "lua-prototype",
+  "view": {
+    "objects": [],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "initial_replies": [
+    {
+      "during": [
+        {
+          "kind": "refresh",
+          "label": "Host snapshot after draw",
+          "view": {
+            "objects": [
+              {
+                "ref": {
+                  "$ref": {
+                    "battle": "lua-prototype",
+                    "kind": "card",
+                    "id": "instance-101"
+                  }
+                },
+                "zone": "hand",
+                "controller": {
+                  "$ref": {
+                    "battle": "lua-prototype",
+                    "kind": "participant",
+                    "id": "player-1"
+                  }
+                },
+                "base_properties": {
+                  "cost": 2
+                }
+              },
+              {
+                "ref": {
+                  "$ref": {
+                    "battle": "lua-prototype",
+                    "kind": "card",
+                    "id": "instance-102"
+                  }
+                },
+                "zone": "hand",
+                "controller": {
+                  "$ref": {
+                    "battle": "lua-prototype",
+                    "kind": "participant",
+                    "id": "player-1"
+                  }
+                },
+                "base_properties": {
+                  "cost": 3
+                }
+              }
+            ],
+            "participants": [
+              {
+                "ref": {
+                  "$ref": {
+                    "battle": "lua-prototype",
+                    "kind": "participant",
+                    "id": "player-1"
+                  }
+                }
+              },
+              {
+                "ref": {
+                  "$ref": {
+                    "battle": "lua-prototype",
+                    "kind": "participant",
+                    "id": "player-2"
+                  }
+                }
+              }
+            ],
+            "executions": []
+          }
+        }
+      ],
+      "reply": {
+        "received": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "instance-101"
+              }
+            },
+            "zone": "hand",
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "cost": 2
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "instance-102"
+              }
+            },
+            "zone": "hand",
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "cost": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "instance-102"
+      }
+    }
+  ]
+}

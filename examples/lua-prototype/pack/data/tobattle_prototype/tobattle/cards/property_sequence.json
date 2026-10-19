@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "name": "Технический пример: порядок изменений характеристик",
+  "script": "tobattle_prototype:property_sequence"
+}

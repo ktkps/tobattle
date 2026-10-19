@@ -1,0 +1,94 @@
+package com.ktkps.tobattle.content;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.ktkps.tobattle.core.BattleContent;
+import com.ktkps.tobattle.core.CardDefinition;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** Reads the winning Minecraft datapack resources into one immutable content snapshot. */
+public final class MinecraftBattleContent {
+    private static final String CARDS = "tobattle/cards/";
+    private MinecraftBattleContent() {}
+
+    public static BattleContent load(ResourceManager manager) throws IOException {
+        Map<String, CardDefinition> cards = new LinkedHashMap<>();
+        Map<String, BattleContent.Program> programs = new LinkedHashMap<>();
+        Map<ResourceLocation, Resource> resources = manager.listResources("tobattle/cards", id -> id.getPath().endsWith(".json"));
+        if (resources.size() > 2048) throw new IllegalArgumentException("Too many card definitions");
+        int[] remaining = {4_194_304};
+        for (var entry : resources.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
+            ResourceLocation location = entry.getKey();
+            String path = location.getPath();
+            String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
+            try {
+                JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
+                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "programs").containsAll(json.keySet())) {
+                    throw new IllegalArgumentException("Unknown card definition field");
+                }
+                if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
+                Map<CardDefinition.Hook, String> hooks = new EnumMap<>(CardDefinition.Hook.class);
+                JsonObject declarations = json.getAsJsonObject("programs");
+                if (declarations != null) {
+                    for (var declaration : declarations.entrySet()) {
+                        CardDefinition.Hook hook = CardDefinition.Hook.valueOf(declaration.getKey().toUpperCase(Locale.ROOT));
+                        String program = string(declaration.getValue());
+                        CardDefinition.requireId(program);
+                        hooks.put(hook, program);
+                        if (!programs.containsKey(program)) {
+                            ResourceLocation reference = ResourceLocation.parse(program);
+                            ResourceLocation file = ResourceLocation.fromNamespaceAndPath(reference.getNamespace(),
+                                    "tobattle/scripts/" + reference.getPath() + ".lua");
+                            Resource script = manager.getResource(file).orElseThrow(() -> new IllegalArgumentException("Missing Lua resource: " + program));
+                            programs.put(program, new BattleContent.Program(program, read(script, 65_536, remaining)));
+                        }
+                    }
+                }
+                cards.put(id, new CardDefinition(id, CardDefinition.Type.valueOf(string(json.get("type")).toUpperCase(Locale.ROOT)),
+                        integer(json, "cost"), integer(json, "attack"), integer(json, "max_health"), integer(json, "durability"),
+                        CardDefinition.Departure.valueOf(string(json.get("departure")).toUpperCase(Locale.ROOT)), hooks));
+            } catch (RuntimeException failure) {
+                throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
+            }
+        }
+        return new BattleContent(cards, programs);
+    }
+
+    private static int integer(JsonObject object, String field) {
+        JsonElement value = object.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException("Expected integer " + field);
+        double number = value.getAsDouble();
+        if (!Double.isFinite(number) || number != Math.rint(number) || number < 0 || number > Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid integer " + field);
+        return (int) number;
+    }
+
+    private static String string(JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("Expected string");
+        return value.getAsString();
+    }
+
+    private static String read(Resource resource, int limit, int[] remaining) throws IOException {
+        try (Reader reader = resource.openAsReader()) {
+            StringBuilder result = new StringBuilder();
+            char[] buffer = new char[2048];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                remaining[0] -= count;
+                if (result.length() + count > limit || remaining[0] < 0) throw new IllegalArgumentException("Content size limit exceeded");
+                result.append(buffer, 0, count);
+            }
+            return result.toString();
+        }
+    }
+}

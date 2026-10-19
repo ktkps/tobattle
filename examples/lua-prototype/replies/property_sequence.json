@@ -1,0 +1,302 @@
+{
+  "battle": "lua-prototype",
+  "context": {
+    "source": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "H"
+      }
+    },
+    "target": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "A"
+      }
+    },
+    "order_target": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "B"
+      }
+    },
+    "cost_target": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "card",
+        "id": "C"
+      }
+    },
+    "controller": {
+      "$ref": {
+        "battle": "lua-prototype",
+        "kind": "participant",
+        "id": "player-1"
+      }
+    }
+  },
+  "view": {
+    "objects": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4.0,
+          "max_health": 4.0
+        },
+        "initial_health": 4.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "A"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 3.0,
+          "max_health": 5.0
+        },
+        "initial_health": 5.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "B"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 3.0,
+          "max_health": 5.0
+        },
+        "initial_health": 5.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "C"
+          }
+        },
+        "category": "spell",
+        "zone": "hand",
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "cost": 0
+        }
+      }
+    ],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "frames": [
+    {
+      "label": "A: 3+3 then set 1 then +2 = 3; B: 3+2 then set 1 then +3 = 4; C: 0-1 then +1 = 1",
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "Repeated evaluation does not move the old grant after SET",
+      "kind": "refresh"
+    },
+    {
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "Remove source grant: replay preserves later SET and ADD",
+      "kind": "refresh",
+      "view": {
+        "objects": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H"
+              }
+            },
+            "category": "creature",
+            "zone": "hand",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "attack": 4.0,
+              "max_health": 4.0
+            },
+            "initial_health": 4.0
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "A"
+              }
+            },
+            "category": "creature",
+            "zone": "board",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "attack": 3.0,
+              "max_health": 5.0
+            },
+            "initial_health": 5.0
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "B"
+              }
+            },
+            "category": "creature",
+            "zone": "board",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "attack": 3.0,
+              "max_health": 5.0
+            },
+            "initial_health": 5.0
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "C"
+              }
+            },
+            "category": "spell",
+            "zone": "hand",
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            },
+            "base_properties": {
+              "cost": 0
+            }
+          }
+        ],
+        "participants": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-2"
+              }
+            }
+          }
+        ],
+        "executions": []
+      }
+    },
+    {
+      "kind": "inspect_properties"
+    }
+  ]
+}

@@ -1,0 +1,352 @@
+{
+  "battle": "lua-prototype",
+  "contexts": [
+    {
+      "source": {
+        "$ref": {
+          "battle": "lua-prototype",
+          "kind": "card",
+          "id": "H1"
+        }
+      }
+    },
+    {
+      "source": {
+        "$ref": {
+          "battle": "lua-prototype",
+          "kind": "card",
+          "id": "H2"
+        }
+      }
+    }
+  ],
+  "view": {
+    "objects": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H1"
+          }
+        },
+        "zone": "board",
+        "category": "creature",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H2"
+          }
+        },
+        "zone": "board",
+        "category": "creature",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "played-1"
+          }
+        },
+        "zone": "resolving",
+        "category": "spell",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      }
+    ],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "frames": [
+    {
+      "label": "Both instances start with independent defaults",
+      "kind": "inspect_state"
+    },
+    {
+      "label": "Both instances remember the same fact independently",
+      "kind": "event",
+      "event": {
+        "id": "first",
+        "name": "card_play_accepted",
+        "fact": {
+          "actor": {
+            "$ref": {
+              "battle": "lua-prototype",
+              "kind": "participant",
+              "id": "player-2"
+            }
+          },
+          "category": "spell",
+          "card": {
+            "$ref": {
+              "battle": "lua-prototype",
+              "kind": "card",
+              "id": "played-1"
+            }
+          },
+          "execution": {
+            "$ref": {
+              "battle": "lua-prototype",
+              "kind": "execution",
+              "id": "execution-first"
+            }
+          },
+          "paid": 1
+        }
+      }
+    },
+    {
+      "label": "Each counter is 1, not a shared global counter",
+      "kind": "inspect_state"
+    },
+    {
+      "label": "Remembered card disappears from the current view",
+      "kind": "refresh",
+      "view": {
+        "objects": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H1"
+              }
+            },
+            "zone": "board",
+            "category": "creature",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H2"
+              }
+            },
+            "zone": "board",
+            "category": "creature",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          }
+        ],
+        "participants": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-2"
+              }
+            }
+          }
+        ],
+        "executions": []
+      }
+    },
+    {
+      "label": "Stored historical references retain identity",
+      "kind": "inspect_state"
+    },
+    {
+      "label": "End only the first program instance",
+      "kind": "scope_end",
+      "scope": "program-1"
+    },
+    {
+      "label": "Only the remaining instance records the second fact",
+      "kind": "event",
+      "view": {
+        "objects": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H1"
+              }
+            },
+            "zone": "board",
+            "category": "creature",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H2"
+              }
+            },
+            "zone": "board",
+            "category": "creature",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "played-2"
+              }
+            },
+            "zone": "resolving",
+            "category": "spell",
+            "alive": true,
+            "enabled": true,
+            "controller": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          }
+        ],
+        "participants": [
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-1"
+              }
+            }
+          },
+          {
+            "ref": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "participant",
+                "id": "player-2"
+              }
+            }
+          }
+        ],
+        "executions": []
+      },
+      "event": {
+        "id": "second",
+        "name": "card_play_accepted",
+        "fact": {
+          "actor": {
+            "$ref": {
+              "battle": "lua-prototype",
+              "kind": "participant",
+              "id": "player-2"
+            }
+          },
+          "category": "spell",
+          "card": {
+            "$ref": {
+              "battle": "lua-prototype",
+              "kind": "card",
+              "id": "played-2"
+            }
+          },
+          "execution": {
+            "$ref": {
+              "battle": "lua-prototype",
+              "kind": "execution",
+              "id": "execution-second"
+            }
+          },
+          "paid": 1
+        }
+      }
+    },
+    {
+      "label": "Remaining counter is 2 and history contains both references",
+      "kind": "inspect_state",
+      "scope": "program-2"
+    }
+  ]
+}

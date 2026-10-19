@@ -1,0 +1,175 @@
+{
+  "battle": "lua-prototype",
+  "contexts": [
+    {
+      "source": {
+        "$ref": {
+          "battle": "lua-prototype",
+          "kind": "card",
+          "id": "H1"
+        }
+      }
+    },
+    {
+      "source": {
+        "$ref": {
+          "battle": "lua-prototype",
+          "kind": "card",
+          "id": "H2"
+        }
+      }
+    }
+  ],
+  "view": {
+    "objects": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H1"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4.0,
+          "max_health": 4.0
+        },
+        "initial_health": 4.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H2"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 4.0,
+          "max_health": 4.0
+        },
+        "initial_health": 4.0
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "A"
+          }
+        },
+        "category": "creature",
+        "zone": "board",
+        "alive": true,
+        "enabled": true,
+        "controller": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "base_properties": {
+          "attack": 2.0,
+          "max_health": 5.0
+        },
+        "initial_health": 5.0
+      }
+    ],
+    "participants": [
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        }
+      },
+      {
+        "ref": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-2"
+          }
+        }
+      }
+    ],
+    "executions": []
+  },
+  "frames": [
+    {
+      "label": "Both sources are 7/7; A receives two independent grants",
+      "kind": "inspect_properties"
+    },
+    {
+      "label": "One resolved group deals 7 to each source before removing either",
+      "kind": "damage",
+      "request": {
+        "targets": [
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H1"
+              }
+            },
+            "amount": 7
+          },
+          {
+            "target": {
+              "$ref": {
+                "battle": "lua-prototype",
+                "kind": "card",
+                "id": "H2"
+              }
+            },
+            "amount": 7
+          }
+        ],
+        "actor": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "participant",
+            "id": "player-1"
+          }
+        },
+        "source": {
+          "$ref": {
+            "battle": "lua-prototype",
+            "kind": "card",
+            "id": "H1"
+          }
+        }
+      }
+    },
+    {
+      "label": "Both sources dead; A is 2 and 5/5, no damage applied to A",
+      "kind": "inspect_properties"
+    }
+  ]
+}

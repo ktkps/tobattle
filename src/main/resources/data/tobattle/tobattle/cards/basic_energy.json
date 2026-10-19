@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "ash",
+  "programs": { "play": "tobattle:basic_energy" }
+}
