@@ -196,6 +196,18 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 // Include the output of "generateModMetadata" as an input directory for the build
 // this works with both building through Gradle and the IDE.
 sourceSets.main.resources.srcDir generateModMetadata
+// The shipped set is a separate archive, installed externally before datapack discovery.
+// It is never exposed as a second set of resources in the mod's root data/ directory.
+var generateStandardDatapack = tasks.register('generateStandardDatapack', Zip) {
+    from 'src/main/datapack'
+    destinationDirectory = layout.buildDirectory.dir('generated/standardDatapack/tobattle')
+    archiveFileName = 'standard-datapack.zip'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/standardDatapack')
+tasks.named('processResources').configure { dependsOn generateStandardDatapack }
+neoForge.ideSyncTask generateStandardDatapack
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 neoForge.ideSyncTask generateModMetadata
 

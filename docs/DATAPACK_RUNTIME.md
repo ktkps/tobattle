@@ -4,6 +4,8 @@
 
 ## Ресурсы
 
+Поставляемые определения, Lua-программы и колода вынесены в [генерируемый внешний датапак](STANDARD_DATAPACK.md). Исходники — `src/main/datapack`, установленный файл — `config/tobattle/datapacks/tobattle-standard.zip`. Java устанавливает и подключает набор, а содержимое загружается только через обычный `ResourceManager`.
+
     data/<namespace>/tobattle/cards/<path>.json
     data/<namespace>/tobattle/scripts/<path>.lua
 

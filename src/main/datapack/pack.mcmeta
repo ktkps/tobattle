@@ -1,0 +1,10 @@
+{
+  "pack": {
+    "pack_format": 48,
+    "description": "ToBattle: поставляемые карты и проверочная колода"
+  },
+  "tobattle": {
+    "id": "tobattle:standard",
+    "version": 1
+  }
+}

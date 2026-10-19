@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.server;
 
 import com.ktkps.tobattle.content.MinecraftBattleContent;
+import com.ktkps.tobattle.content.MinecraftBattleDecks;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.BoardGeometry;
@@ -15,12 +16,13 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.io.IOException;
-import java.util.List;
 
 /** Operator input adapter. Session state and command dispatch are shared with the network route. */
 public final class DevelopmentCommands {
@@ -28,7 +30,10 @@ public final class DevelopmentCommands {
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("tobattle").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("dev")
-                        .then(Commands.literal("start").then(Commands.argument("opponent", EntityArgument.player()).executes(DevelopmentCommands::start)))
+                        .then(Commands.literal("start").then(Commands.argument("opponent", EntityArgument.player())
+                                .executes(context -> start(context, ResourceLocation.fromNamespaceAndPath("tobattle", "development")))
+                                .then(Commands.argument("deck", ResourceLocationArgument.id())
+                                        .executes(context -> start(context, ResourceLocationArgument.getId(context, "deck"))))))
                         .then(Commands.literal("state").executes(DevelopmentCommands::state))
                         .then(Commands.literal("sacrifice").then(Commands.argument("card", LongArgumentType.longArg(1))
                                 .executes(context -> perform(context, Action.SACRIFICE, LongArgumentType.getLong(context, "card"), null))))
@@ -48,19 +53,17 @@ public final class DevelopmentCommands {
                                                                         DoubleArgumentType.getDouble(context, "y"), DoubleArgumentType.getDouble(context, "angle")))))))))
                         .then(Commands.literal("reset").executes(DevelopmentCommands::reset))));
     }
-    private static int start(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int start(CommandContext<CommandSourceStack> context, ResourceLocation deckId) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer first = source.getPlayerOrException(), second = EntityArgument.getPlayer(context, "opponent");
         if (BattleSessions.contains(first) || BattleSessions.contains(second)) return fail(source, "Участник уже находится в dev-партии.");
         try {
             BattleContent content = MinecraftBattleContent.load(source.getServer().getResourceManager());
             LuaEffectRuntime runtime = new LuaEffectRuntime(); content.programs().values().forEach(runtime::validate);
-            List<String> deck = List.of("tobattle:basic_energy", "tobattle:angry_pig", "tobattle:draw_two",
-                    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:draw_two",
-                    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:draw_two");
+            MinecraftBattleDecks.Deck deck = MinecraftBattleDecks.load(source.getServer().getResourceManager(), content, deckId);
             Battle battle = new Battle(content, runtime,
-                    new Battle.Participant(first.getUUID(), "tobattle:standard_hero", deck),
-                    new Battle.Participant(second.getUUID(), "tobattle:standard_hero", deck));
+                    new Battle.Participant(first.getUUID(), deck.hero(), deck.cards()),
+                    new Battle.Participant(second.getUUID(), deck.hero(), deck.cards()));
             BattleSessions.start(battle, first, second);
             source.sendSuccess(() -> Component.literal("Dev-партия создана. Снимки отправлены обоим игрокам. /tobattle_client state"), false);
             return 1;
