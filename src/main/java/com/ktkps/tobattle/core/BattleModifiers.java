@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /** Ordered stat ledger and side-effect-free continuous queries. Card fields are its derived cache. */
 final class BattleModifiers {
@@ -25,9 +25,9 @@ final class BattleModifiers {
     private final BattleContent content;
     private final EffectRuntime runtime;
     private final Work work;
-    private final Consumer<Card> changed;
+    private final BiConsumer<Card, Map<String, Integer>> changed;
 
-    BattleModifiers(UUID battle, BattleState state, BattleContent content, EffectRuntime runtime, Work work, Consumer<Card> changed) {
+    BattleModifiers(UUID battle, BattleState state, BattleContent content, EffectRuntime runtime, Work work, BiConsumer<Card, Map<String, Integer>> changed) {
         this.battle = battle; this.state = state; this.content = content; this.runtime = runtime; this.work = work; this.changed = changed;
     }
     void add(long source, long target, Property property, Operation operation, int value, Duration duration) {
@@ -84,7 +84,7 @@ final class BattleModifiers {
         for (Card source : sources) {
             work.step(); var player = state.players.get(source.owner);
             var context = new Context(battle, source.owner, state.active, player.hero, source.id, null, null,
-                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.owner), null, null, null, source.definition.data());
+                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.owner), null, null, null, source.definition.data(), state.turn, state.stage);
             String program = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
             for (Continuous effect : runtime.continuous(content.programs().get(program), context, work)) {
                 Objects.requireNonNull(effect.operation());
@@ -141,7 +141,8 @@ final class BattleModifiers {
         if (!stable) throw new IllegalStateException("Continuous effects did not converge");
         for (Card card : state.cards.values()) {
             Numbers old = before.get(card.id);
-            if (old.attack() != card.attack || old.maximum() != card.maximumHealth || old.health() != card.health) changed.accept(card);
+            if (old.attack() != card.attack || old.maximum() != card.maximumHealth || old.health() != card.health)
+                changed.accept(card, Map.of("attack", old.attack(), "maximum_health", old.maximum(), "health", old.health()));
         }
     }
     private static int apply(int value, Modifier modifier) {

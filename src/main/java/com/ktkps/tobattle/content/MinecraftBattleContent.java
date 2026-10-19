@@ -7,6 +7,7 @@ import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.CardDefinition;
 import com.ktkps.tobattle.core.BattleSignal;
 import com.ktkps.tobattle.core.ProgramData;
+import com.ktkps.tobattle.core.Battle;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -51,14 +52,29 @@ public final class MinecraftBattleContent {
                         loadProgram(manager, programs, program, remaining);
                     }
                 }
-                Map<BattleSignal.Kind, String> listeners = new EnumMap<>(BattleSignal.Kind.class);
+                Map<String, CardDefinition.Listener> listeners = new LinkedHashMap<>();
                 JsonObject subscriptions = json.getAsJsonObject("listeners");
                 if (subscriptions != null) {
                     for (var subscription : subscriptions.entrySet()) {
-                        var kind = BattleSignal.Kind.valueOf(subscription.getKey().toUpperCase(Locale.ROOT));
-                        String program = string(subscription.getValue());
-                        listeners.put(kind, program);
-                        loadProgram(manager, programs, program, remaining);
+                        String kind = subscription.getKey(); BattleSignal.requireKind(kind);
+                        JsonElement value = subscription.getValue();
+                        CardDefinition.Listener listener;
+                        if (value.isJsonPrimitive()) {
+                            listener = new CardDefinition.Listener(string(value), "run", "", "", Set.of(Battle.Zone.PLAY_AREA), false, false);
+                        } else {
+                            JsonObject fields = value.getAsJsonObject();
+                            if (!Set.of("program", "handler", "condition", "active", "zones", "once", "last_known").containsAll(fields.keySet())) throw new IllegalArgumentException("Unknown listener field");
+                            Set<Battle.Zone> zones = new java.util.LinkedHashSet<>();
+                            if (fields.has("zones")) for (JsonElement zone : fields.getAsJsonArray("zones")) zones.add(Battle.Zone.valueOf(string(zone).toUpperCase(Locale.ROOT)));
+                            else zones.add(Battle.Zone.PLAY_AREA);
+                            listener = new CardDefinition.Listener(string(fields.get("program")),
+                                    fields.has("handler") ? string(fields.get("handler")) : "run",
+                                    fields.has("condition") ? string(fields.get("condition")) : "",
+                                    fields.has("active") ? string(fields.get("active")) : "", zones,
+                                    bool(fields, "once"), bool(fields, "last_known"));
+                        }
+                        listeners.put(kind, listener);
+                        loadProgram(manager, programs, listener.program(), remaining);
                     }
                 }
                 cards.put(id, new CardDefinition(id, CardDefinition.Type.valueOf(string(json.get("type")).toUpperCase(Locale.ROOT)),
@@ -109,6 +125,12 @@ public final class MinecraftBattleContent {
         ResourceLocation file = ResourceLocation.fromNamespaceAndPath(reference.getNamespace(), "tobattle/scripts/" + reference.getPath() + ".lua");
         Resource script = manager.getResource(file).orElseThrow(() -> new IllegalArgumentException("Missing Lua resource: " + program));
         programs.put(program, new BattleContent.Program(program, read(script, 65_536, remaining)));
+    }
+    private static boolean bool(JsonObject object, String key) {
+        if (!object.has(key)) return false;
+        JsonElement value = object.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException("Expected boolean " + key);
+        return value.getAsBoolean();
     }
     private static int integer(JsonObject object, String field) {
         JsonElement value = object.get(field);

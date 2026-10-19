@@ -52,6 +52,7 @@ public final class Battle {
         BattleExecution execution = execution(state, new ArrayList<>());
         addParticipant(execution, first, 100, 0);
         addParticipant(execution, second, -100, 180);
+        state.initializing = false;
         List<BattlePrograms.Task> initial = new ArrayList<>();
         for (BattleState.Player player : state.players.values()) {
             long hero = player.hero;
@@ -64,7 +65,7 @@ public final class Battle {
         initial.add(e -> new TurnFlow(e).begin(true));
         execution.schedule(initial.toArray(BattlePrograms.Task[]::new));
         try { execution.drain(); }
-        catch (RuntimeException failure) { state.programs.clear(); throw failure; }
+        catch (RuntimeException failure) { state.programs.clear(); state.triggers.clear(); throw failure; }
     }
 
     private void addParticipant(BattleExecution execution, Participant participant, double y, double angle) {
@@ -217,7 +218,7 @@ public final class Battle {
         });
     }
     public void close() {
-        checkThread(); state.programs.clear();
+        checkThread(); state.programs.clear(); state.triggers.clear();
         if (state.stage != Stage.FINISHED) state.stage = Stage.FAULTED;
     }
 
@@ -283,6 +284,7 @@ public final class Battle {
             draft.programs.work = new EffectRuntime.Work(); draft.programs.root++;
         }
         BattleExecution execution = execution(draft, events);
+        draft.programs.action++; draft.programs.boundary++;
         Status status = Status.APPLIED;
         String reason = "";
         try { action.accept(execution); execution.settle(); execution.drain(); }
@@ -290,7 +292,7 @@ public final class Battle {
             // Accepted actions are never replayed or rolled back after a paid, committed effect step.
             status = Status.FAILED; reason = "execution_failed: " + failure.getMessage();
             if (draft.stage != Stage.FINISHED) draft.stage = Stage.FAULTED;
-            draft.programs.clear();
+            draft.programs.clear(); draft.triggers.clear();
             execution.releaseHolds(null, "EXECUTION_FAILED");
             execution.event("execution_failed", Map.of("reason", reason));
         }

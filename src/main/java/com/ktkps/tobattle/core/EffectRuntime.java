@@ -3,30 +3,41 @@ package com.ktkps.tobattle.core;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /** Interpreter port. Only the authoritative host can mutate battle state. */
 public interface EffectRuntime {
     record Invocation(long root, long action, long execution, long parent, long program, long stateRevision,
-                      Map<String, Object> state) {
+                      Map<String, Object> state, String handler, long registration) {
         public Invocation { state = ProgramData.record(state); }
     }
     record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
                    String trigger, Map<String, Integer> resources, List<Battle.CardView> objects,
-                   BattleSignal event, Battle.CardView sourceAtTrigger, Invocation invocation, Map<String, Object> parameters) {
+                   BattleSignal event, Battle.CardView sourceAtTrigger, Invocation invocation, Map<String, Object> parameters,
+                   long turn, Battle.Stage stage) {
         public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); parameters = ProgramData.record(parameters); }
-        public Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
-                       String trigger, Map<String, Integer> resources, List<Battle.CardView> objects,
-                       BattleSignal event, Battle.CardView sourceAtTrigger) {
-            this(battle, actor, activePlayer, hero, source, sacrificedCard, target, trigger, resources, objects, event, sourceAtTrigger, null, Map.of());
-        }
     }
     enum Resource { ENERGY, MAXIMUM_ENERGY, ENERGY_CAP, CREATURE_LIMIT, HAND_LIMIT, TOKEN }
     enum Operation { ADD, SET }
     enum Property { ATTACK, HEALTH, MAXIMUM_HEALTH, DURABILITY, ATTACK_ALLOWED, ENTRY_ATTACK_ALLOWED, TARGET_PRIORITY }
     enum Duration { PERMANENT, TURN_END }
     enum Outcome { APPLIED, SKIPPED, REFUSED, WAITING, STOPPED, FAILED }
+    enum Lifetime { SOURCE, PROGRAM, EXECUTION }
+    record Subscription(String key, String event, String handler, String condition, String active,
+                        Set<Battle.Zone> zones, boolean once, boolean lastKnown, Lifetime lifetime, String scope) {
+        public Subscription {
+            for (String name : List.of(key, handler, scope)) if (name == null || name.isBlank() || name.length() > 128) throw new IllegalArgumentException("Invalid subscription name");
+            if (condition == null || active == null || condition.length() > 128 || active.length() > 128 || lifetime == null) throw new IllegalArgumentException("Invalid subscription condition");
+            BattleSignal.requireKind(event); zones = Set.copyOf(zones);
+            if (event.equals(BattleSignal.Kind.BATTLE_FINISHED.key())) throw new IllegalArgumentException("Terminal facts cannot start battle programs");
+            if (zones.isEmpty()) throw new IllegalArgumentException("Subscription needs active zones");
+        }
+    }
     record Continuous(String key, long target, Property property, Operation operation, int value) {}
-    record Hit(long target, int amount) {}
+    record Hit(long target, int amount, long source) {
+        public Hit(long target, int amount) { this(target, amount, 0); }
+    }
     record HealthResult(long target, int amount, int before, int after, Outcome outcome) {
         public HealthResult(long target, int amount, int before, int after) { this(target, amount, before, after, Outcome.APPLIED); }
     }
@@ -43,7 +54,7 @@ public interface EffectRuntime {
     }
     interface Host {
         int change(Resource resource, String token, Operation operation, int value);
-        DrawResult draw(int count);
+        void draw(int count, Consumer<DrawResult> complete);
         List<HealthResult> damage(List<Hit> targets);
         HealthResult heal(long target, int amount);
         boolean burn(long target);
@@ -55,6 +66,10 @@ public interface EffectRuntime {
         Map<String, Object> readState();
         long stateRevision();
         boolean writeState(long revision, Map<String, Object> patch, List<String> clear);
+        long subscribe(Subscription subscription);
+        boolean unsubscribe(long registration);
+        void endScope(String scope);
+        void emitSignal(String name, Map<String, Object> data, boolean bothPlayers);
     }
     /** Opaque interpreter handle. The core owns its lifetime and every call to advance it. */
     interface Fiber extends AutoCloseable {
@@ -70,6 +85,8 @@ public interface EffectRuntime {
     }
     ProgramData.Schema schema(BattleContent.Program program, Work work);
     Fiber start(BattleContent.Program program, Context context, Work work);
+    void validateSubscription(BattleContent.Program program, Subscription subscription, Work work);
+    boolean condition(BattleContent.Program program, String condition, Context context, Work work);
     /** Read-only pre-play query. No host operations and no effect continuation can be executed here. */
     default List<Long> targets(BattleContent.Program program, Context context, Work work) {
         throw new UnsupportedOperationException("This interpreter does not support target queries");

@@ -2,11 +2,20 @@ package com.ktkps.tobattle.core;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** Immutable content; an instance never edits its definition. */
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
                              int durability, Departure departure, AttackMode attackMode, String name, String description,
-                             Map<Hook, String> programs, Map<BattleSignal.Kind, String> listeners, Map<String, Object> data) {
+                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data) {
+    public record Listener(String program, String handler, String condition, String active, Set<Battle.Zone> zones,
+                           boolean once, boolean lastKnown) {
+        public Listener { requireId(program); zones = Set.copyOf(zones); }
+        public EffectRuntime.Subscription subscription(String event) {
+            return new EffectRuntime.Subscription("definition/" + event, event, handler, condition, active, zones,
+                    once, lastKnown, EffectRuntime.Lifetime.PROGRAM, "definition");
+        }
+    }
     public enum Type { SPELL, CREATURE, HERO, WEAPON }
     public enum Departure { DEFAULT, ASH, VOID }
     public enum AttackMode { MELEE, RANGED, HYBRID }
@@ -22,7 +31,7 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
         programs = Map.copyOf(programs);
         programs.values().forEach(CardDefinition::requireId);
         listeners = Map.copyOf(listeners);
-        listeners.values().forEach(CardDefinition::requireId);
+        listeners.forEach((kind, listener) -> listener.subscription(kind));
         data = ProgramData.record(data);
         data.keySet().forEach(CardDefinition::requireId);
         if (cost < 0 || attack < 0 || maxHealth < 0 || durability < 0) throw new IllegalArgumentException("Negative card parameter");

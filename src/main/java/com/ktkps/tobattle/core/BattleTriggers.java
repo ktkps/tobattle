@@ -1,59 +1,120 @@
 package com.ktkps.tobattle.core;
 
-import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
+import java.util.Set;
+import java.util.UUID;
 
-/** Root-command FIFO of captured reactions. Triggering does not depend on the source surviving resolution. */
+/** Persistent registrations. All invocation scheduling belongs to BattleExecution's one task queue. */
 final class BattleTriggers {
-    record Listener(Battle.CardView source, Map<BattleSignal.Kind, String> programs) {}
-    record Invocation(Battle.CardView source, String program, BattleSignal event) {}
+    enum Status { ACTIVE, EXPIRED, CANCELLED, SPENT }
+    record Registration(long id, long source, long program, String resource, long execution,
+                        EffectRuntime.Subscription spec, Status status) {
+        Registration status(Status value) { return new Registration(id, source, program, resource, execution, spec, value); }
+    }
+    record Candidate(long registration, Battle.CardView source) {}
+    record Delivery(BattleSignal event, List<Candidate> candidates) {
+        Delivery { candidates = List.copyOf(candidates); }
+    }
+    static final class State {
+        final Map<Long, Registration> registrations = new LinkedHashMap<>();
+        final List<BattleSignal> history = new ArrayList<>();
+        long nextRegistration;
+        State copy() {
+            State copy = new State(); copy.registrations.putAll(registrations); copy.history.addAll(history);
+            copy.nextRegistration = nextRegistration; return copy;
+        }
+        void clear() { registrations.clear(); }
+    }
     private final BattleState state;
     private final EffectRuntime.Work work;
-    private final Comparator<BattleState.Card> order;
-    private final BooleanSupplier finished;
-    private final Consumer<Invocation> execute;
-    private final ArrayDeque<Invocation> queue = new ArrayDeque<>();
-    private int batches;
-    private boolean draining;
-
-    BattleTriggers(BattleState state, EffectRuntime.Work work, Comparator<BattleState.Card> order,
-                   BooleanSupplier finished, Consumer<Invocation> execute) {
-        this.state = state; this.work = work; this.order = order; this.finished = finished; this.execute = execute;
-    }
-    List<Listener> capture() {
-        return state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA && !card.definition.listeners().isEmpty())
-                .sorted(order).map(card -> {
-                    work.step();
-                    return new Listener(Battle.cardView(state, card, card.owner), card.definition.listeners());
-                }).toList();
-    }
-    void emit(BattleSignal event, List<Listener> listeners) {
-        for (Listener listener : listeners) {
-            work.step(); String program = listener.programs().get(event.kind());
-            if (program != null) queue.addLast(new Invocation(listener.source(), program, event));
+    BattleTriggers(BattleState state, EffectRuntime.Work work) { this.state = state; this.work = work; }
+    long register(long source, long program, String resource, long execution, EffectRuntime.Subscription spec) {
+        if (spec.lifetime() == EffectRuntime.Lifetime.SOURCE && !spec.zones().contains(state.cards.get(source).zone))
+            throw new IllegalArgumentException("Source lifetime needs an active source zone at registration");
+        for (Registration old : state.triggers.registrations.values()) {
+            work.step();
+            if (old.source() == source && old.program() == program && old.spec().key().equals(spec.key()) && old.status() != Status.CANCELLED) {
+                if (!old.spec().equals(spec)) throw new IllegalArgumentException("Subscription key already has another declaration");
+                return old.id();
+            }
         }
+        if (state.triggers.nextRegistration >= 16_384 || state.triggers.registrations.values().stream()
+                .filter(reg -> reg.status() == Status.ACTIVE).count() >= 4096) throw new IllegalStateException("Subscription budget exceeded");
+        long id = ++state.triggers.nextRegistration;
+        state.triggers.registrations.put(id, new Registration(id, source, program, resource, execution, spec, Status.ACTIVE));
+        return id;
     }
-    void batch(Runnable action) {
-        batches++;
-        boolean completed = false;
-        try { action.run(); completed = true; }
-        finally { batches--; if (!completed) queue.clear(); }
-        drain();
+    boolean cancel(long program, long registration) {
+        Registration reg = state.triggers.registrations.get(registration);
+        if (reg == null || reg.program() != program) return false;
+        state.triggers.registrations.put(registration, reg.status(Status.CANCELLED)); return true;
     }
-    private void drain() {
-        if (batches != 0 || draining) return;
-        draining = true;
-        try {
-            // The execution scheduler prepends children; install this batch in reverse to retain FIFO order.
-            var pending = new java.util.ArrayList<Invocation>();
-            while (!queue.isEmpty()) { work.step(); pending.add(queue.removeFirst()); }
-            for (int index = pending.size() - 1; index >= 0 && !finished.getAsBoolean(); index--) execute.accept(pending.get(index));
-        } catch (RuntimeException failure) { queue.clear(); throw failure; }
-        finally { draining = false; if (finished.getAsBoolean()) queue.clear(); }
+    void endScope(long program, String scope) {
+        state.triggers.registrations.replaceAll((id, reg) -> {
+            work.step(); return reg.program() == program && reg.spec().scope().equals(scope) ? reg.status(Status.CANCELLED) : reg;
+        });
     }
-    void clear() { queue.clear(); }
+    void endExecution(long execution) {
+        state.triggers.registrations.replaceAll((id, reg) -> {
+            work.step(); return reg.execution() == execution && reg.spec().lifetime() == EffectRuntime.Lifetime.EXECUTION
+                    && reg.status() == Status.ACTIVE ? reg.status(Status.EXPIRED) : reg;
+        });
+    }
+    void leftZone(long source, Battle.Zone destination) {
+        state.triggers.registrations.replaceAll((id, reg) -> {
+            work.step(); return reg.source() == source && reg.status() == Status.ACTIVE
+                    && reg.spec().lifetime() == EffectRuntime.Lifetime.SOURCE && !reg.spec().zones().contains(destination)
+                    ? reg.status(Status.EXPIRED) : reg;
+        });
+    }
+    List<Candidate> capture(String kind, Set<UUID> audience) {
+        BattleSignal.requireKind(kind);
+        var candidates = state.triggers.registrations.values().stream().filter(reg -> {
+            work.step(); var card = state.cards.get(reg.source());
+            return reg.status() == Status.ACTIVE && reg.spec().event().equals(kind) && card != null
+                    && audience.contains(card.owner) && reg.spec().zones().contains(card.zone);
+        }).map(reg -> new Candidate(reg.id(), Battle.cardView(state, state.cards.get(reg.source()), state.cards.get(reg.source()).owner))).toList();
+        return ordered(kind, candidates);
+    }
+    List<Candidate> combine(String kind, List<Candidate> before, List<Candidate> after) {
+        Map<Long, Candidate> unique = new LinkedHashMap<>();
+        before.forEach(candidate -> unique.put(candidate.registration(), candidate));
+        after.forEach(candidate -> unique.putIfAbsent(candidate.registration(), candidate));
+        return ordered(kind, List.copyOf(unique.values()));
+    }
+    private List<Candidate> ordered(String kind, List<Candidate> candidates) {
+        boolean death = kind.equals(BattleSignal.Kind.CREATURE_DIED.key());
+        return candidates.stream().sorted(Comparator
+                .comparingInt((Candidate candidate) -> candidate.source().controller().equals(state.active) ? 0 : 1)
+                .thenComparingInt(candidate -> zoneOrder(candidate.source().zone()))
+                .thenComparingDouble(candidate -> candidate.source().pose() == null ? 0 : candidate.source().pose().x())
+                .thenComparingDouble(candidate -> candidate.source().pose() == null ? 0 : (death ? -1 : 1) * candidate.source().pose().y())
+                .thenComparingLong(candidate -> candidate.source().id()).thenComparingLong(Candidate::registration)).toList();
+    }
+    private static int zoneOrder(Battle.Zone zone) {
+        return switch (zone) { case PLAY_AREA -> 0; case HAND -> 1; case DRAW -> 2; case DISCARD -> 3; case ASH -> 4; default -> 5; };
+    }
+    Registration eligible(Candidate candidate) {
+        Registration reg = state.triggers.registrations.get(candidate.registration());
+        if (reg == null || reg.status() == Status.CANCELLED || reg.status() == Status.SPENT) return null;
+        var card = state.cards.get(reg.source());
+        if (card == null) return null;
+        boolean live = reg.status() == Status.ACTIVE && reg.spec().zones().contains(card.zone)
+                && (card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO || card.health > 0);
+        // Only explicitly retained source-zone reactions survive departure. Execution end is a hard boundary.
+        if (reg.status() == Status.EXPIRED && reg.spec().lifetime() == EffectRuntime.Lifetime.EXECUTION) return null;
+        if (!live && !reg.spec().lastKnown()) return null;
+        return reg;
+    }
+    void consume(Registration reg) {
+        if (reg.spec().once()) state.triggers.registrations.put(reg.id(), reg.status(Status.SPENT));
+    }
+    void remember(BattleSignal event) {
+        state.triggers.history.add(event);
+        if (state.triggers.history.size() > 256) state.triggers.history.removeFirst();
+    }
 }

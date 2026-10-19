@@ -17,16 +17,18 @@ final class TurnFlow {
     TurnFlow(BattleExecution execution) { this.execution = execution; this.state = execution.state; }
 
     void begin(boolean firstTurn) {
-        execution.stage(Battle.Stage.START);
-        execution.schedule(e -> { if (!firstTurn) e.drawCards(e.state.active, 1); },
+        execution.schedule(e -> e.changeResource(e.state.active, Resource.ENERGY, null, Operation.SET, e.state.players.get(e.state.active).maximum),
+                e -> { if (!firstTurn) e.drawCards(e.state.active, 1, result -> {}); },
                 e -> e.boardHooks(Hook.TURN_START), e -> e.stage(Battle.Stage.ACTIVE));
-        execution.changeResource(state.active, Resource.ENERGY, null, Operation.SET, state.players.get(state.active).maximum);
+        execution.stage(Battle.Stage.START);
+        execution.turnFact(true);
     }
     void end() {
-        execution.stage(Battle.Stage.END_LOCK);
+        execution.schedule(e -> {
+            e.schedule(next -> new TurnFlow(next).nextAttack()); e.stage(Battle.Stage.ATTACKS);
+        });
         execution.releaseHolds(null, "TURN_END");
-        execution.stage(Battle.Stage.ATTACKS);
-        execution.schedule(e -> new TurnFlow(e).nextAttack());
+        execution.stage(Battle.Stage.END_LOCK);
     }
     private void nextAttack() {
         Card attacker = state.cards.values().stream().filter(execution.combat::canAutoAttack)
@@ -37,16 +39,20 @@ final class TurnFlow {
             execution.autoAttack(attacker, execution.combat.target(attacker));
             return;
         }
+        execution.schedule(e -> e.boardHooks(Hook.TURN_END), e -> new TurnFlow(e).beginCleanup());
         execution.stage(Battle.Stage.END_EFFECTS);
-        execution.schedule(e -> e.boardHooks(Hook.TURN_END), e -> new TurnFlow(e).cleanup());
+    }
+    private void beginCleanup() {
+        execution.schedule(e -> new TurnFlow(e).cleanup()); execution.stage(Battle.Stage.CLEANUP);
     }
     private void cleanup() {
-        execution.stage(Battle.Stage.CLEANUP);
+        execution.schedule(e -> {
+            e.schedule(next -> new TurnFlow(next).handoff()); e.turnFact(false);
+        });
         for (Card card : List.copyOf(state.cards.values())) {
             execution.work.step();
             if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.SPELL) execution.depart(card, card.departure(), "TURN_CLEANUP");
         }
-        execution.schedule(e -> new TurnFlow(e).handoff());
         execution.expireTurnModifiers();
     }
     private void handoff() {

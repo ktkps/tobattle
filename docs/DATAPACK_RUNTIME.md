@@ -33,7 +33,7 @@ ID определения задаётся путём. Пример `tobattle:an
 
 ## Точки вызова
 
-Помимо собственных хуков карты поддержаны [подписки `listeners`](TRIGGERS.md) на `card_sacrificed` и `creature_died`. Вызванная программа получает `context.event` и `source_at_trigger`; отбор своей стороны, исключение самого источника и эффекты остаются в Lua. Поле необязательно; существующие карты без него работают как раньше.
+Помимо собственных хуков карты поддержаны [общие события и подписки](TRIGGERS.md): декларативные `listeners`, динамические регистрации Lua, чистые условия, once, зоны и области жизни. Вызванная программа получает `context.event` и `source_at_trigger`; отбор своей стороны, исключение самого источника и эффекты остаются в Lua. Поле необязательно; существующие карты без него работают как раньше.
 
 Поставляемая проверочная карта `tobattle:draw_two` («Добор двух карт», стоимость 1) связывает `play` с программой `tobattle:draw_two`:
 
@@ -87,7 +87,8 @@ end
 При направленном `play` выбранная ссылка доступна как `context.target`. Обязательный одиночный выбор, чистый Lua-селектор и проверочные карты описаны в [TARGETED_PLAY.md](TARGETED_PLAY.md). У `play_targets` отсутствует `api`; обычный контекст объектов доступен только для вычисления кандидатов. Без `play_targets` карта не требует цели.
 
 - `battle`, `actor`, `active_player` — строковые ID партии, владельца программы и активного участника.
-- `trigger` — имя точки вызова в верхнем регистре.
+- `trigger` — имя собственного хука либо события; события используют имена в нижнем регистре.
+- `turn`, `stage` — текущий ход и стадия; `registration` и `handler` — контекст реактивного обработчика.
 - `hero`, `source` — непрозрачные ссылки на текущего героя владельца и источник программы.
 - `sacrificed_card` — ссылка на сожжённую жертву только в `sacrifice`.
 - `resources` — снимок собственных `energy`, `maximum_energy`, `energy_cap`, `creature_limit`, `hand_limit` и `token:<namespace>:<name>`.
@@ -106,8 +107,12 @@ end
 | `read_context` | Пустая запись | Актуальный контекст без изменения состояния |
 | `read_state` | Пустая запись | `values`, строковая `revision` |
 | `write_state` | `revision`, необязательные `set` и `clear` | `values`, `revision`, `status`; устаревшая запись отклоняется |
+| `subscribe` | Ключ, событие, обработчик, условия, зоны и область жизни | Непрозрачная `registration` |
+| `unsubscribe` | `registration` | `status` |
+| `end_scope` | `scope` | Снятие своих подписок области |
+| `emit_signal` | `name`, `data`, `audience=owner/all` | Авторский факт |
 | `change_resource` | `resource`, `operation`, `value`; для `token` также `token="namespace:name"` | `{value=итог}` |
-| `draw` | `count` | Массивы ссылок `received` и `overflow` |
+| `draw` | `count` | Массивы ссылок `received` и `overflow`; последствия каждой попытки заканчиваются до следующей |
 | `damage` | `targets={{target=ссылка, amount=N}, ...}` | `results` с `target`, `amount`, `before`, `after` |
 | `heal` | `target`, `amount` | `target`, фактически восстановленное `amount`, `before`, `after` |
 | `burn` | `target` | Пустая квитанция |
