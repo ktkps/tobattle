@@ -24,12 +24,14 @@ final class BattleExecution {
     private final BattleContent content;
     private final EffectRuntime runtime;
     private final List<Battle.Event> events;
+    private final BattleTriggers triggers;
     private long damageGroup;
 
     BattleExecution(UUID id, BattleContent content, EffectRuntime runtime, BattleState state,
                     List<Battle.Event> events, Work work) {
         this.id = id; this.content = content; this.runtime = runtime; this.state = state;
         this.events = events; this.work = work; this.combat = new BattleCombat(state);
+        this.triggers = new BattleTriggers(state, work, sourceOrder(true), this::finished, this::react);
     }
     boolean finished() { return state.stage == Battle.Stage.FINISHED || state.stage == Battle.Stage.FAULTED; }
     void event(String name, Map<String, String> values) { events.add(new Battle.Event(++state.sequence, name, values, Set.of())); }
@@ -72,13 +74,39 @@ final class BattleExecution {
         if (finished()) return;
         String program = source.definition.programs().get(hook);
         if (program == null) return;
+        invoke(source, program, hook.name(), sacrificed, target, null, null);
+    }
+    private void invoke(Card source, String program, String trigger, Long sacrificed, Long target,
+                        BattleSignal event, Battle.CardView sourceAtTrigger) {
+        if (finished()) return;
         work.enter();
         try {
             Player player = state.players.get(source.owner);
             Context context = new Context(id, source.owner, state.active, player.hero, source.id, sacrificed, target,
-                    hook.name(), player.resources(), Battle.visibleCards(state, source.owner));
+                    trigger, player.resources(), Battle.visibleCards(state, source.owner), event, sourceAtTrigger);
             runtime.execute(content.programs().get(program), context, host(source.owner), work);
         } finally { work.leave(); }
+    }
+    private void react(BattleTriggers.Invocation reaction) {
+        Card source = state.cards.get(reaction.source().id());
+        Map<String, String> values = Map.of("card", Long.toString(source.id), "event", reaction.event().kind().name(),
+                "event_sequence", Long.toString(reaction.event().sequence()), "event_card", Long.toString(reaction.event().card().id()));
+        publicEvent("trigger_started", values);
+        invoke(source, reaction.program(), reaction.event().kind().name(), null, null, reaction.event(), reaction.source());
+        if (!finished()) publicEvent("trigger_finished", values);
+    }
+    void sacrifice(Card card) {
+        triggers.batch(() -> {
+            var listeners = triggers.capture();
+            publicEvent("sacrifice_accepted", Map.of("actor", card.owner.toString(), "card", Long.toString(card.id)));
+            card.zone = Battle.Zone.SACRIFICE_AREA;
+            burn(card.id, "SACRIFICE");
+            triggers.emit(new BattleSignal(BattleSignal.Kind.CARD_SACRIFICED, ++state.signalSequence,
+                    Battle.cardView(state, card, card.owner), Battle.Zone.HAND, Battle.Zone.ASH, "SACRIFICE"), listeners);
+            Card hero = state.cards.get(state.players.get(card.owner).hero);
+            hook(hero, Hook.SACRIFICE, card.id);
+            if (!finished()) publicEvent("sacrifice_finished", Map.of("hero", Long.toString(hero.id)));
+        });
     }
     void boardHooks(Hook hook) {
         // Snapshot membership and order; sources created during this event do not receive it retroactively.
@@ -242,17 +270,16 @@ final class BattleExecution {
                 || card.type() == Type.HERO && card.zone == Battle.Zone.PLAY_AREA) {
             throw new IllegalArgumentException("Card cannot be burned in its current state");
         }
-        boolean creatureDeath = card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.CREATURE;
+        if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.CREATURE) {
+            card.health = 0;
+            settle(card, cause);
+        } else { moveBurned(card, cause); settle(); }
+    }
+    private void moveBurned(Card card, String cause) {
         Battle.Zone from = card.zone;
         if (card.holder != null) release(card, "CARD_LEFT_BOARD");
-        if (creatureDeath) card.health = 0;
         card.zone = Battle.Zone.ASH;
-        cardEvent(card, "card_burned", Map.of("card", Long.toString(target), "from", from.name(), "to", "ASH", "cause", cause));
-        if (creatureDeath) {
-            publicEvent("creature_died", Map.of("card", Long.toString(target)));
-            hook(card, Hook.DEATH, null);
-        }
-        settle();
+        cardEvent(card, "card_burned", Map.of("card", Long.toString(card.id), "from", from.name(), "to", "ASH", "cause", cause));
     }
     private void changeCard(long target, Property property, Operation operation, int value) {
         work.step(); Card card = card(target);
@@ -334,12 +361,28 @@ final class BattleExecution {
         }
     }
     void settle() {
+        settle(null, null);
+    }
+    private void settle(Card burned, String burnCause) {
         if (finished()) return;
+        triggers.batch(() -> settleBatch(burned, burnCause));
+    }
+    private void settleBatch(Card burned, String burnCause) {
         List<Card> deaths = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
                 && card.type() == Type.CREATURE && card.health <= 0).sorted(sourceOrder(true)).toList();
+        var listeners = deaths.isEmpty() ? List.<BattleTriggers.Listener>of() : triggers.capture();
+        // Capture the entire group before the first departure, including listeners dying in this group.
+        for (Card card : deaths) {
+            boolean burning = card == burned;
+            triggers.emit(new BattleSignal(BattleSignal.Kind.CREATURE_DIED, ++state.signalSequence,
+                    Battle.cardView(state, card, card.owner), Battle.Zone.PLAY_AREA, burning ? Battle.Zone.ASH : card.departure(),
+                    burning ? "BURN" : "DEATH"), listeners);
+        }
         // All lethal objects leave together; every slot is free before the first death hook.
         for (Card card : deaths) {
-            depart(card, card.departure(), "DEATH"); publicEvent("creature_died", Map.of("card", Long.toString(card.id)));
+            if (card == burned) moveBurned(card, burnCause);
+            else depart(card, card.departure(), "DEATH");
+            publicEvent("creature_died", Map.of("card", Long.toString(card.id)));
         }
         for (Card card : state.cards.values()) {
             if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.WEAPON && card.durability <= 0) {
@@ -361,6 +404,7 @@ final class BattleExecution {
         state.winner = winner;
         state.draw = draw;
         state.stage = Battle.Stage.FINISHED;
+        triggers.clear();
         releaseHolds(null, "BATTLE_FINISHED");
         publicEvent("battle_finished", Map.of("draw", Boolean.toString(draw), "winner", winner == null ? "" : winner.toString(), "reason", reason));
     }

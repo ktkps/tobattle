@@ -66,13 +66,14 @@ final class BattleState {
     Battle.Stage stage = Battle.Stage.START;
     UUID active, winner;
     boolean draw;
-    long nextCard, revision, sequence, turn;
+    long nextCard, revision, sequence, turn, signalSequence;
     BattleState copy() {
         BattleState copy = new BattleState();
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
         cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
         copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;
+        copy.signalSequence = signalSequence;
         return copy;
     }
 }

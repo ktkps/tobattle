@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "hero": "tobattle:standard_hero",
+  "cards": [
+    "tobattle:sacrificial_healer", "tobattle:mourning_scribe", "tobattle:angry_pig",
+    "tobattle:arcane_bolt", "tobattle:incinerate", "tobattle:basic_energy",
+    "tobattle:draw_two", "tobattle:training_blade", "tobattle:basic_energy",
+    "tobattle:angry_pig", "tobattle:healing_touch", "tobattle:battle_blessing",
+    "tobattle:sacrificial_healer", "tobattle:mourning_scribe", "tobattle:angry_pig",
+    "tobattle:arcane_bolt", "tobattle:incinerate", "tobattle:draw_two"
+  ]
+}

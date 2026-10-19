@@ -19,6 +19,9 @@ public record BattleContent(Map<String, CardDefinition> cards, Map<String, Progr
             for (String program : card.getValue().programs().values()) {
                 if (!programs.containsKey(program)) throw new IllegalArgumentException("Missing program: " + program);
             }
+            for (String program : card.getValue().listeners().values()) {
+                if (!programs.containsKey(program)) throw new IllegalArgumentException("Missing listener program: " + program);
+            }
         }
     }
 

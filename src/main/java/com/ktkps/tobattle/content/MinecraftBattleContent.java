@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.CardDefinition;
+import com.ktkps.tobattle.core.BattleSignal;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -34,7 +35,7 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs").containsAll(json.keySet())) {
+                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -46,13 +47,17 @@ public final class MinecraftBattleContent {
                         String program = string(declaration.getValue());
                         CardDefinition.requireId(program);
                         hooks.put(hook, program);
-                        if (!programs.containsKey(program)) {
-                            ResourceLocation reference = ResourceLocation.parse(program);
-                            ResourceLocation file = ResourceLocation.fromNamespaceAndPath(reference.getNamespace(),
-                                    "tobattle/scripts/" + reference.getPath() + ".lua");
-                            Resource script = manager.getResource(file).orElseThrow(() -> new IllegalArgumentException("Missing Lua resource: " + program));
-                            programs.put(program, new BattleContent.Program(program, read(script, 65_536, remaining)));
-                        }
+                        loadProgram(manager, programs, program, remaining);
+                    }
+                }
+                Map<BattleSignal.Kind, String> listeners = new EnumMap<>(BattleSignal.Kind.class);
+                JsonObject subscriptions = json.getAsJsonObject("listeners");
+                if (subscriptions != null) {
+                    for (var subscription : subscriptions.entrySet()) {
+                        var kind = BattleSignal.Kind.valueOf(subscription.getKey().toUpperCase(Locale.ROOT));
+                        String program = string(subscription.getValue());
+                        listeners.put(kind, program);
+                        loadProgram(manager, programs, program, remaining);
                     }
                 }
                 cards.put(id, new CardDefinition(id, CardDefinition.Type.valueOf(string(json.get("type")).toUpperCase(Locale.ROOT)),
@@ -61,7 +66,7 @@ public final class MinecraftBattleContent {
                         json.has("attack_mode") ? CardDefinition.AttackMode.valueOf(string(json.get("attack_mode")).toUpperCase(Locale.ROOT))
                                 : CardDefinition.AttackMode.MELEE,
                         json.has("name") ? string(json.get("name")) : id,
-                        json.has("description") ? string(json.get("description")) : "", hooks));
+                        json.has("description") ? string(json.get("description")) : "", hooks, listeners));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }
@@ -69,6 +74,14 @@ public final class MinecraftBattleContent {
         return new BattleContent(cards, programs);
     }
 
+    private static void loadProgram(ResourceManager manager, Map<String, BattleContent.Program> programs, String program, int[] remaining) throws IOException {
+        CardDefinition.requireId(program);
+        if (programs.containsKey(program)) return;
+        ResourceLocation reference = ResourceLocation.parse(program);
+        ResourceLocation file = ResourceLocation.fromNamespaceAndPath(reference.getNamespace(), "tobattle/scripts/" + reference.getPath() + ".lua");
+        Resource script = manager.getResource(file).orElseThrow(() -> new IllegalArgumentException("Missing Lua resource: " + program));
+        programs.put(program, new BattleContent.Program(program, read(script, 65_536, remaining)));
+    }
     private static int integer(JsonObject object, String field) {
         JsonElement value = object.get(field);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException("Expected integer " + field);

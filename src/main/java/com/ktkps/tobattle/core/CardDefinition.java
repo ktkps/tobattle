@@ -5,7 +5,8 @@ import java.util.Objects;
 
 /** Immutable content; an instance never edits its definition. */
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
-                             int durability, Departure departure, AttackMode attackMode, String name, String description, Map<Hook, String> programs) {
+                             int durability, Departure departure, AttackMode attackMode, String name, String description,
+                             Map<Hook, String> programs, Map<BattleSignal.Kind, String> listeners) {
     public enum Type { SPELL, CREATURE, HERO, WEAPON }
     public enum Departure { DEFAULT, ASH, VOID }
     public enum AttackMode { MELEE, RANGED, HYBRID }
@@ -20,6 +21,8 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
         if (name.length() > 128 || description.length() > 2048) throw new IllegalArgumentException("Card text too long");
         programs = Map.copyOf(programs);
         programs.values().forEach(CardDefinition::requireId);
+        listeners = Map.copyOf(listeners);
+        listeners.values().forEach(CardDefinition::requireId);
         if (cost < 0 || attack < 0 || maxHealth < 0 || durability < 0) throw new IllegalArgumentException("Negative card parameter");
         if ((type == Type.HERO || type == Type.CREATURE) && maxHealth == 0) throw new IllegalArgumentException("Living card needs health");
         if (type == Type.HERO && attack != 0) throw new IllegalArgumentException("Hero has no intrinsic attack");

@@ -100,29 +100,45 @@ public final class LuaEffectRuntime implements EffectRuntime {
         input.set("hero", ref(context.battle(), context.hero())); input.set("source", ref(context.battle(), context.source()));
         if (context.sacrificedCard() != null) input.set("sacrificed_card", ref(context.battle(), context.sacrificedCard()));
         if (context.target() != null) input.set("target", ref(context.battle(), context.target()));
+        if (context.event() != null) {
+            var signal = context.event();
+            LuaTable event = new LuaTable();
+            event.set("kind", signal.kind().name().toLowerCase(Locale.ROOT));
+            event.set("sequence", LuaValue.valueOf(Long.toString(signal.sequence())));
+            event.set("controller", signal.card().controller().toString());
+            event.set("card", object(context.battle(), signal.card()));
+            event.set("from", signal.from().name().toLowerCase(Locale.ROOT));
+            event.set("to", signal.to().name().toLowerCase(Locale.ROOT));
+            event.set("cause", signal.cause().toLowerCase(Locale.ROOT));
+            input.set("event", event);
+            input.set("source_at_trigger", object(context.battle(), context.sourceAtTrigger()));
+        }
         LuaTable resources = new LuaTable();
         context.resources().forEach((key, value) -> resources.set(key, LuaValue.valueOf(value)));
         input.set("resources", resources);
         LuaTable objects = new LuaTable(); int index = 0;
         for (Battle.CardView card : context.objects()) {
-            LuaTable object = new LuaTable();
-            object.set("ref", ref(context.battle(), card.id())); object.set("controller", card.controller().toString());
-            object.set("zone", card.zone().name().toLowerCase(Locale.ROOT));
-            if (card.visibleDefinition() != null) object.set("definition", card.visibleDefinition());
-            if (card.visibleStats() != null) {
-                Battle.Stats stats = card.visibleStats();
-                object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack", stats.attack());
-                object.set("health", stats.health()); object.set("maximum_health", stats.maximumHealth());
-                object.set("durability", stats.durability()); object.set("attack_allowed", LuaValue.valueOf(stats.attackAllowed()));
-                object.set("entry_attack_allowed", LuaValue.valueOf(stats.entryAttackAllowed())); object.set("target_priority", stats.targetPriority());
-            }
-            if (card.pose() != null) {
-                object.set("x", LuaValue.valueOf(card.pose().x())); object.set("y", LuaValue.valueOf(card.pose().y()));
-                object.set("angle", LuaValue.valueOf(card.pose().angle()));
-            }
-            objects.set(++index, object);
+            objects.set(++index, object(context.battle(), card));
         }
         input.set("objects", objects); return input;
+    }
+    private static LuaTable object(UUID battle, Battle.CardView card) {
+        LuaTable object = new LuaTable();
+        object.set("ref", ref(battle, card.id())); object.set("controller", card.controller().toString());
+        object.set("zone", card.zone().name().toLowerCase(Locale.ROOT));
+        if (card.visibleDefinition() != null) object.set("definition", card.visibleDefinition());
+        if (card.visibleStats() != null) {
+            Battle.Stats stats = card.visibleStats();
+            object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack", stats.attack());
+            object.set("health", stats.health()); object.set("maximum_health", stats.maximumHealth());
+            object.set("durability", stats.durability()); object.set("attack_allowed", LuaValue.valueOf(stats.attackAllowed()));
+            object.set("entry_attack_allowed", LuaValue.valueOf(stats.entryAttackAllowed())); object.set("target_priority", stats.targetPriority());
+        }
+        if (card.pose() != null) {
+            object.set("x", LuaValue.valueOf(card.pose().x())); object.set("y", LuaValue.valueOf(card.pose().y()));
+            object.set("angle", LuaValue.valueOf(card.pose().angle()));
+        }
+        return object;
     }
     private static LuaTable perform(String operation, LuaTable payload, Context context, Host host) {
         LuaTable receipt = new LuaTable();

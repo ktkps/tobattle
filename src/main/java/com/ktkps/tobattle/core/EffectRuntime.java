@@ -8,7 +8,8 @@ import java.util.UUID;
 @FunctionalInterface
 public interface EffectRuntime {
     record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
-                   String trigger, Map<String, Integer> resources, List<Battle.CardView> objects) {
+                   String trigger, Map<String, Integer> resources, List<Battle.CardView> objects,
+                   BattleSignal event, Battle.CardView sourceAtTrigger) {
         public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); }
     }
     enum Resource { ENERGY, MAXIMUM_ENERGY, ENERGY_CAP, CREATURE_LIMIT, HAND_LIMIT, TOKEN }

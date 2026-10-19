@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "type": "creature",
+  "name": "Летописец павших",
+  "description": "Когда другое союзное существо погибает, возьмите карту.",
+  "cost": 1, "attack": 1, "max_health": 4, "durability": 0,
+  "departure": "default", "attack_mode": "melee",
+  "listeners": { "creature_died": "tobattle:draw_on_allied_death" }
+}

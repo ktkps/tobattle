@@ -81,15 +81,7 @@ public final class Battle {
         if (error != null) return refusal(error);
         BattleState.Card card = state.cards.get(cardId);
         if (!ownHand(actor, card)) return refusal("card_not_in_own_hand");
-        return accept(execution -> {
-            BattleState.Card sacrificed = execution.state.cards.get(cardId);
-            execution.publicEvent("sacrifice_accepted", Map.of("actor", actor.toString(), "card", Long.toString(cardId)));
-            sacrificed.zone = Zone.SACRIFICE_AREA;
-            execution.burn(sacrificed.id, "SACRIFICE");
-            BattleState.Card hero = execution.state.cards.get(execution.state.players.get(actor).hero);
-            execution.hook(hero, CardDefinition.Hook.SACRIFICE, cardId);
-            if (!execution.finished()) execution.publicEvent("sacrifice_finished", Map.of("hero", Long.toString(hero.id)));
-        });
+        return accept(execution -> execution.sacrifice(execution.state.cards.get(cardId)));
     }
 
     /** All plays share this boundary; a chosen target is validated before payment. */
