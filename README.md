@@ -19,9 +19,11 @@ A datapack-driven CCG platform for Minecraft 1.21.1 on NeoForge, under developme
 
 The working code is in src/main: a Minecraft-independent battle kernel, datapack card definitions, a Lua effect adapter, and operator-only development commands registered by the mod entry point.
 
-See [the development plan and current status](docs/MOD_DEVELOPMENT.md) and [the current datapack contract](docs/DATAPACK_RUNTIME.md). In a development world with two players, use `/tobattle dev start <opponent>` and `/tobattle dev state`. Commands `play <card-id>`, `sacrifice <card-id>`, `move <card-id> <x> <y> <angle>` and `end` under the same prefix call the authoritative kernel.
+See [the development plan and current status](docs/MOD_DEVELOPMENT.md), [the datapack contract](docs/DATAPACK_RUNTIME.md) and [the network protocol](docs/NETWORK_PROTOCOL.md). In a development world with two players, an operator starts a session using `/tobattle dev start <opponent>`. Participants can then use `/tobattle_client state`, `play <card-id>`, `sacrifice <card-id>`, `grab <card-id>`, `move <card-id> <x> <y> <angle>`, `release <card-id>`, `end`, `sync` and `retry` under that client prefix. Operator commands use the same session dispatcher.
 
-The basic turn supports untargeted play, payment, drawing, automatic combat, death, cleanup and outcomes. Card effects are supplied by datapack Lua, including the sample creature's permission to attack on entry. Manual target selection, general event subscriptions and the remaining advanced effect systems are still pending. Client table, networking, collection, persistence and Minecraft outcome integration are not implemented yet.
+The basic turn supports untargeted play, payment, drawing, automatic combat, death, cleanup and outcomes. Card effects are supplied by datapack Lua, including the sample creature's permission to attack on entry. Networking supports revision checks, duplicate request protection, filtered facts, authoritative card grabs and per-player snapshot recovery. The confirmed client model preserves card objects across zone changes.
+
+Manual target selection, general event subscriptions and the remaining advanced effect systems are still pending. The graphical table, animations, collection, persistence and Minecraft outcome integration are not implemented yet. Compilation and packaging have succeeded; the current network stage has not been exercised in Minecraft or automated tests.
 
 The [game rules](docs/СПЕЦИФИКАЦИЯ_ПРАВИЛ_И_ДВИЖКА.md) and [planned decks](docs/колоды.md) are tracked alongside the code. This repository starts a new history from the current platform implementation; the previous project is retained on the `lgecy-1.21.1-neoforge` branch.
 

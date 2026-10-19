@@ -1,0 +1,43 @@
+package com.ktkps.tobattle.network;
+
+import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BoardGeometry;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/** Version 1 transport values. Never contains Lua source or an unfiltered kernel transition. */
+public final class BattleProtocol {
+    public static final UUID NO_BATTLE = new UUID(0, 0);
+    private BattleProtocol() {}
+    public enum Action { PLAY, SACRIFICE, END_TURN, GRAB, MOVE, RELEASE, SYNC }
+    public enum Result { APPLIED, REFUSED, FAILED, SYNCED }
+    public enum Kind { STATE, RECEIPT, CLOSED, UNAVAILABLE }
+    public record Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose) {
+        public Request {
+            Objects.requireNonNull(battle); Objects.requireNonNull(request); Objects.requireNonNull(action);
+            if (revision < 0) throw new IllegalArgumentException("Negative revision");
+            boolean needsCard = action == Action.PLAY || action == Action.SACRIFICE || action == Action.MOVE || action == Action.GRAB || action == Action.RELEASE;
+            if (needsCard ? card <= 0 : card != 0) throw new IllegalArgumentException("Invalid command card");
+            if ((action == Action.MOVE) != (pose != null)) throw new IllegalArgumentException("Invalid command pose");
+        }
+    }
+    public record Ack(UUID request, UUID battle, Result result, long revision, String reason) {
+        public Ack { Objects.requireNonNull(request); Objects.requireNonNull(battle); Objects.requireNonNull(result); Objects.requireNonNull(reason); }
+    }
+    public record Fact(String name, Map<String, String> values) {
+        public Fact { Objects.requireNonNull(name); values = Map.copyOf(values); }
+    }
+    /** Sequence orders publications, revision orders game changes. A sync can have a new sequence with the same revision. */
+    public record Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<Fact> facts) {
+        public Message {
+            if (sequence <= 0) throw new IllegalArgumentException("Invalid publication sequence");
+            Objects.requireNonNull(viewer); Objects.requireNonNull(battle); Objects.requireNonNull(kind);
+            facts = List.copyOf(facts);
+            if ((kind == Kind.STATE) != (snapshot != null)) throw new IllegalArgumentException("Invalid snapshot kind");
+            if (snapshot != null && !snapshot.id().equals(battle)) throw new IllegalArgumentException("Snapshot battle mismatch");
+        }
+    }
+}

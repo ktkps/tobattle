@@ -26,6 +26,7 @@ final class TurnFlow {
     }
     void end() {
         execution.stage(Battle.Stage.END_LOCK);
+        execution.releaseHolds(null, "TURN_END");
         execution.stage(Battle.Stage.ATTACKS);
         while (!execution.finished()) {
             execution.work.step();

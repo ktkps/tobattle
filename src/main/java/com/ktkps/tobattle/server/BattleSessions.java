@@ -1,0 +1,188 @@
+package com.ktkps.tobattle.server;
+
+import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BoardGeometry;
+import com.ktkps.tobattle.network.BattlePayloads;
+import com.ktkps.tobattle.network.BattleProtocol;
+import com.ktkps.tobattle.network.BattleProtocol.*;
+import com.mojang.logging.LogUtils;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.slf4j.Logger;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+/** Session membership, request deduplication and delivery. Game rules remain inside Battle. */
+public final class BattleSessions {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final int REPLAY_WINDOW = 128;
+    private static final Map<MinecraftServer, Store> SERVERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final class Store {
+        final Map<UUID, Session> members = new HashMap<>();
+        final Map<UUID, Rate> rates = new HashMap<>();
+        final Map<UUID, Long> sequences = new HashMap<>();
+        long sequence(UUID viewer) { return sequences.merge(viewer, 1L, Long::sum); }
+    }
+    private static final class Rate {
+        long window = -20;
+        int requests, moves, actions, syncs;
+        boolean allow(long tick, Action action) {
+            if (tick < window || tick - window >= 20) { window = tick; requests = moves = actions = syncs = 0; }
+            if (requests++ >= 48) return false;
+            return switch (action) {
+                case SYNC -> syncs++ < 2;
+                case MOVE -> moves++ < 32;
+                default -> actions++ < 8;
+            };
+        }
+    }
+    private record Cached(Request request, Ack ack) {}
+    private static final class Session {
+        final Battle battle;
+        final UUID id;
+        final List<UUID> members;
+        final Map<UUID, LinkedHashMap<UUID, Cached>> requests = new HashMap<>();
+        Session(Battle battle, UUID first, UUID second) {
+            this.battle = battle; id = battle.view(first).id(); members = List.of(first, second);
+            members.forEach(member -> requests.put(member, new LinkedHashMap<>()));
+        }
+    }
+    private BattleSessions() {}
+    private static Store store(MinecraftServer server) {
+        if (!server.isSameThread()) throw new IllegalStateException("Session accessed outside server thread");
+        return SERVERS.computeIfAbsent(server, ignored -> new Store());
+    }
+    public static boolean contains(ServerPlayer player) { return store(player.getServer()).members.containsKey(player.getUUID()); }
+    public static Battle.View view(ServerPlayer player) {
+        Session session = store(player.getServer()).members.get(player.getUUID());
+        return session == null ? null : session.battle.view(player.getUUID());
+    }
+    public static void start(Battle battle, ServerPlayer first, ServerPlayer second) {
+        if (first.getServer() != second.getServer() || first.getUUID().equals(second.getUUID())) throw new IllegalArgumentException("Invalid participants");
+        Store store = store(first.getServer());
+        if (store.members.containsKey(first.getUUID()) || store.members.containsKey(second.getUUID())) throw new IllegalStateException("Participant already in battle");
+        battle.view(first.getUUID()); battle.view(second.getUUID());
+        Session session = new Session(battle, first.getUUID(), second.getUUID());
+        session.members.forEach(member -> store.members.put(member, session));
+        publish(first.getServer(), store, session, null, null, List.of());
+    }
+    /** Developer commands and network packets enter exactly the same request path. */
+    public static Ack perform(ServerPlayer player, Action action, long card, BoardGeometry.Pose pose) {
+        Battle.View view = view(player);
+        return submit(player, new Request(view == null ? BattleProtocol.NO_BATTLE : view.id(), UUID.randomUUID(),
+                view == null ? 0 : view.revision(), action, card, pose));
+    }
+    public static Ack submit(ServerPlayer player, Request request) {
+        MinecraftServer server = player.getServer(); Store store = store(server);
+        Session session = store.members.get(player.getUUID());
+        if (!store.rates.computeIfAbsent(player.getUUID(), ignored -> new Rate()).allow(server.getTickCount(), request.action())) {
+            Cached cached = session == null ? null : session.requests.get(player.getUUID()).get(request.request());
+            Ack ack = cached != null && cached.request.equals(request) ? cached.ack
+                    : new Ack(request.request(), request.battle(), Result.REFUSED, session == null ? 0 : session.battle.revision(), "rate_limited");
+            send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), session == null ? BattleProtocol.NO_BATTLE : session.id,
+                    Kind.RECEIPT, ack, null, List.of()));
+            return ack;
+        }
+        if (session == null) {
+            Ack ack = new Ack(request.request(), request.battle(), Result.REFUSED, 0, "no_battle");
+            send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), BattleProtocol.NO_BATTLE, Kind.CLOSED, ack, null, List.of()));
+            return ack;
+        }
+        Battle.View current = session.battle.view(player.getUUID());
+        if (request.action() == Action.SYNC) {
+            Ack ack = new Ack(request.request(), current.id(), Result.SYNCED, current.revision(), "");
+            sendState(player, store, session, ack, List.of()); return ack;
+        }
+        if (!request.battle().equals(current.id())) {
+            Ack ack = new Ack(request.request(), request.battle(), Result.REFUSED, current.revision(), "wrong_battle");
+            sendState(player, store, session, ack, List.of()); return ack;
+        }
+        LinkedHashMap<UUID, Cached> requests = session.requests.get(player.getUUID());
+        Cached cached = requests.get(request.request());
+        if (cached != null) {
+            Ack ack = cached.request.equals(request) ? cached.ack
+                    : new Ack(request.request(), current.id(), Result.REFUSED, current.revision(), "request_id_reused");
+            // A repeat returns its original outcome plus a fresh snapshot, never its historical facts.
+            sendState(player, store, session, ack, List.of()); return ack;
+        }
+        Battle.Transition transition = switch (request.action()) {
+            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision());
+            case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
+            case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
+            case MOVE -> session.battle.move(player.getUUID(), request.card(), request.pose(), request.revision());
+            case GRAB -> session.battle.grab(player.getUUID(), request.card(), request.revision());
+            case RELEASE -> session.battle.release(player.getUUID(), request.card(), request.revision());
+            case SYNC -> throw new IllegalStateException("Sync already handled");
+        };
+        Result result = Result.valueOf(transition.status().name());
+        String reason = transition.status() == Battle.Status.FAILED ? "execution_failed" : transition.reason();
+        if (transition.status() == Battle.Status.FAILED) LOGGER.error("Battle {} request {} failed: {}", current.id(), request.request(), transition.reason());
+        Ack ack = new Ack(request.request(), current.id(), result, transition.revision(), reason);
+        requests.put(request.request(), new Cached(request, ack));
+        if (requests.size() > REPLAY_WINDOW) requests.remove(requests.keySet().iterator().next());
+        if (transition.revision() != current.revision()) publish(server, store, session, player.getUUID(), ack, transition.events());
+        else sendState(player, store, session, ack, List.of());
+        return ack;
+    }
+    private static void publish(MinecraftServer server, Store store, Session session, UUID sender, Ack ack, List<Battle.Event> events) {
+        for (UUID member : session.members) {
+            ServerPlayer player = server.getPlayerList().getPlayer(member);
+            if (player == null) continue;
+            List<Fact> visible = events.stream().filter(event -> event.viewers().contains(member))
+                    .map(event -> new Fact(event.name(), event.values())).toList();
+            sendState(player, store, session, member.equals(sender) ? ack : null, visible);
+        }
+    }
+    private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<Fact> facts) {
+        Battle.View snapshot = session.battle.view(player.getUUID());
+        send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), snapshot.id(), Kind.STATE, ack, snapshot, facts));
+    }
+    private static void send(ServerPlayer player, Message message) {
+        List<BattlePayloads.Part> parts;
+        try { parts = BattlePayloads.encode(message); }
+        catch (RuntimeException failure) {
+            LOGGER.error("Cannot encode battle publication {}", message.battle(), failure);
+            // Explicit loss of availability; no partial snapshot and no false confirmation of local state.
+            parts = BattlePayloads.encode(new Message(message.sequence(), message.viewer(), message.battle(), Kind.UNAVAILABLE,
+                    message.ack(), null, List.of()));
+        }
+        try { for (BattlePayloads.Part part : parts) PacketDistributor.sendToPlayer(player, part); }
+        catch (RuntimeException failure) { LOGGER.error("Cannot deliver battle publication {} to {}", message.battle(), player.getUUID(), failure); }
+    }
+    public static boolean reset(ServerPlayer actor) {
+        MinecraftServer server = actor.getServer(); Store store = store(server);
+        Session session = store.members.get(actor.getUUID());
+        if (session == null) return false;
+        UUID battle = session.battle.view(actor.getUUID()).id();
+        session.members.forEach(store.members::remove);
+        for (UUID member : session.members) {
+            ServerPlayer player = server.getPlayerList().getPlayer(member);
+            if (player != null) send(player, new Message(store.sequence(member), member, battle, Kind.CLOSED, null, null, List.of()));
+        }
+        return true;
+    }
+    public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) perform(player, Action.SYNC, 0, null);
+    }
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Store store = store(player.getServer()); store.rates.remove(player.getUUID());
+            Session session = store.members.get(player.getUUID());
+            if (session != null) {
+                Battle.Transition transition = session.battle.releaseHolds(player.getUUID());
+                if (transition.status() == Battle.Status.APPLIED) publish(player.getServer(), store, session, null, null, transition.events());
+            }
+            store.sequences.remove(player.getUUID());
+        }
+    }
+    public static void stopped(ServerStoppedEvent event) { SERVERS.remove(event.getServer()); }
+}

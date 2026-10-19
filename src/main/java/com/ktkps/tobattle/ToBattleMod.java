@@ -4,6 +4,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import com.ktkps.tobattle.server.DevelopmentCommands;
+import com.ktkps.tobattle.server.BattleSessions;
+import com.ktkps.tobattle.network.BattleNetwork;
 
 /**
  * Entry point for ToBattle.
@@ -16,7 +18,10 @@ public final class ToBattleMod {
     public static final String MOD_ID = "tobattle";
 
     public ToBattleMod(IEventBus modEventBus) {
+        modEventBus.addListener(BattleNetwork::register);
         NeoForge.EVENT_BUS.addListener(DevelopmentCommands::register);
-        NeoForge.EVENT_BUS.addListener(DevelopmentCommands::stopped);
+        NeoForge.EVENT_BUS.addListener(BattleSessions::stopped);
+        NeoForge.EVENT_BUS.addListener(BattleSessions::loggedIn);
+        NeoForge.EVENT_BUS.addListener(BattleSessions::loggedOut);
     }
 }

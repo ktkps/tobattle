@@ -14,6 +14,7 @@ final class BattleState {
         long enteredTurn, attackedTurn;
         boolean attackAllowed = true, entryAttackAllowed;
         Battle.Zone zone;
+        UUID holder;
         BoardGeometry.Pose pose;
         Card(long id, UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose, long turn) {
             this.id = id; this.owner = owner; this.definition = definition; this.zone = zone; this.pose = pose;
@@ -25,9 +26,14 @@ final class BattleState {
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
             copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
+            copy.holder = holder;
             return copy;
         }
         CardDefinition.Type type() { return definition.type(); }
+        boolean faceVisibleTo(UUID viewer) {
+            return zone == Battle.Zone.PLAY_AREA || zone == Battle.Zone.DISCARD || zone == Battle.Zone.ASH
+                    || zone == Battle.Zone.HAND && owner.equals(viewer);
+        }
         Battle.Zone departure() {
             return switch (definition.departure()) {
                 case ASH -> Battle.Zone.ASH;
