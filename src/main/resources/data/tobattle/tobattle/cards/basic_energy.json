@@ -1,6 +1,8 @@
 {
   "schema": 1,
   "type": "spell",
+  "name": "Базовая энергия",
+  "description": "+2 к максимальной энергии. Сжигается.",
   "cost": 1,
   "attack": 0,
   "max_health": 0,

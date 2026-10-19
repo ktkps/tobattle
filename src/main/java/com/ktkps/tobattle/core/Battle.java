@@ -16,8 +16,9 @@ public final class Battle {
     public record Participant(UUID id, String hero, List<String> deck) {
         public Participant { Objects.requireNonNull(id); deck = List.copyOf(deck); }
     }
-    public record Event(long sequence, String name, Map<String, String> values, Set<UUID> viewers) {
+    public record Event(long sequence, String name, Map<String, String> values, Set<UUID> viewers, CardView card) {
         public Event { values = Map.copyOf(values); viewers = Set.copyOf(viewers); }
+        public Event(long sequence, String name, Map<String, String> values, Set<UUID> viewers) { this(sequence, name, values, viewers, null); }
     }
     /** Server-internal facts; these must pass through visibility filtering before network delivery. */
     public record Transition(Status status, String reason, long revision, List<Event> events) {
@@ -26,8 +27,9 @@ public final class Battle {
     public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority) {}
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
-                           BoardGeometry.Pose pose, UUID holder) {}
-    public record View(UUID id, long revision, Stage stage, long turn, UUID activePlayer, long hero,
+                           BoardGeometry.Pose pose, UUID holder, Face face, Long attackTarget) {}
+    public record Face(String name, String description, int cost) {}
+    public record View(UUID id, long revision, Stage stage, long turn, UUID activePlayer, long hero, boolean reversed,
                        UUID winner, boolean draw, Map<String, Integer> resources, List<CardView> cards) {
         public View { resources = Map.copyOf(resources); cards = List.copyOf(cards); }
     }
@@ -86,6 +88,9 @@ public final class Battle {
 
     /** Untargeted play. A future selection protocol will call this boundary with validated choices. */
     public Transition play(UUID actor, long cardId, long expectedRevision) {
+        return play(actor, cardId, expectedRevision, null);
+    }
+    public Transition play(UUID actor, long cardId, long expectedRevision, BoardGeometry.Pose pose) {
         checkThread();
         String error = activeCommand(actor, expectedRevision);
         if (error != null) return refusal(error);
@@ -95,7 +100,7 @@ public final class Battle {
         if (card.type() == CardDefinition.Type.CREATURE && creatureCount(state, actor) >= state.players.get(actor).creatureLimit) {
             return refusal("creature_limit");
         }
-        return accept(execution -> execution.play(execution.state.cards.get(cardId)));
+        return accept(execution -> execution.play(execution.state.cards.get(cardId), pose));
     }
 
     public Transition endTurn(UUID actor, long expectedRevision) {
@@ -156,20 +161,27 @@ public final class Battle {
         checkThread();
         BattleState.Player player = state.players.get(viewer);
         if (player == null) throw new IllegalArgumentException("Not a participant");
-        return new View(id, state.revision, state.stage, state.turn, state.active, player.hero,
+        return new View(id, state.revision, state.stage, state.turn, state.active, player.hero, !state.players.keySet().iterator().next().equals(viewer),
                 state.winner, state.draw, player.resources(), visibleCards(state, viewer));
     }
     static List<CardView> visibleCards(BattleState state, UUID viewer) {
         List<CardView> result = new ArrayList<>();
         for (BattleState.Card card : state.cards.values()) {
             if (card.zone == Zone.VOID) continue;
-            boolean visible = card.faceVisibleTo(viewer);
-            result.add(new CardView(card.id, card.owner, card.zone, visible ? card.definition.id() : null,
-                    visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
-                            card.attackAllowed, card.entryAttackAllowed, card.targetPriority) : null,
-                    card.zone == Zone.PLAY_AREA ? card.pose : null, card.holder));
+            result.add(cardView(state, card, viewer));
         }
         return List.copyOf(result);
+    }
+    static CardView cardView(BattleState state, BattleState.Card card, UUID viewer) {
+        boolean visible = card.faceVisibleTo(viewer);
+        BattleCombat combat = new BattleCombat(state);
+        return new CardView(card.id, card.owner, card.zone, visible ? card.definition.id() : null,
+                visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
+                        card.attackAllowed, card.entryAttackAllowed, card.targetPriority) : null,
+                card.zone == Zone.PLAY_AREA ? card.pose : null, card.holder,
+                visible ? new Face(card.definition.name(), card.definition.description(), card.definition.cost()) : null,
+                visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
+                        ? combat.target(card).id : null);
     }
     static long creatureCount(BattleState state, UUID owner) {
         return state.cards.values().stream().filter(card -> card.zone == Zone.PLAY_AREA

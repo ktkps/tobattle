@@ -34,7 +34,7 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "programs").containsAll(json.keySet())) {
+                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -59,7 +59,9 @@ public final class MinecraftBattleContent {
                         integer(json, "cost"), integer(json, "attack"), integer(json, "max_health"), integer(json, "durability"),
                         CardDefinition.Departure.valueOf(string(json.get("departure")).toUpperCase(Locale.ROOT)),
                         json.has("attack_mode") ? CardDefinition.AttackMode.valueOf(string(json.get("attack_mode")).toUpperCase(Locale.ROOT))
-                                : CardDefinition.AttackMode.MELEE, hooks));
+                                : CardDefinition.AttackMode.MELEE,
+                        json.has("name") ? string(json.get("name")) : id,
+                        json.has("description") ? string(json.get("description")) : "", hooks));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }

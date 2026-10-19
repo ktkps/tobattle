@@ -15,6 +15,7 @@ public final class ClientDevelopmentCommands {
     private ClientDevelopmentCommands() {}
     public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("tobattle_client")
+                .then(Commands.literal("open").executes(context -> { ToBattleClient.openTable(); return 1; }))
                 .then(Commands.literal("state").executes(context -> state(context.getSource())))
                 .then(Commands.literal("sync").executes(context -> run(context.getSource(), () -> connection().synchronize())))
                 .then(Commands.literal("retry").executes(context -> run(context.getSource(), () -> connection().retry())))
@@ -49,6 +50,7 @@ public final class ClientDevelopmentCommands {
                 + " stage=" + view.stage() + " active=" + view.activePlayer() + " " + view.resources()), false);
         for (ClientBattleState.CardObject object : model.cards().values()) {
             Battle.CardView card = object.confirmed();
+            if (card == null) continue;
             if (card.visibleDefinition() != null) source.sendSuccess(() -> Component.literal("Карта " + card.id() + " " + card.zone()
                     + " " + card.visibleDefinition() + " " + card.visibleStats() + " " + card.pose() + " holder=" + card.holder()), false);
         }

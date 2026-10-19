@@ -1,6 +1,8 @@
 {
   "schema": 1,
   "type": "creature",
+  "name": "Злобный хрюгер",
+  "description": "Скорость: может самостоятельно атаковать в ход появления.",
   "cost": 1,
   "attack": 1,
   "max_health": 1,

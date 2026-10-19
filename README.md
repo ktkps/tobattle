@@ -23,7 +23,9 @@ See [the development plan and current status](docs/MOD_DEVELOPMENT.md), [the dat
 
 The basic turn supports untargeted play, payment, drawing, automatic combat, death, cleanup and outcomes. Card effects are supplied by datapack Lua, including the sample creature's permission to attack on entry. Networking supports revision checks, duplicate request protection, filtered facts, authoritative card grabs and per-player snapshot recovery. The confirmed client model preserves card objects across zone changes.
 
-Manual target selection, general event subscriptions and the remaining advanced effect systems are still pending. The graphical table, animations, collection, persistence and Minecraft outcome integration are not implemented yet. Compilation and packaging have succeeded; the current network stage has not been exercised in Minecraft or automated tests.
+The [first graphical table](docs/CLIENT_TABLE.md) opens automatically after session creation and can be reopened with B or `/tobattle_client open`. Drag a hand card onto the field to play, or onto the sacrifice area; hold board cards to move and use the mouse wheel to rotate. The UI includes zone browsing, authoritative target hints and basic movement/combat/departure presentation. Card names and descriptions come from permitted datapack metadata. Networking is now version 2.
+
+Manual target selection, general event subscriptions, the remaining advanced effect systems, full artwork/models/audio, collection, persistence and Minecraft outcome integration are still pending. Compilation and packaging have succeeded; this stage has not been exercised in Minecraft or automated tests.
 
 The [game rules](docs/СПЕЦИФИКАЦИЯ_ПРАВИЛ_И_ДВИЖКА.md) and [planned decks](docs/колоды.md) are tracked alongside the code. This repository starts a new history from the current platform implementation; the previous project is retained on the `lgecy-1.21.1-neoforge` branch.
 

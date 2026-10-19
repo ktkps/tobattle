@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Version 1 transport values. Never contains Lua source or an unfiltered kernel transition. */
+/** Version 2 transport values. Never contains Lua source or an unfiltered kernel transition. */
 public final class BattleProtocol {
     public static final UUID NO_BATTLE = new UUID(0, 0);
     private BattleProtocol() {}
@@ -21,13 +21,13 @@ public final class BattleProtocol {
             if (revision < 0) throw new IllegalArgumentException("Negative revision");
             boolean needsCard = action == Action.PLAY || action == Action.SACRIFICE || action == Action.MOVE || action == Action.GRAB || action == Action.RELEASE;
             if (needsCard ? card <= 0 : card != 0) throw new IllegalArgumentException("Invalid command card");
-            if ((action == Action.MOVE) != (pose != null)) throw new IllegalArgumentException("Invalid command pose");
+            if (action == Action.MOVE && pose == null || pose != null && action != Action.MOVE && action != Action.PLAY) throw new IllegalArgumentException("Invalid command pose");
         }
     }
     public record Ack(UUID request, UUID battle, Result result, long revision, String reason) {
         public Ack { Objects.requireNonNull(request); Objects.requireNonNull(battle); Objects.requireNonNull(result); Objects.requireNonNull(reason); }
     }
-    public record Fact(String name, Map<String, String> values) {
+    public record Fact(String name, Map<String, String> values, Battle.CardView card) {
         public Fact { Objects.requireNonNull(name); values = Map.copyOf(values); }
     }
     /** Sequence orders publications, revision orders game changes. A sync can have a new sequence with the same revision. */

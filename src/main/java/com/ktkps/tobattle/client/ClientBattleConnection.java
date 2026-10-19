@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 
 import java.io.ByteArrayOutputStream;
 import java.util.UUID;
+import java.util.LinkedHashMap;
 import java.util.concurrent.TimeUnit;
 
 /** Client transport lifecycle: one pending action, exact retries and atomic snapshot assembly. */
@@ -24,15 +25,19 @@ public final class ClientBattleConnection {
     private UUID transfer;
     private int nextPart, partCount;
     private ByteArrayOutputStream assembly;
+    private final LinkedHashMap<UUID, Ack> receipts = new LinkedHashMap<>();
     public ClientBattleState state() { return state; }
+    public boolean ready() { return state.available() && state.view() != null && pending == null && sync == null && assembly == null; }
+    public Ack takeReceipt(UUID request) { return receipts.remove(request); }
 
-    public void send(Action action, long card, BoardGeometry.Pose pose) {
-        if (action == Action.SYNC) { synchronize(); return; }
+    public Request send(Action action, long card, BoardGeometry.Pose pose) {
+        if (action == Action.SYNC) { synchronize(); return sync; }
         if (!state.available() || state.view() == null) throw new IllegalStateException("Нет доступного снимка партии. Выполните sync.");
         if (pending != null || sync != null || assembly != null) throw new IllegalStateException("Ожидается подтверждение сервера.");
         Battle.View view = state.view();
         pending = new Request(view.id(), UUID.randomUUID(), view.revision(), action, card, pose);
         sentAt = System.nanoTime(); retried = false; transmit(pending);
+        return pending;
     }
     public void retry() {
         if (pending == null) throw new IllegalStateException("Нет ожидающего действия.");
@@ -70,6 +75,8 @@ public final class ClientBattleConnection {
             if (player == null || !message.viewer().equals(player.getUUID())) throw new IllegalArgumentException("Wrong snapshot recipient");
             if (!state.apply(message)) return;
             if (message.ack() != null) {
+                receipts.put(message.ack().request(), message.ack());
+                if (receipts.size() > 128) receipts.remove(receipts.keySet().iterator().next());
                 if (pending != null && message.ack().request().equals(pending.request())) pending = null;
                 if (sync != null && message.ack().request().equals(sync.request())) {
                     sync = null;
@@ -90,6 +97,7 @@ public final class ClientBattleConnection {
     public void tick() {
         if (Minecraft.getInstance().getConnection() == null) return;
         long now = System.nanoTime();
+        if (state.takePresentationSync()) { needsSync = true; state.unavailable(); }
         if (assembly != null && now - assemblyAt > TimeUnit.SECONDS.toNanos(10)) {
             clearAssembly(); state.unavailable(); needsSync = true;
         }
@@ -100,6 +108,6 @@ public final class ClientBattleConnection {
         }
         if (needsSync && sync == null && now - syncAt > TimeUnit.SECONDS.toNanos(5)) synchronize();
     }
-    public void clear() { state.clear(); clearAssembly(); pending = null; sync = null; needsSync = false; syncAt = 0; }
+    public void clear() { state.clear(); clearAssembly(); receipts.clear(); pending = null; sync = null; needsSync = false; syncAt = 0; }
     private void clearAssembly() { assembly = null; transfer = null; nextPart = 0; partCount = 0; }
 }

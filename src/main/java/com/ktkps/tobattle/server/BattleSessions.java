@@ -115,7 +115,7 @@ public final class BattleSessions {
             sendState(player, store, session, ack, List.of()); return ack;
         }
         Battle.Transition transition = switch (request.action()) {
-            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision());
+            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
             case MOVE -> session.battle.move(player.getUUID(), request.card(), request.pose(), request.revision());
@@ -138,7 +138,7 @@ public final class BattleSessions {
             ServerPlayer player = server.getPlayerList().getPlayer(member);
             if (player == null) continue;
             List<Fact> visible = events.stream().filter(event -> event.viewers().contains(member))
-                    .map(event -> new Fact(event.name(), event.values())).toList();
+                    .map(event -> new Fact(event.name(), event.values(), event.card())).toList();
             sendState(player, store, session, member.equals(sender) ? ack : null, visible);
         }
     }

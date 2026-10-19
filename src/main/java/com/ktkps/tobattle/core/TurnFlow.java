@@ -30,11 +30,11 @@ final class TurnFlow {
         execution.stage(Battle.Stage.ATTACKS);
         while (!execution.finished()) {
             execution.work.step();
-            Card attacker = state.cards.values().stream().filter(execution::canAutoAttack)
+            Card attacker = state.cards.values().stream().filter(execution.combat::canAutoAttack)
                     .min(Comparator.comparingDouble((Card card) -> card.pose.x())
                             .thenComparingDouble(card -> card.pose.y()).thenComparingLong(card -> card.id)).orElse(null);
             if (attacker == null) break;
-            execution.autoAttack(attacker, target(attacker));
+            execution.autoAttack(attacker, execution.combat.target(attacker));
         }
         if (execution.finished()) return;
         execution.stage(Battle.Stage.END_EFFECTS);
@@ -51,20 +51,5 @@ final class TurnFlow {
         state.active = state.players.keySet().stream().filter(player -> !player.equals(previous)).findFirst().orElseThrow();
         state.turn = Math.incrementExact(state.turn);
         begin(false);
-    }
-    private Card target(Card attacker) {
-        UUID opponent = state.players.keySet().stream().filter(player -> !player.equals(attacker.owner)).findFirst().orElseThrow();
-        List<Card> creatures = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
-                && card.type() == Type.CREATURE && card.health > 0 && card.owner.equals(opponent)).toList();
-        Comparator<Card> nearest = Comparator.comparingDouble((Card card) -> BoardGeometry.distanceSquared(attacker.pose, card.pose))
-                .thenComparingLong(card -> card.id);
-        int priority = creatures.stream().mapToInt(card -> card.targetPriority).max().orElse(0);
-        if (priority > 0) {
-            List<Card> preferred = creatures.stream().filter(card -> card.targetPriority == priority).toList();
-            Card inRay = preferred.stream().filter(card -> BoardGeometry.inRay(attacker.pose, card.pose)).min(nearest).orElse(null);
-            return inRay != null ? inRay : preferred.stream().min(nearest).orElseThrow();
-        }
-        return creatures.stream().filter(card -> BoardGeometry.inRay(attacker.pose, card.pose)).min(nearest)
-                .orElse(state.cards.get(state.players.get(opponent).hero));
     }
 }

@@ -34,7 +34,7 @@ public final class BattlePayloads {
                 long revision = buffer.readVarLong();
                 BattleProtocol.Action action = buffer.readEnum(BattleProtocol.Action.class);
                 long card = buffer.readVarLong();
-                BoardGeometry.Pose pose = action == BattleProtocol.Action.MOVE
+                BoardGeometry.Pose pose = buffer.readBoolean()
                         ? new BoardGeometry.Pose(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()) : null;
                 return new Command(new BattleProtocol.Request(battle, request, revision, action, card, pose));
             }
@@ -42,6 +42,7 @@ public final class BattlePayloads {
                 BattleProtocol.Request request = payload.value;
                 buffer.writeUUID(request.battle()); buffer.writeUUID(request.request()); buffer.writeVarLong(request.revision());
                 buffer.writeEnum(request.action()); buffer.writeVarLong(request.card());
+                buffer.writeBoolean(request.pose() != null);
                 if (request.pose() != null) {
                     buffer.writeDouble(request.pose().x()); buffer.writeDouble(request.pose().y()); buffer.writeDouble(request.pose().angle());
                 }

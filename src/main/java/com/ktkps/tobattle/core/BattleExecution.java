@@ -19,15 +19,17 @@ import java.util.stream.Collectors;
 final class BattleExecution {
     final BattleState state;
     final Work work;
+    final BattleCombat combat;
     private final UUID id;
     private final BattleContent content;
     private final EffectRuntime runtime;
     private final List<Battle.Event> events;
+    private long damageGroup;
 
     BattleExecution(UUID id, BattleContent content, EffectRuntime runtime, BattleState state,
                     List<Battle.Event> events, Work work) {
         this.id = id; this.content = content; this.runtime = runtime; this.state = state;
-        this.events = events; this.work = work;
+        this.events = events; this.work = work; this.combat = new BattleCombat(state);
     }
     boolean finished() { return state.stage == Battle.Stage.FINISHED || state.stage == Battle.Stage.FAULTED; }
     void event(String name, Map<String, String> values) { events.add(new Battle.Event(++state.sequence, name, values, Set.of())); }
@@ -40,7 +42,7 @@ final class BattleExecution {
     private void cardEvent(Card card, String name, Map<String, String> values) {
         // Visibility is captured at the effect boundary, before subsequent effects can move the card.
         Set<UUID> viewers = state.players.keySet().stream().filter(card::faceVisibleTo).collect(Collectors.toSet());
-        events.add(new Battle.Event(++state.sequence, name, values, viewers));
+        events.add(new Battle.Event(++state.sequence, name, values, viewers, Battle.cardView(state, card, card.owner)));
     }
     void stage(Battle.Stage stage) {
         if (!finished()) { state.stage = stage; publicEvent("stage_changed", Map.of("stage", stage.name(), "turn", Long.toString(state.turn))); }
@@ -84,27 +86,27 @@ final class BattleExecution {
         return Comparator.comparingInt((Card card) -> card.owner.equals(state.active) ? 0 : 1)
                 .thenComparing(geometry).thenComparingLong(card -> card.id);
     }
-    void play(Card card) {
+    void play(Card card, BoardGeometry.Pose pose) {
         work.step();
         changeResource(card.owner, Resource.ENERGY, null, Operation.ADD, -card.definition.cost());
         publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", card.owner.toString()));
         if (card.type() == Type.HERO) {
-            installHero(card);
+            installHero(card, pose);
         } else {
             if (card.type() == Type.WEAPON) {
-                Card previous = weapon(card.owner);
+                Card previous = combat.weapon(card.owner);
                 if (previous != null) { previous.durability = 0; depart(previous, previous.departure(), "WEAPON_REPLACED"); }
             }
-            enterBoard(card, placement(card.owner), "card_entered_board");
+            enterBoard(card, pose == null ? placement(card.owner) : pose, "card_entered_board");
         }
         if (!finished()) hook(card, Hook.PLAY, null);
     }
     void replaceHero(UUID participant, String definition) {
         Card previous = state.cards.get(state.players.get(participant).hero);
         Card replacement = create(participant, content.card(definition), Battle.Zone.HAND, previous.pose);
-        installHero(replacement);
+        installHero(replacement, null);
     }
-    private void installHero(Card card) {
+    private void installHero(Card card, BoardGeometry.Pose pose) {
         Player player = state.players.get(card.owner);
         Card previous = state.cards.get(player.hero);
         previous.health = 0;
@@ -112,45 +114,26 @@ final class BattleExecution {
         player.hero = card.id;
         publicEvent("hero_replaced", Map.of("participant", card.owner.toString(), "previous", Long.toString(previous.id),
                 "current", Long.toString(card.id)));
-        enterBoard(card, previous.pose, "card_entered_board");
+        enterBoard(card, pose == null ? previous.pose : pose, "card_entered_board");
     }
     private void enterBoard(Card card, BoardGeometry.Pose pose, String fact) {
         card.zone = Battle.Zone.PLAY_AREA; card.pose = pose; card.enteredTurn = state.turn;
-        publicEvent(fact, Map.of("card", Long.toString(card.id), "definition", card.definition.id()));
+        cardEvent(card, fact, Map.of("card", Long.toString(card.id), "definition", card.definition.id()));
         settle();
         if (!finished() && card.zone == Battle.Zone.PLAY_AREA) hook(card, Hook.ENTER_BOARD, null);
-    }
-    Card weapon(UUID owner) {
-        return state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA && card.owner.equals(owner)
-                && card.type() == Type.WEAPON && card.durability > 0).findFirst().orElse(null);
-    }
-    int attack(Card card) {
-        if (card.type() != Type.HERO) return Math.max(0, card.attack);
-        Card weapon = weapon(card.owner); return weapon == null ? 0 : Math.max(0, weapon.attack);
-    }
-    CardDefinition.AttackMode attackMode(Card card) {
-        Card weapon = card.type() == Type.HERO ? weapon(card.owner) : null;
-        return weapon == null ? card.definition.attackMode() : weapon.definition.attackMode();
-    }
-    boolean canAutoAttack(Card card) {
-        if (card.zone != Battle.Zone.PLAY_AREA || !card.owner.equals(state.active) || !card.attackAllowed
-                || card.health <= 0 || attack(card) <= 0) return false;
-        if (card.type() == Type.HERO) return state.players.get(card.owner).heroAttackedTurn != state.turn;
-        return card.type() == Type.CREATURE && card.attackedTurn != state.turn
-                && (card.enteredTurn < state.turn || card.entryAttackAllowed);
     }
     void autoAttack(Card attacker, Card target) {
         work.step();
         attacker.attackedTurn = state.turn;
-        Card equipped = attacker.type() == Type.HERO ? weapon(attacker.owner) : null;
+        Card equipped = attacker.type() == Type.HERO ? combat.weapon(attacker.owner) : null;
         if (attacker.type() == Type.HERO) state.players.get(attacker.owner).heroAttackedTurn = state.turn;
         publicEvent("attack_started", Map.of("attacker", Long.toString(attacker.id), "target", Long.toString(target.id)));
         List<Hit> hits = new ArrayList<>();
-        hits.add(new Hit(target.id, attack(attacker)));
+        hits.add(new Hit(target.id, combat.attack(attacker)));
         // Ranged and hybrid attacks do not receive retaliation; hybrid can retaliate against melee.
-        if (attackMode(attacker) == CardDefinition.AttackMode.MELEE
-                && attackMode(target) != CardDefinition.AttackMode.RANGED && attack(target) > 0) {
-            hits.add(new Hit(attacker.id, attack(target)));
+        if (combat.attackMode(attacker) == CardDefinition.AttackMode.MELEE
+                && combat.attackMode(target) != CardDefinition.AttackMode.RANGED && combat.attack(target) > 0) {
+            hits.add(new Hit(attacker.id, combat.attack(target)));
         }
         // Weapon wear and grouped combat damage share one commit boundary before lethal checks.
         applyDamage(hits, equipped);
@@ -230,6 +213,7 @@ final class BattleExecution {
                 boolean full = zone(actor, Battle.Zone.HAND).size() >= player.handLimit;
                 card.zone = full ? Battle.Zone.VOID : Battle.Zone.HAND;
                 publicEvent("card_drawn", Map.of("participant", actor.toString(), "card", Long.toString(card.id)));
+                if (!full) cardEvent(card, "card_view_changed", Map.of("card", Long.toString(card.id)));
                 if (full) {
                     overflow.add(card.id);
                     publicEvent("card_departed", Map.of("card", Long.toString(card.id), "from", "DRAW", "to", "VOID", "cause", "HAND_OVERFLOW"));
@@ -252,7 +236,7 @@ final class BattleExecution {
         if (card.holder != null) release(card, "CARD_LEFT_BOARD");
         if (creatureDeath) card.health = 0;
         card.zone = Battle.Zone.ASH;
-        publicEvent("card_burned", Map.of("card", Long.toString(target), "from", from.name(), "to", "ASH", "cause", cause));
+        cardEvent(card, "card_burned", Map.of("card", Long.toString(target), "from", from.name(), "to", "ASH", "cause", cause));
         if (creatureDeath) {
             publicEvent("creature_died", Map.of("card", Long.toString(target)));
             hook(card, Hook.DEATH, null);
@@ -311,10 +295,11 @@ final class BattleExecution {
             Card card = living(hit.target());
             result.add(new HealthResult(card.id, hit.amount(), card.health, Math.subtractExact(card.health, hit.amount())));
         }
+        String group = result.isEmpty() ? "" : Long.toString(++damageGroup);
         for (HealthResult hit : result) {
             state.cards.get(hit.target()).health = hit.after();
             publicEvent("damage_applied", Map.of("card", Long.toString(hit.target()), "amount", Integer.toString(hit.amount()),
-                    "before", Integer.toString(hit.before()), "after", Integer.toString(hit.after())));
+                    "before", Integer.toString(hit.before()), "after", Integer.toString(hit.after()), "group", group));
         }
         if (weaponWear != null) {
             weaponWear.durability--;

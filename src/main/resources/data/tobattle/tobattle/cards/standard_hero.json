@@ -1,6 +1,8 @@
 {
   "schema": 1,
   "type": "hero",
+  "name": "Герой",
+  "description": "При жертвовании: +1 к максимальной энергии.",
   "cost": 0,
   "attack": 0,
   "max_health": 30,
