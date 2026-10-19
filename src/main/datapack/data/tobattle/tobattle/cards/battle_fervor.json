@@ -1,0 +1,6 @@
+{
+  "schema": 1, "type": "spell", "name": "Боевой порыв",
+  "description": "Выбранное союзное существо получает +3 к атаке до конца хода.",
+  "cost": 1, "attack": 0, "max_health": 0, "durability": 0, "departure": "default",
+  "programs": { "play_targets": "tobattle:allied_creatures", "play": "tobattle:battle_fervor" }
+}

@@ -25,6 +25,7 @@ final class BattleExecution {
     private final EffectRuntime runtime;
     private final List<Battle.Event> events;
     private final BattleTriggers triggers;
+    private final BattleModifiers modifiers;
     private long damageGroup;
 
     BattleExecution(UUID id, BattleContent content, EffectRuntime runtime, BattleState state,
@@ -32,6 +33,8 @@ final class BattleExecution {
         this.id = id; this.content = content; this.runtime = runtime; this.state = state;
         this.events = events; this.work = work; this.combat = new BattleCombat(state);
         this.triggers = new BattleTriggers(state, work, sourceOrder(true), this::finished, this::react);
+        this.modifiers = new BattleModifiers(id, state, content, runtime, work,
+                card -> cardEvent(card, "card_recalculated", Map.of("card", Long.toString(card.id))));
     }
     boolean finished() { return state.stage == Battle.Stage.FINISHED || state.stage == Battle.Stage.FAULTED; }
     void event(String name, Map<String, String> values) { events.add(new Battle.Event(++state.sequence, name, values, Set.of())); }
@@ -84,7 +87,7 @@ final class BattleExecution {
             Player player = state.players.get(source.owner);
             Context context = new Context(id, source.owner, state.active, player.hero, source.id, sacrificed, target,
                     trigger, player.resources(), Battle.visibleCards(state, source.owner), event, sourceAtTrigger);
-            runtime.execute(content.programs().get(program), context, host(source.owner), work);
+            runtime.execute(content.programs().get(program), context, host(source.owner, source.id), work);
         } finally { work.leave(); }
     }
     private void react(BattleTriggers.Invocation reaction) {
@@ -127,6 +130,7 @@ final class BattleExecution {
     void play(Card card, BoardGeometry.Pose pose, Long target) {
         work.step();
         changeResource(card.owner, Resource.ENERGY, null, Operation.ADD, -card.definition.cost());
+        if (finished()) return;
         publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", card.owner.toString(),
                 "target", target == null ? "0" : Long.toString(target)));
         if (card.type() == Type.HERO) {
@@ -178,7 +182,7 @@ final class BattleExecution {
         applyDamage(hits, equipped);
         publicEvent("attack_finished", Map.of("attacker", Long.toString(attacker.id), "target", Long.toString(target.id)));
     }
-    private Host host(UUID actor) {
+    private Host host(UUID actor, long source) {
         return new Host() {
             @Override public int change(Resource resource, String token, Operation operation, int value) {
                 requireRunning(); return changeResource(actor, resource, token, operation, value);
@@ -189,12 +193,18 @@ final class BattleExecution {
                 requireRunning(); work.step(); nonnegative(amount);
                 Card card = living(target); int before = card.health;
                 card.health = (int) Math.min(card.maximumHealth, (long) before + amount);
-                publicEvent("health_restored", Map.of("card", Long.toString(target), "amount", Integer.toString(card.health - before)));
-                settle(); return new HealthResult(target, card.health - before, before, card.health);
+                int after = card.health;
+                publicEvent("health_restored", Map.of("card", Long.toString(target), "amount", Integer.toString(after - before)));
+                settle(); return new HealthResult(target, after - before, before, after);
             }
             @Override public void burn(long target) { requireRunning(); BattleExecution.this.burn(target, "EFFECT"); }
             @Override public void changeCard(long target, Property property, Operation operation, int value) {
-                requireRunning(); BattleExecution.this.changeCard(target, property, operation, value);
+                requireRunning(); BattleExecution.this.changeCard(source, target, property, operation, value);
+            }
+            @Override public void modifyCard(long target, Property property, Operation operation, int value, Duration duration) {
+                requireRunning();
+                if (card(target).zone != Battle.Zone.PLAY_AREA) throw new IllegalArgumentException("modify_card requires board target");
+                modifiers.add(source, target, property, operation, value, duration); settle();
             }
             @Override public long summon(String definition) {
                 requireRunning(); work.step(); CardDefinition template = content.card(definition);
@@ -235,7 +245,7 @@ final class BattleExecution {
             List<Card> hand = zone(actor, Battle.Zone.HAND);
             for (int index = next; index < hand.size(); index++) { work.step(); depart(hand.get(index), Battle.Zone.VOID, "HAND_LIMIT"); }
         }
-        return next;
+        settle(); return next;
     }
     DrawResult drawCards(UUID actor, int count) {
         nonnegative(count); List<Long> received = new ArrayList<>(), overflow = new ArrayList<>();
@@ -257,6 +267,7 @@ final class BattleExecution {
                     overflow.add(card.id);
                     publicEvent("card_departed", Map.of("card", Long.toString(card.id), "from", "DRAW", "to", "VOID", "cause", "HAND_OVERFLOW"));
                 } else received.add(card.id);
+                settle();
             }
         }
         return new DrawResult(received, overflow);
@@ -281,7 +292,7 @@ final class BattleExecution {
         card.zone = Battle.Zone.ASH;
         cardEvent(card, "card_burned", Map.of("card", Long.toString(card.id), "from", from.name(), "to", "ASH", "cause", cause));
     }
-    private void changeCard(long target, Property property, Operation operation, int value) {
+    private void changeCard(long source, long target, Property property, Operation operation, int value) {
         work.step(); Card card = card(target);
         if (card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.ASH || card.zone == Battle.Zone.DISCARD) {
             throw new IllegalArgumentException("Card is outside mutable zones");
@@ -297,17 +308,12 @@ final class BattleExecution {
         };
         int next = operation == Operation.ADD ? Math.addExact(before, value) : value;
         switch (property) {
-            case ATTACK -> {
-                if (card.type() == Type.HERO) throw new IllegalArgumentException("Hero has no intrinsic attack");
-                card.attack = next;
+            case ATTACK, MAXIMUM_HEALTH -> {
+                if (property == Property.MAXIMUM_HEALTH && next <= 0) throw new IllegalArgumentException("Maximum health must be positive");
+                modifiers.add(source, target, property, operation, value, Duration.PERMANENT);
+                settle(); return;
             }
             case HEALTH -> { requireCharacter(card); card.health = Math.min(next, card.maximumHealth); }
-            case MAXIMUM_HEALTH -> {
-                requireCharacter(card);
-                if (next <= 0) throw new IllegalArgumentException("Maximum health must be positive");
-                int health = next > before ? Math.addExact(card.health, next - before) : Math.min(card.health, next);
-                card.maximumHealth = next; card.health = health;
-            }
             case DURABILITY -> {
                 if (card.type() != Type.WEAPON) throw new IllegalArgumentException("Durability requires weapon");
                 card.durability = next;
@@ -368,6 +374,7 @@ final class BattleExecution {
         triggers.batch(() -> settleBatch(burned, burnCause));
     }
     private void settleBatch(Card burned, String burnCause) {
+        modifiers.refresh();
         List<Card> deaths = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
                 && card.type() == Type.CREATURE && card.health <= 0).sorted(sourceOrder(true)).toList();
         var listeners = deaths.isEmpty() ? List.<BattleTriggers.Listener>of() : triggers.capture();
@@ -407,6 +414,10 @@ final class BattleExecution {
         triggers.clear();
         releaseHolds(null, "BATTLE_FINISHED");
         publicEvent("battle_finished", Map.of("draw", Boolean.toString(draw), "winner", winner == null ? "" : winner.toString(), "reason", reason));
+    }
+    void expireTurnModifiers() {
+        modifiers.expireTurn();
+        settle();
     }
     private Card card(long id) {
         Card card = state.cards.get(id);

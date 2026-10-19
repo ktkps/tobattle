@@ -47,6 +47,8 @@ final class TurnFlow {
                 execution.depart(card, card.departure(), "TURN_CLEANUP");
             }
         }
+        execution.expireTurnModifiers();
+        if (execution.finished()) return;
         UUID previous = state.active;
         state.active = state.players.keySet().stream().filter(player -> !player.equals(previous)).findFirst().orElseThrow();
         state.turn = Math.incrementExact(state.turn);

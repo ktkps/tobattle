@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "hero": "tobattle:standard_hero",
+  "cards": [
+    "tobattle:standard_bearer", "tobattle:angry_pig", "tobattle:battle_fervor",
+    "tobattle:battle_blessing", "tobattle:standard_bearer", "tobattle:incinerate",
+    "tobattle:basic_energy", "tobattle:draw_two", "tobattle:angry_pig",
+    "tobattle:battle_fervor", "tobattle:arcane_bolt", "tobattle:healing_touch",
+    "tobattle:mourning_scribe", "tobattle:sacrificial_healer", "tobattle:angry_pig",
+    "tobattle:basic_energy", "tobattle:draw_two", "tobattle:battle_blessing"
+  ]
+}

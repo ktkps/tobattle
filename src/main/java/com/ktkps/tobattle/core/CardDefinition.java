@@ -10,7 +10,7 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
     public enum Type { SPELL, CREATURE, HERO, WEAPON }
     public enum Departure { DEFAULT, ASH, VOID }
     public enum AttackMode { MELEE, RANGED, HYBRID }
-    public enum Hook { BATTLE_START, ENTER_BOARD, PLAY, SACRIFICE, TURN_START, TURN_END, DEATH, PLAY_TARGETS }
+    public enum Hook { BATTLE_START, ENTER_BOARD, PLAY, SACRIFICE, TURN_START, TURN_END, DEATH, PLAY_TARGETS, CONTINUOUS }
 
     public CardDefinition {
         requireId(id);

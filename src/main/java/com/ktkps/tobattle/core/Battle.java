@@ -247,7 +247,7 @@ public final class Battle {
         BattleExecution execution = execution(draft, events);
         Status status = Status.APPLIED;
         String reason = "";
-        try { action.accept(execution); }
+        try { action.accept(execution); execution.settle(); }
         catch (RuntimeException failure) {
             // Accepted actions are never replayed or rolled back after a paid, committed effect step.
             status = Status.FAILED; reason = "execution_failed: " + failure.getMessage();

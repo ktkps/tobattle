@@ -15,6 +15,8 @@ public interface EffectRuntime {
     enum Resource { ENERGY, MAXIMUM_ENERGY, ENERGY_CAP, CREATURE_LIMIT, HAND_LIMIT, TOKEN }
     enum Operation { ADD, SET }
     enum Property { ATTACK, HEALTH, MAXIMUM_HEALTH, DURABILITY, ATTACK_ALLOWED, ENTRY_ATTACK_ALLOWED, TARGET_PRIORITY }
+    enum Duration { PERMANENT, TURN_END }
+    record Continuous(String key, long target, Property property, Operation operation, int value) {}
     record Hit(long target, int amount) {}
     record HealthResult(long target, int amount, int before, int after) {}
     record DrawResult(List<Long> received, List<Long> overflow) {
@@ -38,6 +40,7 @@ public interface EffectRuntime {
         HealthResult heal(long target, int amount);
         void burn(long target);
         void changeCard(long target, Property property, Operation operation, int value);
+        void modifyCard(long target, Property property, Operation operation, int value, Duration duration);
         long summon(String definition);
         boolean finished();
     }
@@ -45,5 +48,8 @@ public interface EffectRuntime {
     /** Read-only pre-play query. No host operations and no effect continuation can be executed here. */
     default List<Long> targets(BattleContent.Program program, Context context, Work work) {
         throw new UnsupportedOperationException("This interpreter does not support target queries");
+    }
+    default List<Continuous> continuous(BattleContent.Program program, Context context, Work work) {
+        throw new UnsupportedOperationException("This interpreter does not support continuous queries");
     }
 }

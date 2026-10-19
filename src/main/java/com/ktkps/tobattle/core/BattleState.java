@@ -10,8 +10,9 @@ final class BattleState {
         final long id;
         final UUID owner;
         final CardDefinition definition;
+        // Attack/maximumHealth are derived by BattleModifiers; health stores damage/healing state.
         int attack, health, maximumHealth, durability, targetPriority;
-        long enteredTurn, attackedTurn, skippedAttackTurn;
+        long enteredTurn, attackedTurn, skippedAttackTurn, continuousSince;
         boolean attackAllowed = true, entryAttackAllowed;
         Battle.Zone zone;
         UUID holder;
@@ -26,6 +27,7 @@ final class BattleState {
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
             copy.skippedAttackTurn = skippedAttackTurn;
+            copy.continuousSince = continuousSince;
             copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
             copy.holder = holder;
             return copy;
@@ -63,17 +65,21 @@ final class BattleState {
     }
     final Map<UUID, Player> players = new LinkedHashMap<>();
     final Map<Long, Card> cards = new LinkedHashMap<>();
+    final Map<Long, BattleModifiers.Modifier> modifiers = new LinkedHashMap<>();
     Battle.Stage stage = Battle.Stage.START;
     UUID active, winner;
     boolean draw;
-    long nextCard, revision, sequence, turn, signalSequence;
+    long nextCard, revision, sequence, turn, signalSequence, modifierSequence, modifierExpiryTurn;
     BattleState copy() {
         BattleState copy = new BattleState();
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
         cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
+        copy.modifiers.putAll(modifiers);
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
         copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;
         copy.signalSequence = signalSequence;
+        copy.modifierSequence = modifierSequence;
+        copy.modifierExpiryTurn = modifierExpiryTurn;
         return copy;
     }
 }

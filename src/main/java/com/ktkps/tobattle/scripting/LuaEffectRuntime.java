@@ -55,6 +55,24 @@ public final class LuaEffectRuntime implements EffectRuntime {
             throw new IllegalStateException(program.id() + ": " + failure.getMessage(), failure);
         } finally { for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL); }
     }
+    @Override public List<Continuous> continuous(BattleContent.Program program, Context context, Work work) {
+        Globals globals = sandbox(work, context.battle());
+        try {
+            LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
+            LuaTable result = entry.checkfunction().call(input(context)).checktable();
+            int length = denseLength(result);
+            List<Continuous> modifiers = new ArrayList<>(length);
+            for (int index = 1; index <= length; index++) {
+                work.step(); LuaTable effect = result.get(index).checktable();
+                fields(effect, "key", "target", "property", "operation", "value");
+                modifiers.add(new Continuous(text(effect, "key"), reference(effect.get("target"), context.battle()),
+                        Property.valueOf(text(effect, "property").toUpperCase(Locale.ROOT)), change(effect), integer(effect.get("value"))));
+            }
+            return List.copyOf(modifiers);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException(program.id() + ": " + failure.getMessage(), failure);
+        } finally { for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL); }
+    }
     @Override public void execute(BattleContent.Program program, Context context, Host host, Work work) {
         Globals globals = sandbox(work, context.battle());
         LuaTable api = new LuaTable();
@@ -176,6 +194,12 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 fields(payload, "target", "property", "operation", "value");
                 host.changeCard(reference(payload.get("target"), context.battle()),
                         Property.valueOf(text(payload, "property").toUpperCase(Locale.ROOT)), change(payload), integer(payload.get("value")));
+            }
+            case "modify_card" -> {
+                fields(payload, "target", "property", "operation", "value", "duration");
+                host.modifyCard(reference(payload.get("target"), context.battle()),
+                        Property.valueOf(text(payload, "property").toUpperCase(Locale.ROOT)), change(payload), integer(payload.get("value")),
+                        Duration.valueOf(text(payload, "duration").toUpperCase(Locale.ROOT)));
             }
             case "summon" -> {
                 fields(payload, "definition"); long card = host.summon(text(payload, "definition"));
