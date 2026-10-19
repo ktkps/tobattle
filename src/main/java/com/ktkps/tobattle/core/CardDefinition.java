@@ -5,15 +5,17 @@ import java.util.Objects;
 
 /** Immutable content; an instance never edits its definition. */
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
-                             int durability, Departure departure, Map<Hook, String> programs) {
+                             int durability, Departure departure, AttackMode attackMode, Map<Hook, String> programs) {
     public enum Type { SPELL, CREATURE, HERO, WEAPON }
     public enum Departure { DEFAULT, ASH, VOID }
-    public enum Hook { PLAY, SACRIFICE }
+    public enum AttackMode { MELEE, RANGED, HYBRID }
+    public enum Hook { BATTLE_START, ENTER_BOARD, PLAY, SACRIFICE, TURN_START, TURN_END, DEATH }
 
     public CardDefinition {
         requireId(id);
         Objects.requireNonNull(type);
         Objects.requireNonNull(departure);
+        Objects.requireNonNull(attackMode);
         programs = Map.copyOf(programs);
         programs.values().forEach(CardDefinition::requireId);
         if (cost < 0 || attack < 0 || maxHealth < 0 || durability < 0) throw new IllegalArgumentException("Negative card parameter");

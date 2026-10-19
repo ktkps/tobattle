@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "type": "creature",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "attack_mode": "melee",
+  "programs": {
+    "enter_board": "tobattle:entry_attack"
+  }
+}

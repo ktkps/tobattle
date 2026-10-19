@@ -17,9 +17,11 @@ A datapack-driven CCG platform for Minecraft 1.21.1 on NeoForge, under developme
 
 ## Mod development
 
-The first server slice is implemented in src/main: a Minecraft-independent battle kernel, datapack card definitions, a Lua effect adapter, and operator-only development commands registered by the mod entry point.
+The working code is in src/main: a Minecraft-independent battle kernel, datapack card definitions, a Lua effect adapter, and operator-only development commands registered by the mod entry point.
 
-See [the development plan and current status](docs/MOD_DEVELOPMENT.md). In a development world with two players, use `/tobattle dev start <opponent>`, `/tobattle dev state` and `/tobattle dev sacrifice <card-id>`. These sessions exercise sacrifice and the current hero's datapack effect. The full turn, client table, networking, collection and Minecraft outcome integration are not implemented yet.
+See [the development plan and current status](docs/MOD_DEVELOPMENT.md) and [the current datapack contract](docs/DATAPACK_RUNTIME.md). In a development world with two players, use `/tobattle dev start <opponent>` and `/tobattle dev state`. Commands `play <card-id>`, `sacrifice <card-id>`, `move <card-id> <x> <y> <angle>` and `end` under the same prefix call the authoritative kernel.
+
+The basic turn supports untargeted play, payment, drawing, automatic combat, death, cleanup and outcomes. Card effects are supplied by datapack Lua, including the sample creature's permission to attack on entry. Manual target selection, general event subscriptions and the remaining advanced effect systems are still pending. Client table, networking, collection, persistence and Minecraft outcome integration are not implemented yet.
 
 The [game rules](docs/СПЕЦИФИКАЦИЯ_ПРАВИЛ_И_ДВИЖКА.md) and [planned decks](docs/колоды.md) are tracked alongside the code. This repository starts a new history from the current platform implementation; the previous project is retained on the `lgecy-1.21.1-neoforge` branch.
 

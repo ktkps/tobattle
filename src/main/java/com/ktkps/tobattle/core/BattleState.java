@@ -1,0 +1,70 @@
+package com.ktkps.tobattle.core;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/** Mutable state is confined to the battle's owning thread and current execution. */
+final class BattleState {
+    static final class Card {
+        final long id;
+        final UUID owner;
+        final CardDefinition definition;
+        int attack, health, maximumHealth, durability, targetPriority;
+        long enteredTurn, attackedTurn;
+        boolean attackAllowed = true, entryAttackAllowed;
+        Battle.Zone zone;
+        BoardGeometry.Pose pose;
+        Card(long id, UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose, long turn) {
+            this.id = id; this.owner = owner; this.definition = definition; this.zone = zone; this.pose = pose;
+            attack = definition.attack(); health = maximumHealth = definition.maxHealth();
+            durability = definition.durability(); enteredTurn = turn;
+        }
+        Card copy() {
+            Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
+            copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
+            copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
+            copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
+            return copy;
+        }
+        CardDefinition.Type type() { return definition.type(); }
+        Battle.Zone departure() {
+            return switch (definition.departure()) {
+                case ASH -> Battle.Zone.ASH;
+                case VOID -> Battle.Zone.VOID;
+                case DEFAULT -> type() == CardDefinition.Type.SPELL ? Battle.Zone.DISCARD : Battle.Zone.VOID;
+            };
+        }
+    }
+    static final class Player {
+        long hero, heroAttackedTurn;
+        int energy = 1, maximum = 1, cap = 9, creatureLimit = 4, handLimit = 10, fatigue = 1;
+        final Map<String, Integer> tokens = new LinkedHashMap<>();
+        Player copy() {
+            Player copy = new Player();
+            copy.hero = hero; copy.heroAttackedTurn = heroAttackedTurn; copy.energy = energy; copy.maximum = maximum;
+            copy.cap = cap; copy.creatureLimit = creatureLimit; copy.handLimit = handLimit; copy.fatigue = fatigue;
+            copy.tokens.putAll(tokens); return copy;
+        }
+        Map<String, Integer> resources() {
+            Map<String, Integer> result = new LinkedHashMap<>();
+            result.put("energy", energy); result.put("maximum_energy", maximum); result.put("energy_cap", cap);
+            result.put("creature_limit", creatureLimit); result.put("hand_limit", handLimit);
+            tokens.forEach((key, value) -> result.put("token:" + key, value)); return result;
+        }
+    }
+    final Map<UUID, Player> players = new LinkedHashMap<>();
+    final Map<Long, Card> cards = new LinkedHashMap<>();
+    Battle.Stage stage = Battle.Stage.START;
+    UUID active, winner;
+    boolean draw;
+    long nextCard, revision, sequence, turn;
+    BattleState copy() {
+        BattleState copy = new BattleState();
+        players.forEach((id, player) -> copy.players.put(id, player.copy()));
+        cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
+        copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
+        copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;
+        return copy;
+    }
+}

@@ -1,11 +1,13 @@
 package com.ktkps.tobattle.server;
 
 import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.ktkps.tobattle.content.MinecraftBattleContent;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BattleContent;
+import com.ktkps.tobattle.core.BoardGeometry;
 import com.ktkps.tobattle.scripting.LuaEffectRuntime;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -17,8 +19,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.io.IOException;
-import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -34,6 +36,12 @@ public final class DevelopmentCommands {
                         .then(Commands.literal("start").then(Commands.argument("opponent", EntityArgument.player()).executes(DevelopmentCommands::start)))
                         .then(Commands.literal("state").executes(DevelopmentCommands::state))
                         .then(Commands.literal("sacrifice").then(Commands.argument("card", LongArgumentType.longArg(1)).executes(DevelopmentCommands::sacrifice)))
+                        .then(Commands.literal("play").then(Commands.argument("card", LongArgumentType.longArg(1)).executes(DevelopmentCommands::play)))
+                        .then(Commands.literal("end").executes(DevelopmentCommands::end))
+                        .then(Commands.literal("move").then(Commands.argument("card", LongArgumentType.longArg(1))
+                                .then(Commands.argument("x", DoubleArgumentType.doubleArg(-512, 512))
+                                        .then(Commands.argument("y", DoubleArgumentType.doubleArg(-512, 512))
+                                                .then(Commands.argument("angle", DoubleArgumentType.doubleArg(-360, 360)).executes(DevelopmentCommands::move))))))
                         .then(Commands.literal("reset").executes(DevelopmentCommands::reset))));
     }
 
@@ -53,9 +61,12 @@ public final class DevelopmentCommands {
             BattleContent content = MinecraftBattleContent.load(source.getServer().getResourceManager());
             LuaEffectRuntime runtime = new LuaEffectRuntime();
             content.programs().values().forEach(runtime::validate);
+            List<String> deck = List.of("tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy",
+                    "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:angry_pig",
+                    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:angry_pig");
             Battle battle = new Battle(content, runtime,
-                    new Battle.Participant(first.getUUID(), "tobattle:standard_hero", Collections.nCopies(10, "tobattle:basic_energy")),
-                    new Battle.Participant(second.getUUID(), "tobattle:standard_hero", Collections.nCopies(10, "tobattle:basic_energy")));
+                    new Battle.Participant(first.getUUID(), "tobattle:standard_hero", deck),
+                    new Battle.Participant(second.getUUID(), "tobattle:standard_hero", deck));
             sessions.put(first.getUUID(), battle); sessions.put(second.getUUID(), battle);
             source.sendSuccess(() -> Component.literal("ToBattle: dev-партия создана. /tobattle dev state — рука и ресурсы."), false);
             return 1;
@@ -71,10 +82,14 @@ public final class DevelopmentCommands {
         if (battle == null) return fail(source, "Dev-партия не создана.");
         Battle.View view = battle.view(actor);
         source.sendSuccess(() -> Component.literal("ToBattle " + view.id() + " revision=" + view.revision()
-                + " stage=" + view.stage() + " active=" + view.activePlayer() + " " + view.resources()), false);
+                + " turn=" + view.turn() + " stage=" + view.stage() + " active=" + view.activePlayer()
+                + " winner=" + view.winner() + " draw=" + view.draw() + " " + view.resources()), false);
         for (Battle.CardView card : view.cards()) {
             if (card.controller().equals(actor) && card.zone() == Battle.Zone.HAND) {
                 source.sendSuccess(() -> Component.literal("Карта " + card.id() + ": " + card.visibleDefinition()), false);
+            } else if (card.zone() == Battle.Zone.PLAY_AREA) {
+                source.sendSuccess(() -> Component.literal("Стол " + card.id() + ": " + card.visibleDefinition()
+                        + " owner=" + card.controller() + " " + card.visibleStats() + " " + card.pose()), false);
             }
         }
         return 1;
@@ -86,8 +101,37 @@ public final class DevelopmentCommands {
         Battle battle = battles(source).get(actor);
         if (battle == null) return fail(source, "Dev-партия не создана.");
         Battle.Transition result = battle.sacrifice(actor, LongArgumentType.getLong(context, "card"), battle.view(actor).revision());
-        if (result.status() != Battle.Status.APPLIED) return fail(source, result.status() + ": " + result.reason());
-        source.sendSuccess(() -> Component.literal("Жертва выполнена, revision=" + result.revision() + ". /tobattle dev state — ресурсы."), false);
+        return report(source, result);
+    }
+
+    private static int play(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource(); UUID actor = source.getPlayerOrException().getUUID();
+        Battle battle = battles(source).get(actor);
+        if (battle == null) return fail(source, "Dev-партия не создана.");
+        return report(source, battle.play(actor, LongArgumentType.getLong(context, "card"), battle.view(actor).revision()));
+    }
+
+    private static int end(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource(); UUID actor = source.getPlayerOrException().getUUID();
+        Battle battle = battles(source).get(actor);
+        if (battle == null) return fail(source, "Dev-партия не создана.");
+        return report(source, battle.endTurn(actor, battle.view(actor).revision()));
+    }
+
+    private static int move(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource(); UUID actor = source.getPlayerOrException().getUUID();
+        Battle battle = battles(source).get(actor);
+        if (battle == null) return fail(source, "Dev-партия не создана.");
+        BoardGeometry.Pose pose = new BoardGeometry.Pose(DoubleArgumentType.getDouble(context, "x"),
+                DoubleArgumentType.getDouble(context, "y"), DoubleArgumentType.getDouble(context, "angle"));
+        return report(source, battle.move(actor, LongArgumentType.getLong(context, "card"), pose, battle.view(actor).revision()));
+    }
+
+    private static int report(CommandSourceStack source, Battle.Transition result) {
+        if (result.status() != Battle.Status.APPLIED) return fail(source, result.status() + ": " + result.reason() + " revision=" + result.revision());
+        source.sendSuccess(() -> Component.literal("Выполнено, revision=" + result.revision()
+                + ", событий=" + result.events().size() + ". /tobattle dev state — состояние."), false);
+        // Detailed events are server-internal and may contain information unsuitable for participants.
         return 1;
     }
 
