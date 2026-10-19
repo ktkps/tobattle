@@ -36,7 +36,8 @@ public final class BattlePayloads {
                 long card = buffer.readVarLong();
                 BoardGeometry.Pose pose = buffer.readBoolean()
                         ? new BoardGeometry.Pose(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()) : null;
-                return new Command(new BattleProtocol.Request(battle, request, revision, action, card, pose));
+                long target = buffer.readVarLong();
+                return new Command(new BattleProtocol.Request(battle, request, revision, action, card, pose, target));
             }
             @Override public void encode(FriendlyByteBuf buffer, Command payload) {
                 BattleProtocol.Request request = payload.value;
@@ -46,6 +47,7 @@ public final class BattlePayloads {
                 if (request.pose() != null) {
                     buffer.writeDouble(request.pose().x()); buffer.writeDouble(request.pose().y()); buffer.writeDouble(request.pose().angle());
                 }
+                buffer.writeVarLong(request.target());
             }
         };
         public Command { Objects.requireNonNull(value); }

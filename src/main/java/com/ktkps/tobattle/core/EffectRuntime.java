@@ -7,7 +7,7 @@ import java.util.UUID;
 /** Interpreter port. Only the authoritative host can mutate battle state. */
 @FunctionalInterface
 public interface EffectRuntime {
-    record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard,
+    record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
                    String trigger, Map<String, Integer> resources, List<Battle.CardView> objects) {
         public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); }
     }
@@ -41,4 +41,8 @@ public interface EffectRuntime {
         boolean finished();
     }
     void execute(BattleContent.Program program, Context context, Host host, Work work);
+    /** Read-only pre-play query. No host operations and no effect continuation can be executed here. */
+    default List<Long> targets(BattleContent.Program program, Context context, Work work) {
+        throw new UnsupportedOperationException("This interpreter does not support target queries");
+    }
 }

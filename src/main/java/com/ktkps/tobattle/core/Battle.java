@@ -30,18 +30,23 @@ public final class Battle {
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
                            BoardGeometry.Pose pose, UUID holder, Face face, Long attackTarget) {}
     public record Face(String name, String description, int cost) {}
+    public record TargetChoice(List<Long> candidates, boolean available) {
+        public TargetChoice { candidates = List.copyOf(candidates); }
+    }
     public record View(UUID id, long revision, Stage stage, long turn, UUID activePlayer, long hero, boolean reversed,
-                       UUID winner, boolean draw, Map<String, Integer> resources, List<CardView> cards) {
-        public View { resources = Map.copyOf(resources); cards = List.copyOf(cards); }
+                       UUID winner, boolean draw, Map<String, Integer> resources, List<CardView> cards, Map<Long, TargetChoice> playTargets) {
+        public View { resources = Map.copyOf(resources); cards = List.copyOf(cards); playTargets = Map.copyOf(playTargets); }
     }
     private final UUID id = UUID.randomUUID();
     private final Thread owner = Thread.currentThread();
     private final BattleContent content;
     private final EffectRuntime effects;
+    private final BattleTargeting targeting;
     private BattleState state = new BattleState();
 
     public Battle(BattleContent content, EffectRuntime effects, Participant first, Participant second) {
         this.content = Objects.requireNonNull(content); this.effects = Objects.requireNonNull(effects);
+        this.targeting = new BattleTargeting(id, content, effects);
         if (first.id.equals(second.id)) throw new IllegalArgumentException("Battle needs two distinct participants");
         state.active = first.id; state.turn = 1;
         BattleExecution execution = execution(state, new ArrayList<>());
@@ -87,11 +92,14 @@ public final class Battle {
         });
     }
 
-    /** Untargeted play. A future selection protocol will call this boundary with validated choices. */
+    /** All plays share this boundary; a chosen target is validated before payment. */
     public Transition play(UUID actor, long cardId, long expectedRevision) {
         return play(actor, cardId, expectedRevision, null);
     }
     public Transition play(UUID actor, long cardId, long expectedRevision, BoardGeometry.Pose pose) {
+        return play(actor, cardId, expectedRevision, pose, 0);
+    }
+    public Transition play(UUID actor, long cardId, long expectedRevision, BoardGeometry.Pose pose, long target) {
         checkThread();
         String error = activeCommand(actor, expectedRevision);
         if (error != null) return refusal(error);
@@ -101,7 +109,13 @@ public final class Battle {
         if (card.type() == CardDefinition.Type.CREATURE && creatureCount(state, actor) >= state.players.get(actor).creatureLimit) {
             return refusal("creature_limit");
         }
-        return accept(execution -> execution.play(execution.state.cards.get(cardId), pose));
+        TargetChoice choice = targeting.choices(state, actor).get(cardId);
+        if (choice == null && target != 0) return refusal("unexpected_target");
+        if (choice != null) {
+            if (!choice.available()) return refusal("target_query_failed");
+            if (!choice.candidates().contains(target)) return refusal(target == 0 ? "target_required" : "invalid_target");
+        }
+        return accept(execution -> execution.play(execution.state.cards.get(cardId), pose, target == 0 ? null : target));
     }
 
     public Transition endTurn(UUID actor, long expectedRevision) {
@@ -190,7 +204,7 @@ public final class Battle {
         BattleState.Player player = state.players.get(viewer);
         if (player == null) throw new IllegalArgumentException("Not a participant");
         return new View(id, state.revision, state.stage, state.turn, state.active, player.hero, !state.players.keySet().iterator().next().equals(viewer),
-                state.winner, state.draw, player.resources(), visibleCards(state, viewer));
+                state.winner, state.draw, player.resources(), visibleCards(state, viewer), targeting.choices(state, viewer));
     }
     static List<CardView> visibleCards(BattleState state, UUID viewer) {
         List<CardView> result = new ArrayList<>();

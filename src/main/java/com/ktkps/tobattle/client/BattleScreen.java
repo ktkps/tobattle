@@ -107,6 +107,18 @@ public final class BattleScreen extends Screen {
                                 (int) target.width + 6, (int) target.height + 6, 0xFFE0BD69); graphics.pose().popPose();
                     }
                 }
+                Battle.TargetChoice choice = controls.targetChoice();
+                if (choice != null && controls.interactive()) {
+                    for (long candidate : choice.candidates()) {
+                        var target = model().cards().get(candidate);
+                        if (target == null || target.shown() == null) continue;
+                        graphics.pose().pushPose(); graphics.pose().translate(target.x, target.y, 115);
+                        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float) target.angle));
+                        graphics.renderOutline((int) (-target.width / 2 - 4), (int) (-target.height / 2 - 4),
+                                (int) target.width + 8, (int) target.height + 8, target == hovered ? 0xFFFFFFA1 : 0xFF74E9AC);
+                        graphics.pose().popPose();
+                    }
+                }
                 graphics.disableScissor();
             }
             painter.preview(graphics, hovered == null ? null : hovered.shown(), viewer());
@@ -116,6 +128,9 @@ public final class BattleScreen extends Screen {
             if (!notice.isEmpty()) graphics.drawCenteredString(font, notice, 500, 536, 0xFFFFCC9B);
             String fatigue = model().animator().fatigueNotice(viewer());
             if (!fatigue.isEmpty()) graphics.drawCenteredString(font, fatigue, 500, 552, 0xFFFF9B83);
+            if (model().gesture.phase == TableGesture.Phase.TARGET) {
+                graphics.drawCenteredString(font, "Выберите подсвеченную цель · ПКМ / Esc — отмена без оплаты", 500, 565, 0xFF9CEBC0);
+            }
             if (finished()) outcome(graphics);
         }
         super.render(graphics, (int) x, (int) y, partialTick);
@@ -133,8 +148,11 @@ public final class BattleScreen extends Screen {
         if (board) graphics.disableScissor();
     }
     private ClientBattleState.CardObject cardAt(double x, double y) {
+        Battle.TargetChoice choice = controls.targetChoice();
         for (int index = slots.size() - 1; index >= 0; index--) {
             var object = slots.get(index).object();
+            if (model().gesture.phase == TableGesture.Phase.TARGET && (choice == null || object.confirmed() == null
+                    || !choice.candidates().contains(object.confirmed().id()))) continue;
             if (object.shown != null && object.alpha > .5 && (!insideInspection() || inspected(object))
                     && (object.shown.zone() != Battle.Zone.PLAY_AREA || TableLayout.FIELD.contains(x, y))
                     && TableLayout.hit(object, x, y)) return object;
@@ -204,6 +222,7 @@ public final class BattleScreen extends Screen {
             return true;
         }
         if (button != 0) return false;
+        if (model().gesture.phase == TableGesture.Phase.TARGET) { controls.chooseTarget(cardAt(x, y)); return true; }
         for (var zone : layout.zones()) if (zone.box().contains(x, y)) {
             controls.cancel(); inspection = inspection != null && zone.zone() == inspection.zone() && java.util.Objects.equals(zone.owner(), inspection.owner()) ? null : zone;
             page = 0; return true;

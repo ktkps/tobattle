@@ -44,6 +44,14 @@ public final class TableControls {
         if (gesture.phase == TableGesture.Phase.HAND) {
             if (!interactive() || !board && !sacrifice) { gesture.clear(); return; }
             Action action = sacrifice ? Action.SACRIFICE : Action.PLAY;
+            Battle.TargetChoice choice = model().view().playTargets().get(gesture.object.confirmed().id());
+            if (action == Action.PLAY && choice != null) {
+                if (!choice.available() || choice.candidates().isEmpty()) {
+                    note(choice.available() ? "Нет допустимых целей." : reason("target_query_failed")); gesture.clear(); return;
+                }
+                gesture.pose = pose; gesture.phase = TableGesture.Phase.TARGET;
+                return;
+            }
             gesture.request = connection.send(action, gesture.object.confirmed().id(), sacrifice ? null : pose);
             gesture.phase = TableGesture.Phase.RESULT;
         }
@@ -56,11 +64,24 @@ public final class TableControls {
     }
     public void cancel() {
         TableGesture gesture = gesture();
-        if (gesture.phase == TableGesture.Phase.HAND) gesture.clear();
+        if (gesture.phase == TableGesture.Phase.HAND || gesture.phase == TableGesture.Phase.TARGET) gesture.clear();
         else if (gesture.active() && gesture.phase != TableGesture.Phase.RESULT) { gesture.cancelled = true; gesture.down = false; }
     }
     public void endTurn() {
         if (interactive() && !gesture().active()) commandRequest = connection.send(Action.END_TURN, 0, null);
+    }
+    public Battle.TargetChoice targetChoice() {
+        TableGesture gesture = gesture();
+        return gesture.phase == TableGesture.Phase.TARGET && model().view() != null && gesture.object.confirmed() != null
+                ? model().view().playTargets().get(gesture.object.confirmed().id()) : null;
+    }
+    public void chooseTarget(ClientBattleState.CardObject object) {
+        Battle.TargetChoice choice = targetChoice();
+        if (!interactive() || choice == null || !choice.available() || object == null || object.confirmed() == null) return;
+        if (!choice.candidates().contains(object.confirmed().id())) { note("Выберите подсвеченную цель."); return; }
+        TableGesture gesture = gesture();
+        gesture.request = connection.send(Action.PLAY, gesture.object.confirmed().id(), gesture.pose, object.confirmed().id());
+        gesture.phase = TableGesture.Phase.RESULT;
     }
     public void toggleAttackSkip(ClientBattleState.CardObject object, UUID actor) {
         if (!interactive() || gesture().active() || object == null || object.confirmed() == null) return;
@@ -91,6 +112,17 @@ public final class TableControls {
         if (!gesture.active()) return;
         if (gesture.cancelled) gesture.down = false;
         Battle.CardView card = gesture.object.confirmed();
+        if (gesture.phase == TableGesture.Phase.TARGET) {
+            if (gesture.cancelled || !model().available() || card == null || card.zone() != Battle.Zone.HAND
+                    || model().view().stage() != Battle.Stage.ACTIVE || !actor.equals(model().view().activePlayer())) {
+                gesture.clear(); return;
+            }
+            Battle.TargetChoice choice = targetChoice();
+            if (choice == null || !choice.available() || choice.candidates().isEmpty()) {
+                note("Выбор цели больше недоступен."); gesture.clear();
+            }
+            return;
+        }
         if (gesture.phase == TableGesture.Phase.RESULT) {
             if (gesture.request != null) {
                 Ack receipt = connection.takeReceipt(gesture.request.request());
@@ -143,6 +175,9 @@ public final class TableControls {
             case "execution_failed" -> "Партия остановлена из-за ошибки эффекта.";
             case "attack_not_ready" -> "Карта не готова атаковать.";
             case "not_an_allied_character" -> "Выберите своё существо или героя на столе.";
+            case "target_required" -> "Для карты нужно выбрать цель.";
+            case "invalid_target", "unexpected_target" -> "Эта цель не подходит для карты.";
+            case "target_query_failed" -> "Не удалось определить цели: ошибка программы датапака.";
             default -> "Сервер отклонил действие.";
         };
     }

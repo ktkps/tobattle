@@ -58,6 +58,21 @@ public final class ClientBattleState {
                         || card.holder() != null && card.pose() == null
                         || incoming.put(card.id(), card) != null) throw new IllegalArgumentException("Invalid snapshot card");
             }
+            for (var entry : message.snapshot().playTargets().entrySet()) {
+                Battle.CardView source = incoming.get(entry.getKey());
+                var choice = entry.getValue();
+                if (source == null || source.zone() != Battle.Zone.HAND || !source.controller().equals(message.viewer())
+                        || source.visibleStats() == null || !choice.available() && !choice.candidates().isEmpty()
+                        || new java.util.HashSet<>(choice.candidates()).size() != choice.candidates().size()) {
+                    throw new IllegalArgumentException("Invalid private play choice");
+                }
+                for (long target : choice.candidates()) {
+                    Battle.CardView candidate = incoming.get(target);
+                    if (candidate == null || candidate.zone() != Battle.Zone.PLAY_AREA || candidate.visibleStats() == null) {
+                        throw new IllegalArgumentException("Invalid visible target");
+                    }
+                }
+            }
         }
         sequence = message.sequence(); publication = message; lastFacts = List.of();
         if (message.ack() != null) lastAck = message.ack();

@@ -17,7 +17,7 @@ public final class BattleNetwork {
         clientReceiver = Objects.requireNonNull(receiver);
     }
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("4").executesOn(HandlerThread.MAIN);
+        var registrar = event.registrar("5").executesOn(HandlerThread.MAIN);
         registrar.playToServer(BattlePayloads.Command.TYPE, BattlePayloads.Command.CODEC, (payload, context) -> {
             if (!(context.player() instanceof ServerPlayer player)) throw new IllegalStateException("Expected server player");
             BattleSessions.submit(player, payload.value());

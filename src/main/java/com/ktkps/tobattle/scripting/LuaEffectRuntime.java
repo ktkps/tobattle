@@ -25,7 +25,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         Globals compiler = new Globals(); LuaC.install(compiler);
         compiler.load(new StringReader(program.source()), program.id(), compiler);
     }
-    @Override public void execute(BattleContent.Program program, Context context, Host host, Work work) {
+    private static Globals sandbox(Work work, UUID battle) {
         Globals globals = new Globals();
         globals.load(new BaseLib()); globals.load(new PackageLib()); globals.load(new Budget(work));
         globals.finder = null; LuaC.install(globals);
@@ -33,6 +33,30 @@ public final class LuaEffectRuntime implements EffectRuntime {
         for (String name : new String[]{"assert", "error", "ipairs", "select", "tonumber", "type"}) allowed.set(name, globals.get(name));
         for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL);
         for (LuaValue key : allowed.keys()) globals.set(key, allowed.get(key));
+        LuaTable refs = new LuaTable();
+        refs.set("same", new VarArgFunction() {
+            @Override public Varargs invoke(Varargs args) {
+                return LuaValue.valueOf(reference(args.arg(1), battle) == reference(args.arg(2), battle));
+            }
+        });
+        globals.set("refs", refs);
+        return globals;
+    }
+    @Override public List<Long> targets(BattleContent.Program program, Context context, Work work) {
+        Globals globals = sandbox(work, context.battle());
+        try {
+            LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
+            LuaTable result = entry.checkfunction().call(input(context)).checktable();
+            int length = denseLength(result);
+            List<Long> targets = new ArrayList<>(length);
+            for (int index = 1; index <= length; index++) { work.step(); targets.add(reference(result.get(index), context.battle())); }
+            return List.copyOf(targets);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException(program.id() + ": " + failure.getMessage(), failure);
+        } finally { for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL); }
+    }
+    @Override public void execute(BattleContent.Program program, Context context, Host host, Work work) {
+        Globals globals = sandbox(work, context.battle());
         LuaTable api = new LuaTable();
         api.set("perform", new VarArgFunction() {
             @Override public Varargs invoke(Varargs args) {
@@ -47,13 +71,6 @@ public final class LuaEffectRuntime implements EffectRuntime {
             }
         });
         globals.set("api", api);
-        LuaTable refs = new LuaTable();
-        refs.set("same", new VarArgFunction() {
-            @Override public Varargs invoke(Varargs args) {
-                return LuaValue.valueOf(reference(args.arg(1), context.battle()) == reference(args.arg(2), context.battle()));
-            }
-        });
-        globals.set("refs", refs);
         try {
             LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
             if (!entry.isfunction()) throw new LuaError("Program must return an entry function");
@@ -82,6 +99,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         input.set("active_player", context.activePlayer().toString()); input.set("trigger", context.trigger());
         input.set("hero", ref(context.battle(), context.hero())); input.set("source", ref(context.battle(), context.source()));
         if (context.sacrificedCard() != null) input.set("sacrificed_card", ref(context.battle(), context.sacrificedCard()));
+        if (context.target() != null) input.set("target", ref(context.battle(), context.target()));
         LuaTable resources = new LuaTable();
         context.resources().forEach((key, value) -> resources.set(key, LuaValue.valueOf(value)));
         input.set("resources", resources);

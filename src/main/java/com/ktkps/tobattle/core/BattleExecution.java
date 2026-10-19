@@ -66,13 +66,16 @@ final class BattleExecution {
         return new BoardGeometry.Pose(-90 + 60 * slot, hero.pose.y() > 0 ? 60 : -60, hero.pose.angle());
     }
     void hook(Card source, Hook hook, Long sacrificed) {
+        hook(source, hook, sacrificed, null);
+    }
+    private void hook(Card source, Hook hook, Long sacrificed, Long target) {
         if (finished()) return;
         String program = source.definition.programs().get(hook);
         if (program == null) return;
         work.enter();
         try {
             Player player = state.players.get(source.owner);
-            Context context = new Context(id, source.owner, state.active, player.hero, source.id, sacrificed,
+            Context context = new Context(id, source.owner, state.active, player.hero, source.id, sacrificed, target,
                     hook.name(), player.resources(), Battle.visibleCards(state, source.owner));
             runtime.execute(content.programs().get(program), context, host(source.owner), work);
         } finally { work.leave(); }
@@ -93,10 +96,11 @@ final class BattleExecution {
         return Comparator.comparingInt((Card card) -> card.owner.equals(state.active) ? 0 : 1)
                 .thenComparing(geometry).thenComparingLong(card -> card.id);
     }
-    void play(Card card, BoardGeometry.Pose pose) {
+    void play(Card card, BoardGeometry.Pose pose, Long target) {
         work.step();
         changeResource(card.owner, Resource.ENERGY, null, Operation.ADD, -card.definition.cost());
-        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", card.owner.toString()));
+        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", card.owner.toString(),
+                "target", target == null ? "0" : Long.toString(target)));
         if (card.type() == Type.HERO) {
             installHero(card, pose);
         } else {
@@ -106,7 +110,7 @@ final class BattleExecution {
             }
             enterBoard(card, pose == null ? placement(card.owner) : pose, "card_entered_board");
         }
-        if (!finished()) hook(card, Hook.PLAY, null);
+        if (!finished()) hook(card, Hook.PLAY, null, target);
     }
     void replaceHero(UUID participant, String definition) {
         Card previous = state.cards.get(state.players.get(participant).hero);

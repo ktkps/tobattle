@@ -125,7 +125,7 @@ public final class BattleSessions {
             return ack;
         }
         Battle.Transition transition = switch (request.action()) {
-            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
+            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose(), request.target());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
             case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(player.getUUID(), request.card(), request.revision());
