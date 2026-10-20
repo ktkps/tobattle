@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Обмен здоровья",
+  "description": "Союзное существо теряет 2 максимального здоровья. Затем все союзники получают +1 к текущему здоровью (не лечение).",
+  "cost": 4,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:health_trade",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:side": "ally",
+    "catalog:target_type": "creature"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

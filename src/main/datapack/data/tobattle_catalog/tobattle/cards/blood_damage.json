@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Память крови",
+  "description": "1 магического урона выбранной цели плюс здоровье, потерянное вашим героем за текущий ход.",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:blood_damage",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:side": "any",
+    "catalog:target_type": "character"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

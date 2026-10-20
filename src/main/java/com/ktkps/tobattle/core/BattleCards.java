@@ -99,21 +99,26 @@ final class BattleCards {
         var modifiers = execution.modifiers.copyTo(sourceId, card.id, destination == Battle.Zone.PLAY_AREA);
         var programs = state.programs.copyInstances(sourceId, original.form, card.id, destination == Battle.Zone.PLAY_AREA);
         var registrations = execution.triggers.copyRegistrations(sourceId, original.form, card.id, programs, modifiers);
-        state.programs.remapCopied(java.util.Set.copyOf(programs.values()), reference -> {
+        java.util.function.UnaryOperator<ProgramData.Reference> remap = reference -> {
             if (reference.kind() == ProgramData.Kind.CARD && reference.identity().equals(Long.toString(sourceId))) return new ProgramData.Reference(reference.battle(), reference.kind(), Long.toString(card.id));
             var mapped = reference.kind() == ProgramData.Kind.PROGRAM ? programs : reference.kind() == ProgramData.Kind.REGISTRATION ? registrations : reference.kind() == ProgramData.Kind.MODIFIER ? modifiers : Map.<Long, Long>of();
             if (!mapped.isEmpty()) { Long id = mapped.get(Long.parseLong(reference.identity())); if (id != null) return new ProgramData.Reference(reference.battle(), reference.kind(), Long.toString(id)); }
             return reference;
-        });
+        };
+        state.programs.remapCopied(java.util.Set.copyOf(programs.values()), remap);
+        execution.modifiers.remapCopied(modifiers, remap);
         installDefinition(card);
         execution.publish(execution.fact(BattleSignal.Kind.CARD_COPIED.key(), card, null, card.zone, "COPY", 0,
                 Map.of("original", new ProgramData.Reference(execution.id, ProgramData.Kind.CARD, Long.toString(sourceId)))));
         finishCreation(card, destination, top, "COPY"); return applied(card);
     }
-    CardResult returned(long id) {
+    CardResult returned(long id) { return returned(id, false); }
+    CardResult returned(long id, boolean preserveEffects) {
         var card = execution.card(id);
         if (card.zone != Battle.Zone.PLAY_AREA || card.type() != Type.CREATURE || card.health <= 0) return skipped(id, "not_a_living_board_creature");
-        execution.modifiers.returned(id); execution.triggers.returned(id); state.programs.returned(id, card.form);
+        if (!preserveEffects) {
+            execution.modifiers.returned(id); execution.triggers.returned(id); state.programs.returned(id, card.form);
+        }
         if (card.holder != null) execution.release(card, "RETURN");
         var moved = execution.move(card, Battle.Zone.HAND, "RETURN");
         execution.modifiers.refresh(); card.health = card.maximumHealth;

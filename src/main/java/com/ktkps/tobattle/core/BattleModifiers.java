@@ -261,4 +261,12 @@ final class BattleModifiers {
         }
         return Map.copyOf(ids);
     }
+    void remapCopied(Map<Long, Long> copied, java.util.function.UnaryOperator<ProgramData.Reference> references) {
+        for (long id : copied.values()) {
+            work.step(); var old = state.modifiers.get(id);
+            Object value = ProgramData.freeze(ProgramData.remap(old.value(), references));
+            state.modifiers.put(id, new Modifier(old.sequence(), old.order(), old.source(), old.target(), old.property(), old.operation(),
+                    value, old.expiry(), old.key(), old.onBoard(), old.retainOnReturn(), old.sourceZones(), old.sourceForm(), old.sourceController()));
+        }
+    }
 }

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Обратное лечение",
+  "description": "До конца текущего хода ваше лечение становится уроном.",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:heal_to_damage"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

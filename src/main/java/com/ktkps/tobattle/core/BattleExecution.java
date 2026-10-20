@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -98,7 +99,15 @@ final class BattleExecution {
         while (!finished() && state.programs.waiting == null && !state.programs.tasks.isEmpty()) {
             work.step(); var next = state.programs.tasks.removeFirst(); state.programs.boundary++; state.programs.action++;
             long parent = currentExecution; currentExecution = next.parent();
-            try { next.task().run(this); } finally { currentExecution = parent; }
+            try { next.task().run(this); }
+            catch (RuntimeException failure) {
+                var frame = state.programs.frames.get(currentExecution);
+                String context = "root=" + state.programs.root + " action=" + state.programs.action
+                        + " boundary=" + state.programs.boundary + " execution=" + currentExecution;
+                if (frame != null) context += " program=" + frame.resource() + " source=" + frame.source()
+                        + " handler=" + frame.handler() + " registration=" + frame.registration();
+                throw new IllegalStateException(context + ": " + failure.getMessage(), failure);
+            } finally { currentExecution = parent; }
         }
     }
     Context context(BattlePrograms.Frame frame) {
@@ -379,7 +388,18 @@ final class BattleExecution {
         // The trusted Lua operation explicitly grants the payment quote; player commands cannot supply it.
         int price = free ? 0 : card.cost;
         var targets = BattleChoices.capture(this, selected);
-        schedule(e -> e.resolvePlay(e.card(id), pose, targets, price, free), e -> complete.accept(new CardResult(Outcome.APPLIED, id, "")));
+        long form = card.form; UUID actor = card.controller; Battle.Zone origin = card.zone;
+        schedule(e -> {
+            var current = e.card(id);
+            // Payment reactions may remove/transform/control the source or change board capacity.
+            // The paid quote is final, but must never resurrect a terminal card or play another form.
+            String changed = playError(e.state, actor, id, from, true);
+            if (current.form != form || current.zone != origin || changed != null) {
+                complete.accept(new CardResult(Outcome.STOPPED, id, changed == null ? "paid_source_changed" : changed)); return;
+            }
+            e.schedule(after -> complete.accept(new CardResult(Outcome.APPLIED, id, "")));
+            e.resolvePlay(current, pose, targets, price, free);
+        });
         changeResource(card.controller, Resource.ENERGY, null, Operation.ADD, -price);
     }
     private void resolvePlay(Card card, BoardGeometry.Pose pose, List<BattleChoices.Candidate> targets, int price, boolean free) {
@@ -561,9 +581,11 @@ final class BattleExecution {
             @Override public CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top) { requireRunning(); return cards.create(definition, controller, zone, top); }
             @Override public CardResult copyCard(long target, UUID controller, Battle.Zone zone, boolean top) { requireRunning(); return cards.copy(target, controller, zone, top); }
             @Override public CardResult moveCard(long target, Battle.Zone zone, boolean top) { requireRunning(); return cards.move(target, zone, top, "MOVE"); }
-            @Override public CardResult returnCard(long target) { requireRunning(); return cards.returned(target); }
+            @Override public CardResult returnCard(long target, boolean preserveEffects) { requireRunning(); return cards.returned(target, preserveEffects); }
             @Override public CardResult discardCard(long target) { requireRunning(); return discard(target); }
             @Override public CardResult destroyCard(long target) { requireRunning(); return destroy(target); }
+            @Override public List<HealthResult> changeDirectHealth(List<HealthAction> changes) { requireRunning(); return changeHealthGroup(changes); }
+            @Override public List<CardResult> destroyCards(List<Long> targets, boolean defaultDeparture) { requireRunning(); return destroyGroup(targets, defaultDeparture); }
             @Override public CardResult controlCard(long target, UUID controller) { requireRunning(); return cards.control(target, controller); }
             @Override public CardResult transformCard(long target, String definition) { requireRunning(); return cards.transform(target, definition); }
             @Override public boolean exchangePiles(UUID controller, Battle.Zone first, Battle.Zone second) { requireRunning(); return exchange(controller, first, second); }
@@ -693,15 +715,29 @@ final class BattleExecution {
         return new CardResult(Outcome.APPLIED, target, "");
     }
     CardResult destroy(long target) {
-        Card card = card(target);
-        if (card.zone == Battle.Zone.VOID || card.type() == Type.HERO && card.zone == Battle.Zone.PLAY_AREA)
-            return new CardResult(Outcome.SKIPPED, target, "unavailable");
-        if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.CREATURE) {
-            int before = card.health; card.health = 0; healthProvenance(card, source(), "DESTROY");
-            publish(fact(BattleSignal.Kind.HEALTH_CHANGED.key(), card, null, null, "DESTROY", 0, Map.of("before", before, "after", 0)));
-            settle(card, "DESTROY", Battle.Zone.VOID);
-        } else { depart(card, Battle.Zone.VOID, "DESTROY"); settle(); }
-        return new CardResult(Outcome.APPLIED, target, "");
+        return destroyGroup(List.of(target), false).getFirst();
+    }
+    private List<CardResult> destroyGroup(List<Long> targets, boolean defaultDeparture) {
+        if (targets.size() > 256 || new java.util.HashSet<>(targets).size() != targets.size()) throw new IllegalArgumentException("Invalid destruction group");
+        targets.forEach(this::card); // Resolve the entire input before changing any object.
+        List<CardResult> results = new ArrayList<>();
+        Map<Long, Battle.Zone> forced = new java.util.LinkedHashMap<>();
+        List<BattleTriggers.Delivery> signals = new ArrayList<>();
+        for (long target : targets) {
+            work.step(); Card card = card(target);
+            if (card.zone == Battle.Zone.VOID || card.type() == Type.HERO && card.zone == Battle.Zone.PLAY_AREA) {
+                results.add(new CardResult(Outcome.SKIPPED, target, "unavailable")); continue;
+            }
+            if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.CREATURE) {
+                int before = card.health; card.health = 0; healthProvenance(card, source(), "DESTROY");
+                if (!defaultDeparture) forced.put(target, Battle.Zone.VOID);
+                signals.add(fact(BattleSignal.Kind.HEALTH_CHANGED.key(), card, null, null, "DESTROY", 0, Map.of("before", before, "after", 0)));
+            } else depart(card, defaultDeparture ? card.departure() : Battle.Zone.VOID, "DESTROY");
+            results.add(new CardResult(Outcome.APPLIED, target, ""));
+        }
+        publish(signals.toArray(BattleTriggers.Delivery[]::new));
+        if (!finished()) settleBatch(forced, "DESTROY");
+        return List.copyOf(results);
     }
     private boolean exchange(UUID controller, Battle.Zone first, Battle.Zone second) {
         if (!state.players.containsKey(controller)) throw new IllegalArgumentException("Unknown participant");
@@ -761,19 +797,32 @@ final class BattleExecution {
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
     }
     private ModifierResult changeHealth(long target, Operation operation, Object value) {
-        work.step(); var card = card(target);
-        if (card.zone != Battle.Zone.PLAY_AREA || card.health <= 0 || card.type() != Type.HERO && card.type() != Type.CREATURE)
-            return new ModifierResult(Outcome.SKIPPED, 0);
         if (!(value instanceof Integer number) || operation != Operation.ADD && operation != Operation.SET) throw new IllegalArgumentException("Current health needs ADD/SET integer");
-        int before = card.health;
-        card.health = Math.min(card.maximumHealth, operation == Operation.ADD ? Math.addExact(before, number) : number);
-        if (card.health != before) {
-            healthProvenance(card, source(), "DIRECT");
-            cardEvent(card, "card_changed", Map.of("card", Long.toString(target), "property", "HEALTH", "before", Integer.toString(before), "after", Integer.toString(card.health)));
-            publish(fact(BattleSignal.Kind.PROPERTY_CHANGED.key(), card, null, null, "DIRECT", 0, Map.of("property", "health", "before", before, "after", card.health)));
-            publish(fact(BattleSignal.Kind.HEALTH_CHANGED.key(), card, null, null, "DIRECT", 0, Map.of("before", before, "after", card.health)));
+        return new ModifierResult(changeHealthGroup(List.of(new HealthAction(operation.name().toLowerCase(Locale.ROOT), target, number, 0, Map.of()))).getFirst().outcome(), 0);
+    }
+    private List<HealthResult> changeHealthGroup(List<HealthAction> changes) {
+        if (changes.size() > 256 || changes.stream().map(HealthAction::target).distinct().count() != changes.size())
+            throw new IllegalArgumentException("Invalid direct-health group");
+        List<HealthResult> results = new ArrayList<>();
+        for (var change : changes) {
+            work.step(); var card = card(change.target());
+            if (!Set.of("add", "set").contains(change.kind())) throw new IllegalArgumentException("Direct health needs ADD/SET");
+            boolean eligible = card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == Type.HERO || card.type() == Type.CREATURE);
+            int next = eligible ? Math.min(card.maximumHealth, change.kind().equals("add") ? Math.addExact(card.health, change.amount()) : change.amount()) : card.health;
+            results.add(new HealthResult(card.id, Math.subtractExact(next, card.health), card.health, next,
+                    eligible ? Outcome.APPLIED : Outcome.SKIPPED, "health", card.id, change.amount()));
         }
-        settle(); return new ModifierResult(Outcome.APPLIED, 0);
+        // All values are checked before the first write; reactions observe the whole group.
+        for (var result : results) if (result.before() != result.after()) {
+            var card = card(result.target()); card.health = result.after(); healthProvenance(card, source(), "DIRECT");
+        }
+        for (var result : results) if (result.before() != result.after()) {
+            var card = card(result.target());
+            cardEvent(card, "card_changed", Map.of("card", Long.toString(card.id), "property", "HEALTH", "before", Integer.toString(result.before()), "after", Integer.toString(result.after())));
+            publish(fact(BattleSignal.Kind.PROPERTY_CHANGED.key(), card, null, null, "DIRECT", 0, Map.of("property", "health", "before", result.before(), "after", result.after())));
+            publish(fact(BattleSignal.Kind.HEALTH_CHANGED.key(), card, null, null, "DIRECT", 0, Map.of("before", result.before(), "after", result.after())));
+        }
+        settle(); return List.copyOf(results);
     }
     List<HealthResult> applyDamage(List<Hit> hits, Card weaponWear) {
         return applyHealth(hits.stream().map(hit -> new HealthAction("damage", hit.target(), hit.amount(), hit.source(), hit.data(), hit.actor())).toList(), weaponWear);
@@ -871,9 +920,9 @@ final class BattleExecution {
     }
     private void settle(Card burned, String burnCause, Battle.Zone forcedDestination) {
         if (finished()) return;
-        settleBatch(burned, burnCause, forcedDestination);
+        settleBatch(burned == null ? Map.of() : Map.of(burned.id, forcedDestination), burnCause);
     }
-    private void settleBatch(Card burned, String burnCause, Battle.Zone forcedDestination) {
+    private void settleBatch(Map<Long, Battle.Zone> forced, String burnCause) {
         modifiers.refresh();
         List<Card> deaths = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
                 && card.type() == Type.CREATURE && card.health <= 0).sorted(sourceOrder(true)).toList();
@@ -881,16 +930,16 @@ final class BattleExecution {
         long deathGroup = deaths.isEmpty() ? 0 : ++state.effectGroup;
         // Capture the entire group before the first departure, including listeners dying in this group.
         for (Card card : deaths) {
-            boolean burning = card == burned;
+            boolean burning = forced.containsKey(card.id);
             signals.add(fact(BattleSignal.Kind.CREATURE_DIED.key(), card, Battle.Zone.PLAY_AREA,
-                    burning ? forcedDestination : card.departure(), burning ? burnCause : card.healthCause, deathGroup,
+                    burning ? forced.get(card.id) : card.departure(), burning ? burnCause : card.healthCause, deathGroup,
                     Map.of("cause_group", Long.toString(card.healthGroup)), state.players.keySet(), snapshots(card),
                     card.healthSource, card.healthActor == null ? state.active : card.healthActor));
         }
         // All lethal objects leave together; every slot is free before the first death hook.
         for (Card card : deaths) {
-            if (card == burned && forcedDestination == Battle.Zone.ASH) moveBurned(card, burnCause);
-            else if (card == burned) depart(card, forcedDestination, burnCause);
+            if (forced.get(card.id) == Battle.Zone.ASH) moveBurned(card, burnCause);
+            else if (forced.containsKey(card.id)) depart(card, forced.get(card.id), burnCause);
             else depart(card, card.departure(), "DEATH");
             publicEvent("creature_died", Map.of("card", Long.toString(card.id)));
         }

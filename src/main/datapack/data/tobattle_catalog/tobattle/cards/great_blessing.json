@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Великое благословение",
+  "description": "Союзное существо получает +4/+6 и провокацию.",
+  "cost": 5,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:modifiers": [
+      {
+        "property": "attack",
+        "value": 4,
+        "operation": "add"
+      },
+      {
+        "property": "maximum_health",
+        "value": 6,
+        "operation": "add"
+      },
+      {
+        "property": "target_priority",
+        "value": 1,
+        "operation": "set"
+      }
+    ],
+    "catalog:effect": "buff",
+    "catalog:amount": 0,
+    "catalog:side": "ally",
+    "catalog:target_type": "creature"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

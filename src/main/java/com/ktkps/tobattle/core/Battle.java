@@ -320,7 +320,8 @@ public final class Battle {
         try { action.accept(execution); execution.settle(); execution.drain(); }
         catch (RuntimeException failure) {
             // Accepted actions are never replayed or rolled back after a paid, committed effect step.
-            status = Status.FAILED; reason = "execution_failed: " + failure.getMessage();
+            status = Status.FAILED; reason = "execution_failed root=" + draft.programs.root + " action=" + draft.programs.action + ": " + failure.getMessage();
+            if (reason.length() > 4096) reason = reason.substring(0, 4096);
             if (draft.stage != Stage.FINISHED) draft.stage = Stage.FAULTED;
             draft.programs.clear(); draft.triggers.clear(); draft.actions.clear();
             execution.releaseHolds(null, "EXECUTION_FAILED");

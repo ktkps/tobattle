@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Заморозка",
+  "description": "Вражеское существо не может атаковать до начала вашего следующего хода.",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "freeze",
+    "catalog:amount": 0,
+    "catalog:side": "enemy",
+    "catalog:target_type": "creature"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

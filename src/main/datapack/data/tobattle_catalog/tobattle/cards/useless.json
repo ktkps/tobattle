@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Бесполезникус",
+  "description": "Провокация.",
+  "cost": 5,
+  "attack": 4,
+  "max_health": 11,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "enter_board": "tobattle_catalog:entry"
+  },
+  "data": {
+    "catalog:entry": [
+      {
+        "property": "target_priority",
+        "value": 1,
+        "operation": "set"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

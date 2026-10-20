@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Летописец",
+  "description": "Явление: +2 к максимуму здоровья до второго вашего начала хода. Каждое ваше начало хода: +N атаки, N — число активаций этого экземпляра.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_lab:chronicle"
+  },
+  "listeners": {
+    "turn_step": "tobattle_lab:chronicle"
+  }
+}

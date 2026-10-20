@@ -93,6 +93,7 @@ final class BattleState {
     boolean initializing = true;
     long nextCard, revision, sequence, turn, signalSequence, modifierSequence, modifierExpiryTurn, effectGroup, nextOrder, randomSeed, randomState, randomSequence;
     final java.util.List<BattleRandom.Decision> randomHistory = new java.util.ArrayList<>();
+    int randomHistoryWeight;
     Battle.Stage rulesStage() { return programs.waiting == null ? stage : programs.waiting.previousStage(); }
     BattleState copy() {
         BattleState copy = new BattleState();
@@ -101,7 +102,7 @@ final class BattleState {
         copy.modifiers.putAll(modifiers); copy.boundaries.putAll(boundaries);
         copy.programs = programs.copy(); copy.actions = actions.copy();
         copy.triggers = triggers.copy(); copy.effectGroup = effectGroup;
-        copy.nextOrder = nextOrder; copy.randomSeed = randomSeed; copy.randomState = randomState; copy.randomSequence = randomSequence; copy.randomHistory.addAll(randomHistory);
+        copy.nextOrder = nextOrder; copy.randomSeed = randomSeed; copy.randomState = randomState; copy.randomSequence = randomSequence; copy.randomHistory.addAll(randomHistory); copy.randomHistoryWeight = randomHistoryWeight;
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
         copy.initializing = initializing;
         copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;

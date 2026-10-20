@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Четыре жертвы",
+  "description": "Четырежды активирует текущий эффект жертвы вашего героя, без сжигания карты.",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:four_sacrifices"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

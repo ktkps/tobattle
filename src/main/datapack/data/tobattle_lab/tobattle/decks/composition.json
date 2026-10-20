@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "hero": "tobattle_lab:hero",
+  "cards": [
+    "tobattle_lab:chronicle",
+    "tobattle_lab:chronicle",
+    "tobattle_lab:copy",
+    "tobattle_lab:borrow",
+    "tobattle_lab:future",
+    "tobattle_lab:conversion",
+    "tobattle_catalog:heal",
+    "tobattle_catalog:small_blessing",
+    "tobattle_catalog:freeze",
+    "tobattle_catalog:spell_staff",
+    "tobattle_catalog:draw_discount",
+    "tobattle_lab:chronicle",
+    "tobattle_lab:chronicle",
+    "tobattle_lab:copy",
+    "tobattle_lab:borrow",
+    "tobattle_lab:future",
+    "tobattle_lab:conversion",
+    "tobattle_catalog:heal",
+    "tobattle_catalog:small_blessing",
+    "tobattle_catalog:freeze",
+    "tobattle_catalog:spell_staff",
+    "tobattle_catalog:draw_discount",
+    "tobattle:training_blade",
+    "tobattle:training_blade",
+    "tobattle:force_attack",
+    "tobattle:force_attack"
+  ]
+}

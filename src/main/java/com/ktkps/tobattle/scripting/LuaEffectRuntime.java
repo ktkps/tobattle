@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/** Isolated interpreter adapter. No filesystem, network, require, bytecode input or Java interop. */
+/** Capability-restricted interpreter. LuaJ allocations are not protected by a hard heap quota. */
 public final class LuaEffectRuntime implements EffectRuntime {
 
     public void validate(BattleContent.Program program) {
@@ -30,9 +30,16 @@ public final class LuaEffectRuntime implements EffectRuntime {
         schema(program, new Work());
     }
     public void validate(BattleContent content) {
-        content.programs().values().forEach(this::validate);
+        List<String> errors = new ArrayList<>();
+        for (var program : content.programs().values().stream().sorted(java.util.Comparator.comparing(BattleContent.Program::id)).toList()) {
+            try { validate(program); validateDependencies(program, content); }
+            catch (RuntimeException failure) { diagnostic(errors, program.id() + ": " + failure.getMessage()); }
+        }
         for (var card : content.cards().values()) {
-            card.listeners().forEach((event, listener) -> validateSubscription(content.programs().get(listener.program()), listener.subscription(event), new Work()));
+            card.listeners().forEach((event, listener) -> {
+                try { validateSubscription(content.programs().get(listener.program()), listener.subscription(event), new Work()); }
+                catch (RuntimeException failure) { diagnostic(errors, card.id() + " listener=" + event + ": " + failure.getMessage()); }
+            });
             Set<String> programs = new HashSet<>(card.programs().values()); card.listeners().values().forEach(listener -> programs.add(listener.program()));
             for (String resource : programs) {
                 Globals globals = sandbox(new Work(), new UUID(0, 0));
@@ -41,10 +48,40 @@ public final class LuaEffectRuntime implements EffectRuntime {
                     LuaValue module = globals.load(new StringReader(program.source()), program.id(), globals).call();
                     parameters(module, card.data());
                 } catch (RuntimeException failure) {
-                    throw new IllegalArgumentException(card.id() + " program=" + resource + ": " + failure.getMessage(), failure);
+                    diagnostic(errors, card.id() + " program=" + resource + ": " + failure.getMessage());
                 } finally { clear(globals); }
             }
         }
+        if (!errors.isEmpty()) throw new IllegalArgumentException("Content validation (first " + errors.size() + " errors):\n" + String.join("\n", errors));
+    }
+    private static void diagnostic(List<String> errors, String message) {
+        if (errors.size() < 64) errors.add(message.length() <= 1024 ? message : message.substring(0, 1024));
+    }
+    private static void metadata(LuaValue module) {
+        if (!module.istable()) return;
+        fields(module.checktable(), "run", "state", "parameters", "handlers", "conditions", "api_version", "requires");
+        if (!module.get("api_version").isnil() && integer(module.get("api_version")) != API_VERSION)
+            throw new LuaError("Unsupported author API version");
+        if (!module.get("requires").isnil()) fields(module.get("requires").checktable(), "programs", "definitions");
+    }
+    private static void validateDependencies(BattleContent.Program program, BattleContent content) {
+        var globals = sandbox(new Work(), new UUID(0, 0));
+        try {
+            var module = globals.load(new StringReader(program.source()), program.id(), globals).call();
+            metadata(module);
+            if (!module.istable() || module.get("requires").isnil()) return;
+            for (String kind : List.of("programs", "definitions")) {
+                var values = module.get("requires").get(kind);
+                if (values.isnil()) continue;
+                var list = values.checktable(); int size = denseLength(list);
+                if (size > 256) throw new LuaError("Dependency declaration limit exceeded");
+                for (int i = 1; i <= size; i++) {
+                    String id = list.get(i).checkjstring(); com.ktkps.tobattle.core.CardDefinition.requireId(id);
+                    if (kind.equals("definitions")) content.card(id);
+                    else if (!content.programs().containsKey(id)) throw new LuaError("Missing required program: " + id);
+                }
+            }
+        } finally { clear(globals); }
     }
     private static Globals sandbox(Work work, UUID battle) {
         Globals globals = new Globals();
@@ -127,7 +164,15 @@ public final class LuaEffectRuntime implements EffectRuntime {
         try {
             LuaValue module = globals.load(new StringReader(program.source()), program.id(), globals).call();
             entryFunction(module);
-            if (module.istable()) fields(module.checktable(), "run", "state", "parameters", "handlers", "conditions");
+            metadata(module);
+            declaration(module, "parameters").fields().keySet().forEach(com.ktkps.tobattle.core.CardDefinition::requireId);
+            if (module.istable()) for (String section : List.of("handlers", "conditions")) {
+                var declarations = module.get(section);
+                if (!declarations.isnil()) for (var name : declarations.checktable().keys()) {
+                    if (name.type() != LuaValue.TSTRING) throw new LuaError("Expected named " + section);
+                    declarations.get(name).checkfunction();
+                }
+            }
             return declaration(module, "state");
         } catch (RuntimeException failure) { throw new IllegalStateException(program.id() + ": schema: " + failure.getMessage(), failure); }
         finally { clear(globals); }
@@ -536,6 +581,16 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 var results = new LuaTable(); int index = 0;
                 for (var result : host.health(group)) results.set(++index, health(context.battle(), result)); receipt.set("results", results);
             }
+            case "change_health_group" -> {
+                fields(payload, "changes"); var changes = payload.get("changes").checktable(); int count = denseLength(changes);
+                List<HealthAction> group = new ArrayList<>();
+                for (int i = 1; i <= count; i++) {
+                    var change = changes.get(i).checktable(); fields(change, "target", "operation", "value");
+                    group.add(new HealthAction(text(change, "operation"), reference(change.get("target"), context.battle()), integer(change.get("value")), 0, Map.of()));
+                }
+                var results = new LuaTable(); int index = 0;
+                for (var result : host.changeDirectHealth(group)) results.set(++index, health(context.battle(), result)); receipt.set("results", results);
+            }
             case "stop_action", "stop_execution" -> {
                 fields(payload, "target"); var target = typedReference(payload.get("target"), context.battle());
                 var expected = operation.equals("stop_action") ? ProgramData.Kind.INTENT : ProgramData.Kind.EXECUTION;
@@ -578,10 +633,24 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 fields(payload, "target", "zone", "top");
                 return cardResult(context, host.moveCard(reference(payload.get("target"), context.battle()), zone(payload, "zone", "hand"), optionalBoolean(payload, "top")));
             }
-            case "return_card", "discard", "destroy" -> {
+            case "return_card" -> {
+                fields(payload, "target", "preserve_effects");
+                return cardResult(context, host.returnCard(reference(payload.get("target"), context.battle()), optionalBoolean(payload, "preserve_effects")));
+            }
+            case "destroy_group" -> {
+                fields(payload, "targets", "departure"); var list = payload.get("targets").checktable(); int count = denseLength(list);
+                String departure = optionalText(payload, "departure", "void");
+                if (!Set.of("default", "void").contains(departure)) throw new LuaError("Destruction departure must be default or void");
+                List<Long> targets = new ArrayList<>();
+                for (int i = 1; i <= count; i++) targets.add(reference(list.get(i), context.battle()));
+                var results = new LuaTable(); int index = 0;
+                for (var result : host.destroyCards(targets, departure.equals("default"))) results.set(++index, cardResult(context, result));
+                receipt.set("results", results);
+            }
+            case "discard", "destroy" -> {
                 fields(payload, "target"); long target = reference(payload.get("target"), context.battle());
                 return cardResult(context, switch (operation) {
-                    case "return_card" -> host.returnCard(target); case "discard" -> host.discardCard(target); default -> host.destroyCard(target);
+                    case "discard" -> host.discardCard(target); default -> host.destroyCard(target);
                 });
             }
             case "change_controller" -> {

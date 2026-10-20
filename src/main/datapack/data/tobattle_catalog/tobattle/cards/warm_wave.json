@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Тёплая волна",
+  "description": "4 магического урона всем врагам. Затем чары в вашей руке дешевеют на 1.",
+  "cost": 6,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:discount_hand": true,
+    "catalog:effect": "all_damage",
+    "catalog:amount": 4
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

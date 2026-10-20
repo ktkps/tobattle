@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "hero": "tobattle_catalog:hero",
+  "cards": [
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:angry_pig",
+    "tobattle_catalog:resolve",
+    "tobattle_catalog:absorb_five",
+    "tobattle_catalog:forced_opponents",
+    "tobattle_catalog:draw_two",
+    "tobattle_catalog:hoglin",
+    "tobattle_catalog:absorb_draw",
+    "tobattle_catalog:brawl",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:angry_pig",
+    "tobattle_catalog:resolve",
+    "tobattle_catalog:absorb_five",
+    "tobattle_catalog:forced_opponents",
+    "tobattle_catalog:draw_two",
+    "tobattle_catalog:hoglin",
+    "tobattle_catalog:absorb_draw",
+    "tobattle_catalog:brawl",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy",
+    "tobattle_catalog:energy"
+  ]
+}

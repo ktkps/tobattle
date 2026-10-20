@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Решимость",
+  "description": "+2 к жетонам решимости.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:resource": "token",
+    "catalog:token": "tobattle:resolve",
+    "catalog:effect": "resource",
+    "catalog:amount": 2
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

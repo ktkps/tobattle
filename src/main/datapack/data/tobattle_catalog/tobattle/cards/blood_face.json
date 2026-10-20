@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Кровавая дуэль",
+  "description": "Герою врага 8 магического урона, вашему герою лечение 8.",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:hero": "enemy",
+    "catalog:effect": "siphon",
+    "catalog:amount": 8
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Мерзляк",
+  "description": "Явление: чары в вашей руке получают +6 к урону.",
+  "cost": 7,
+  "attack": 6,
+  "max_health": 12,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "empower_hand",
+    "catalog:amount": 6
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

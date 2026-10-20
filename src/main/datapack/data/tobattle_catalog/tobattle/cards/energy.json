@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Запас энергии",
+  "description": "+2 к максимальной энергии. Сжигается.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "ash",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:resource": "maximum_energy",
+    "catalog:effect": "resource",
+    "catalog:amount": 2
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

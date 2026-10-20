@@ -23,12 +23,13 @@ final class BattleTriggers {
     static final class State {
         final Map<Long, Registration> registrations = new LinkedHashMap<>();
         final List<BattleSignal> history = new ArrayList<>();
+        int historyWeight;
         long nextRegistration, activationSequence;
         State copy() {
             State copy = new State(); copy.registrations.putAll(registrations); copy.history.addAll(history);
-            copy.nextRegistration = nextRegistration; copy.activationSequence = activationSequence; return copy;
+            copy.nextRegistration = nextRegistration; copy.activationSequence = activationSequence; copy.historyWeight = historyWeight; return copy;
         }
-        void clear() { registrations.clear(); }
+        void clear() { registrations.clear(); history.clear(); historyWeight = 0; }
     }
     private final BattleState state;
     private final EffectRuntime.Work work;
@@ -46,9 +47,15 @@ final class BattleTriggers {
         }
         if (state.triggers.nextRegistration >= 16_384 || state.triggers.registrations.values().stream()
                 .filter(reg -> reg.status() == Status.ACTIVE).count() >= 4096) throw new IllegalStateException("Subscription budget exceeded");
+        capturedBudget(ProgramData.weight(parameters));
         long id = ++state.triggers.nextRegistration;
         state.triggers.registrations.put(id, new Registration(id, source, program, resource, execution, spec, Status.ACTIVE, form, actor, ProgramData.record(parameters), intrinsic, state.cards.get(source).zone == Battle.Zone.PLAY_AREA, creator, guard, spec.zones().contains(state.cards.get(source).zone) ? nextActivation() : 0));
         return id;
+    }
+    private void capturedBudget(int addedWeight) {
+        int weight = addedWeight;
+        for (var registration : state.triggers.registrations.values()) { work.step(); weight += ProgramData.weight(registration.parameters()); }
+        if (weight > 2_097_152) throw new IllegalStateException("Captured subscription data budget exceeded");
     }
     Registration registration(long id) { return state.triggers.registrations.get(id); }
     boolean cancel(long program, long creator, long registration) {
@@ -151,6 +158,7 @@ final class BattleTriggers {
             work.step();
             if (reg.status() == Status.ACTIVE && state.triggers.registrations.values().stream().filter(item -> item.status() == Status.ACTIVE).count() >= 4096) throw new IllegalStateException("Active subscription limit exceeded");
             if (state.triggers.nextRegistration >= 16_384) throw new IllegalStateException("Subscription budget exceeded");
+            capturedBudget(ProgramData.weight(reg.parameters()));
             long id = ++state.triggers.nextRegistration; var copy = state.cards.get(target);
             state.triggers.registrations.put(id, new Registration(id, target, programs.get(reg.program()), reg.resource(), 0, reg.spec(), reg.status(),
                     0, copy.controller, reg.parameters(), reg.intrinsic(), copy.zone == Battle.Zone.PLAY_AREA && reg.onBoard(), reg.creator() == source ? target : reg.creator(),
@@ -167,12 +175,15 @@ final class BattleTriggers {
                 return reference;
             });
             state.triggers.registrations.put(id, new Registration(reg.id(), reg.source(), reg.program(), reg.resource(), reg.execution(), reg.spec(), reg.status(), reg.form(), reg.actor(),
-                    parameters, reg.intrinsic(), reg.onBoard(), reg.creator(), reg.guard(), reg.activeSince()));
+                    ProgramData.record(parameters), reg.intrinsic(), reg.onBoard(), reg.creator(), reg.guard(), reg.activeSince()));
         }
+        capturedBudget(0);
         return Map.copyOf(ids);
     }
     void remember(BattleSignal event) {
         state.triggers.history.add(event);
-        if (state.triggers.history.size() > 256) state.triggers.history.removeFirst();
+        state.triggers.historyWeight += ProgramData.weight(event.values());
+        while (state.triggers.history.size() > 256 || state.triggers.historyWeight > 2_097_152)
+            state.triggers.historyWeight -= ProgramData.weight(state.triggers.history.removeFirst().values());
     }
 }

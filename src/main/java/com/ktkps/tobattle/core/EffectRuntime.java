@@ -8,6 +8,8 @@ import java.util.function.Consumer;
 
 /** Interpreter port. Only the authoritative host can mutate battle state. */
 public interface EffectRuntime {
+    /** Author API version; independent of JSON layout, installed pack and network versions. */
+    int API_VERSION = 1;
     record Invocation(long root, long action, long execution, long parent, long program, long stateRevision,
                       Map<String, Object> state, String handler, long registration, List<Long> targets) {
         public Invocation(long root, long action, long execution, long parent, long program, long stateRevision, Map<String, Object> state, String handler, long registration) { this(root, action, execution, parent, program, stateRevision, state, handler, registration, List.of()); }
@@ -124,6 +126,7 @@ public interface EffectRuntime {
         List<HealthResult> damage(List<Hit> targets);
         HealthResult heal(long target, int amount, Map<String, Object> data);
         List<HealthResult> health(List<HealthAction> actions);
+        List<HealthResult> changeDirectHealth(List<HealthAction> changes);
         boolean stopAction(long intent);
         boolean stopExecution(long execution);
         boolean burn(long target);
@@ -135,9 +138,10 @@ public interface EffectRuntime {
         CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top);
         CardResult copyCard(long target, UUID controller, Battle.Zone zone, boolean top);
         CardResult moveCard(long target, Battle.Zone zone, boolean top);
-        CardResult returnCard(long target);
+        CardResult returnCard(long target, boolean preserveEffects);
         CardResult discardCard(long target);
         CardResult destroyCard(long target);
+        List<CardResult> destroyCards(List<Long> targets, boolean defaultDeparture);
         CardResult controlCard(long target, UUID controller);
         CardResult transformCard(long target, String definition);
         boolean exchangePiles(UUID controller, Battle.Zone first, Battle.Zone second);

@@ -30,6 +30,7 @@ public final class DevelopmentCommands {
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("tobattle").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("dev")
+                        .then(Commands.literal("validate").executes(DevelopmentCommands::validate))
                         .then(Commands.literal("start").then(Commands.argument("opponent", EntityArgument.player())
                                 .executes(context -> start(context, ResourceLocation.fromNamespaceAndPath("tobattle", "development")))
                                 .then(Commands.argument("deck", ResourceLocationArgument.id())
@@ -60,7 +61,9 @@ public final class DevelopmentCommands {
         try {
             BattleContent content = MinecraftBattleContent.load(source.getServer().getResourceManager());
             LuaEffectRuntime runtime = new LuaEffectRuntime(); runtime.validate(content);
-            MinecraftBattleDecks.Deck deck = MinecraftBattleDecks.load(source.getServer().getResourceManager(), content, deckId);
+            var decks = MinecraftBattleDecks.loadAll(source.getServer().getResourceManager(), content);
+            MinecraftBattleDecks.Deck deck = decks.get(deckId);
+            if (deck == null) throw new IllegalArgumentException("Missing deck: " + deckId);
             Battle battle = new Battle(content, runtime,
                     new Battle.Participant(first.getUUID(), deck.hero(), deck.cards()),
                     new Battle.Participant(second.getUUID(), deck.hero(), deck.cards()));
@@ -68,6 +71,18 @@ public final class DevelopmentCommands {
             source.sendSuccess(() -> Component.literal("Dev-партия создана. Снимки отправлены обоим игрокам. /tobattle_client state"), false);
             return 1;
         } catch (IOException | RuntimeException failure) { return fail(source, "Не удалось создать партию: " + failure.getMessage()); }
+    }
+    private static int validate(CommandContext<CommandSourceStack> context) {
+        var source = context.getSource();
+        try {
+            var content = MinecraftBattleContent.load(source.getServer().getResourceManager());
+            new LuaEffectRuntime().validate(content);
+            var decks = MinecraftBattleDecks.loadAll(source.getServer().getResourceManager(), content);
+            source.sendSuccess(() -> Component.literal("Ресурсы допустимы: cards=" + content.cards().size()
+                    + ", programs=" + content.programs().size() + ", decks=" + decks.size()
+                    + ". Тела эффектов не исполнялись; это не игровая приёмка."), false);
+            return 1;
+        } catch (IOException | RuntimeException failure) { return fail(source, "Ошибка ресурсов: " + failure.getMessage()); }
     }
     private static int state(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource(); Battle.View view = BattleSessions.view(source.getPlayerOrException());

@@ -19,6 +19,19 @@ public final class MinecraftBattleDecks {
     }
     private MinecraftBattleDecks() {}
 
+    /** Validate every winning setup resource before admitting a new battle. */
+    public static java.util.Map<ResourceLocation, Deck> loadAll(ResourceManager manager, BattleContent content) throws IOException {
+        var files = manager.listResources("tobattle/decks", id -> id.getPath().endsWith(".json"));
+        if (files.size() > 256) throw new IllegalArgumentException("Too many setup decks");
+        var decks = new java.util.LinkedHashMap<ResourceLocation, Deck>();
+        for (var file : files.keySet().stream().sorted().toList()) {
+            String path = file.getPath();
+            var id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(), path.substring("tobattle/decks/".length(), path.length() - 5));
+            decks.put(id, load(manager, content, id));
+        }
+        return java.util.Collections.unmodifiableMap(decks);
+    }
+
     public static Deck load(ResourceManager manager, BattleContent content, ResourceLocation id) throws IOException {
         ResourceLocation file = ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "tobattle/decks/" + id.getPath() + ".json");
         var resource = manager.getResource(file).orElseThrow(() -> new IllegalArgumentException("Missing deck: " + id));

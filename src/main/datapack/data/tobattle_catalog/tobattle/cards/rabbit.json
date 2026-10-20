@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Подопытный кролик",
+  "description": "Когда вы разыгрываете чары, получает +1/+1.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "data": {
+    "catalog:growth": "spell",
+    "catalog:attack_growth": 1,
+    "catalog:health_growth": 1
+  },
+  "listeners": {
+    "card_played": "tobattle_catalog:growth"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "spell",
+  "name": "Немедленный удар",
+  "description": "Ваш герой немедленно атакует. Возьмите карту.",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "attack_draw",
+    "catalog:amount": 0
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

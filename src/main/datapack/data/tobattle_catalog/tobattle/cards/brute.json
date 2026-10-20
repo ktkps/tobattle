@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Бугай",
+  "description": "Явление: 2 физического урона герою противника.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 2,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "damage",
+    "catalog:amount": 2,
+    "catalog:hero": "enemy",
+    "catalog:category": "physical"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Бескровный жеребец",
+  "description": "Когда ваш герой теряет здоровье, получает +1 к атаке.",
+  "cost": 4,
+  "attack": 3,
+  "max_health": 6,
+  "durability": 0,
+  "departure": "default",
+  "data": {
+    "catalog:growth": "hero_loss",
+    "catalog:attack_growth": 1
+  },
+  "listeners": {
+    "health_changed": "tobattle_catalog:growth"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

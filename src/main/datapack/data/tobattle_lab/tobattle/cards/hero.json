@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "hero",
+  "name": "Герой лаборатории",
+  "description": "Начинает с максимумом и пределом энергии 20. Только для общей приёмки.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 40,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "battle_start": "tobattle_lab:hero",
+    "sacrifice": "tobattle:standard_sacrifice"
+  }
+}

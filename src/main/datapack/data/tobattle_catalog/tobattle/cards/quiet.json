@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Тихоня",
+  "description": "Остальные союзные существа получают +3/+3.",
+  "cost": 8,
+  "attack": 4,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle_catalog:aura"
+  },
+  "data": {
+    "catalog:aura": "quiet"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

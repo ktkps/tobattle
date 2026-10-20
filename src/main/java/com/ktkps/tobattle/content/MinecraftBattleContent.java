@@ -43,10 +43,11 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup").containsAll(json.keySet())) {
+                if (!Set.of("schema", "api", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
+                if (json.has("api") && integer(json, "api") != EffectRuntime.API_VERSION) throw new IllegalArgumentException("Unsupported author API version");
                 Map<CardDefinition.Hook, String> hooks = new EnumMap<>(CardDefinition.Hook.class);
                 JsonObject declarations = json.getAsJsonObject("programs");
                 if (declarations != null) {

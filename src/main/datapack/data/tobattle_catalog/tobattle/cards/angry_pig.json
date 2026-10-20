@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 1,
+  "type": "creature",
+  "name": "Злобный хрюгер",
+  "description": "Скорость.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "enter_board": "tobattle_catalog:entry"
+  },
+  "data": {
+    "catalog:entry": [
+      {
+        "property": "entry_attack_allowed",
+        "value": true,
+        "operation": "set"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

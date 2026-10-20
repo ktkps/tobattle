@@ -11,8 +11,14 @@ final class BattleActions {
         long sequence;
         final Map<Long, Pending> pending = new LinkedHashMap<>();
         final List<Resolution> history = new ArrayList<>();
-        State copy() { var copy = new State(); copy.sequence = sequence; copy.pending.putAll(pending); copy.history.addAll(history); return copy; }
-        void clear() { pending.clear(); }
+        int historyWeight;
+        State copy() { var copy = new State(); copy.sequence = sequence; copy.pending.putAll(pending); copy.history.addAll(history); copy.historyWeight = historyWeight; return copy; }
+        void clear() { pending.clear(); history.clear(); historyWeight = 0; }
+        private static int weight(Resolution result) { return ProgramData.weight(result.intent().data()) + ProgramData.weight(result.intent().originalData()); }
+        void remember(Resolution result) {
+            history.add(result); historyWeight += weight(result);
+            while (history.size() > 256 || historyWeight > 2_097_152) historyWeight -= weight(history.removeFirst());
+        }
     }
     private final BattleExecution execution;
     private final BattleState state;
@@ -120,7 +126,7 @@ final class BattleActions {
             state.programs.commit(reserved);
             for (long id : once) { var registration = execution.triggers.registration(id); if (registration != null) execution.triggers.consume(registration); }
             for (var result : results) {
-                state.actions.history.add(result); if (state.actions.history.size() > 256) state.actions.history.removeFirst();
+                state.actions.remember(result);
             }
         }
     }

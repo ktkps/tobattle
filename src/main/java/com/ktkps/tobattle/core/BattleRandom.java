@@ -33,6 +33,8 @@ final class BattleRandom {
     }
     void remember(String operation, List<ProgramData.Reference> selected) {
         state.randomHistory.add(new Decision(++state.randomSequence, operation, selected));
-        if (state.randomHistory.size() > 256) state.randomHistory.removeFirst();
+        state.randomHistoryWeight += ProgramData.weight(selected);
+        while (state.randomHistory.size() > 256 || state.randomHistoryWeight > 2_097_152)
+            state.randomHistoryWeight -= ProgramData.weight(state.randomHistory.removeFirst().selected());
     }
 }
