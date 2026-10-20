@@ -27,6 +27,7 @@ public final class ClientBattleState {
     private final Map<Long, CardObject> cards = new LinkedHashMap<>();
     private final BattleAnimator animator = new BattleAnimator(this);
     final TableGesture gesture = new TableGesture();
+    final java.util.List<Integer> choiceSelection = new java.util.ArrayList<>();
     private Battle.View view;
     private BattleProtocol.Ack lastAck;
     private List<BattleProtocol.Fact> lastFacts = List.of();
@@ -64,19 +65,14 @@ public final class ClientBattleState {
                         || card.holder() != null && card.pose() == null
                         || incoming.put(card.id(), card) != null) throw new IllegalArgumentException("Invalid snapshot card");
             }
-            for (var entry : message.snapshot().playTargets().entrySet()) {
-                Battle.CardView source = incoming.get(entry.getKey());
-                var choice = entry.getValue();
-                if (source == null || source.zone() != Battle.Zone.HAND || !source.controller().equals(message.viewer())
-                        || source.visibleStats() == null || !choice.available() && !choice.candidates().isEmpty()
-                        || new java.util.HashSet<>(choice.candidates()).size() != choice.candidates().size()) {
-                    throw new IllegalArgumentException("Invalid private play choice");
-                }
-                for (long target : choice.candidates()) {
-                    Battle.CardView candidate = incoming.get(target);
-                    if (candidate == null || candidate.zone() != Battle.Zone.PLAY_AREA || candidate.visibleStats() == null) {
-                        throw new IllegalArgumentException("Invalid visible target");
-                    }
+            var choice = message.snapshot().choice();
+            if (choice != null) {
+                if (message.snapshot().stage() != Battle.Stage.WAITING || choice.token() == null || choice.options().size() > 256
+                        || choice.minimum() < 0 || choice.maximum() < choice.minimum() || choice.maximum() > 256) throw new IllegalArgumentException("Invalid pending choice");
+                for (int i = 0; i < choice.options().size(); i++) {
+                    var option = choice.options().get(i);
+                    if (option.index() != i || option.card() < 0 || option.card() != 0 && !incoming.containsKey(option.card())
+                            || (option.face() == null) != (option.stats() == null)) throw new IllegalArgumentException("Invalid choice option");
                 }
             }
         }
@@ -91,13 +87,17 @@ public final class ClientBattleState {
             cards.values().forEach(object -> object.confirmed = null);
             incoming.values().forEach(card -> object(card).confirmed = card);
             for (BattleProtocol.Fact fact : message.facts()) if (fact.card() != null) object(fact.card());
+            var previousChoice = view == null || view.choice() == null ? null : view.choice().token();
+            var nextChoice = message.snapshot().choice() == null ? null : message.snapshot().choice().token();
+            if (different || !java.util.Objects.equals(previousChoice, nextChoice)) choiceSelection.clear();
             view = message.snapshot(); available = true; lastFacts = message.facts();
+            if (view.stage() == Battle.Stage.WAITING) gesture.clear();
             animator.accept(message, reset);
         }
         return true;
     }
     void unavailable() { available = false; lastFacts = List.of(); gesture.cancelled = true; }
     void collectRetired() { cards.values().removeIf(object -> object.confirmed == null && object.shown == null && object.alpha < .01); }
-    private void clearBattle() { view = null; cards.clear(); gesture.clear(); animator.clear(); lastFacts = List.of(); available = false; }
+    private void clearBattle() { view = null; cards.clear(); gesture.clear(); choiceSelection.clear(); animator.clear(); lastFacts = List.of(); available = false; }
     void clear() { clearBattle(); lastAck = null; publication = null; sequence = 0; presentationSync = false; }
 }

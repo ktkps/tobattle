@@ -106,10 +106,15 @@ final class BattleExecution {
         var instance = state.programs.instance(frame.program());
         return new Context(id, frame.actor(), state.active, player.hero, frame.source(), frame.sacrificed(), frame.target(),
                 frame.trigger(), player.resources(), Battle.visibleCards(state, frame.actor()), frame.event(), frame.lastKnown(),
-                new Invocation(state.programs.root, state.programs.action, frame.id(), frame.parent(), instance.id(), instance.revision(), instance.values(), frame.handler(), frame.registration()),
+                new Invocation(state.programs.root, state.programs.action, frame.id(), frame.parent(), instance.id(), instance.revision(), instance.values(), frame.handler(), frame.registration(), frame.targets()),
                 frame.parameters(), state.turn, state.stage, opponent(frame.actor()), Battle.attributes(state, frame.actor(), false), instance.values());
     }
     long currentExecution() { return currentExecution; }
+    void completeChoice(BattlePrograms.Waiting waiting, List<ProgramData.Reference> selected, String status) {
+        long previous = currentExecution; currentExecution = waiting.execution();
+        try { waiting.choice().completion().complete(this, selected, status); }
+        finally { currentExecution = previous; }
+    }
     Context transformContext(BattleTriggers.Registration reg, BattleTriggers.Candidate candidate, Map<String, Object> reserved, long changes) {
         UUID actor = reg.spec().cardBound() ? card(reg.source()).controller : reg.actor();
         var instance = state.programs.instance(reg.program());
@@ -148,14 +153,19 @@ final class BattleExecution {
     private long startProgram(long sourceId, String program, String trigger, Long sacrificed, Long target,
                               BattleSignal event, Battle.CardView lastKnown, long parent, String handler, long registration,
                               long programInstance, long form, UUID actor, Map<String, Object> parameters) {
+        return startProgram(sourceId, program, trigger, sacrificed, target, event, lastKnown, parent, handler, registration, programInstance, form, actor, parameters, target == null ? List.of() : List.of(target));
+    }
+    private long startProgram(long sourceId, String program, String trigger, Long sacrificed, Long target,
+                              BattleSignal event, Battle.CardView lastKnown, long parent, String handler, long registration,
+                              long programInstance, long form, UUID actor, Map<String, Object> parameters, List<Long> targets) {
         if (finished()) return 0;
         if (state.programs.frames.size() >= 32) throw new IllegalStateException("Live continuation limit exceeded");
         var resource = content.programs().get(program); long executionId = ++state.programs.nextExecution;
         var metadata = new BattlePrograms.Frame(executionId, parent, programInstance, sourceId, actor,
-                program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, null);
+                program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, null, targets);
         Fiber fiber = runtime.start(resource, context(metadata), work);
         state.programs.frames.put(executionId, new BattlePrograms.Frame(executionId, parent, programInstance, sourceId,
-                actor, program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber));
+                actor, program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber, targets));
         schedule(execution -> execution.advanceProgram(executionId));
         return executionId;
     }
@@ -172,6 +182,11 @@ final class BattleExecution {
                 frame.fiber().close(); state.programs.frames.remove(executionId); triggers.endExecution(executionId);
             }
             else if (step instanceof Await wait) {
+                if (wait.choice() != null) {
+                    BattleChoices.open(this, executionId, wait.choice(), (e, selected, status) ->
+                            e.state.programs.frames.get(executionId).fiber().resume(Map.of("selected", selected, "status", status)));
+                    return;
+                }
                 var token = UUID.randomUUID();
                 state.programs.waiting = new BattlePrograms.Waiting(token, executionId, frame.actor(), wait.reason(), state.stage);
                 releaseHolds(null, "PROGRAM_WAIT"); stage(Battle.Stage.WAITING);
@@ -283,24 +298,55 @@ final class BattleExecution {
         return Comparator.comparingInt((Card card) -> card.controller.equals(state.active) ? 0 : 1)
                 .thenComparing(geometry).thenComparingLong(card -> card.id);
     }
-    void play(Card card, BoardGeometry.Pose pose, Long target) {
-        work.step();
-        long playedId = card.id;
-        schedule(execution -> execution.resolvePlay(execution.card(playedId), pose, target));
-        changeResource(card.controller, Resource.ENERGY, null, Operation.ADD, -card.cost);
+    static String playError(BattleState state, UUID actor, long id, Set<Battle.Zone> from, boolean free) {
+        var card = state.cards.get(id);
+        if (card == null || !card.controller.equals(actor) || !from.contains(card.zone)
+                || card.zone == Battle.Zone.PLAY_AREA || card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.SACRIFICE_AREA) return "card_not_in_permitted_zone";
+        if (!free && state.players.get(actor).energy < card.cost) return "insufficient_energy";
+        if (card.type() == Type.CREATURE && Battle.creatureCount(state, actor) >= state.players.get(actor).creatureLimit) return "creature_limit";
+        return null;
     }
-    private void resolvePlay(Card card, BoardGeometry.Pose pose, Long target) {
+    void requestPlay(UUID actor, long id, Set<Battle.Zone> from, boolean free, BoardGeometry.Pose pose, java.util.function.Consumer<CardResult> complete) {
+        String error = playError(state, actor, id, from, free);
+        if (error != null) { complete.accept(new CardResult(Outcome.REFUSED, id, error)); return; }
+        var source = card(id); long form = source.form; Battle.Zone zone = source.zone;
+        var choice = BattleTargeting.query(this, source);
+        if (choice == null) { commitPlay(id, from, free, pose, List.of(), complete); return; }
+        long parent = currentExecution;
+        BattleChoices.open(this, parent, choice, (e, selected, status) -> {
+            if (status.equals("cancelled")) { complete.accept(new CardResult(Outcome.SKIPPED, id, "cancelled")); return; }
+            var current = e.card(id);
+            if (current.form != form || current.zone != zone || !current.controller.equals(actor)) { complete.accept(new CardResult(Outcome.SKIPPED, id, "source_changed")); return; }
+            var refreshed = BattleTargeting.query(e, current);
+            var eligible = selected.stream().filter(ref -> refreshed != null && refreshed.options().contains(ref)).toList();
+            e.commitPlay(id, from, free, pose, eligible, complete);
+        }, "cancelled");
+    }
+    private void commitPlay(long id, Set<Battle.Zone> from, boolean free, BoardGeometry.Pose pose, List<ProgramData.Reference> selected, java.util.function.Consumer<CardResult> complete) {
+        var card = card(id); String error = playError(state, card.controller, id, from, free);
+        if (error != null) { complete.accept(new CardResult(Outcome.REFUSED, id, error)); return; }
+        // The trusted Lua operation explicitly grants the payment quote; player commands cannot supply it.
+        int price = free ? 0 : card.cost;
+        var targets = BattleChoices.capture(this, selected);
+        schedule(e -> e.resolvePlay(e.card(id), pose, targets, price, free), e -> complete.accept(new CardResult(Outcome.APPLIED, id, "")));
+        changeResource(card.controller, Resource.ENERGY, null, Operation.ADD, -price);
+    }
+    private void resolvePlay(Card card, BoardGeometry.Pose pose, List<BattleChoices.Candidate> targets, int price, boolean free) {
+        var eligible = BattleChoices.cardTargets(state, targets);
+        Long target = targets.isEmpty() ? null : Long.parseLong(targets.getFirst().reference().identity());
+        if (target != null && !eligible.contains(target)) target = null;
+        Battle.Zone origin = card.zone;
         var acceptedCandidates = triggers.capture(BattleSignal.Kind.CARD_PLAYED.key(), state.players.keySet());
         var definition = card.definition; long form = card.form; UUID actor = card.controller; long playedId = card.id;
-        long intent = actions.pending(actions.seed("play", target == null ? 0 : target, 0, playedId, actor, Map.of("origin", "play")));
-        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", actor.toString(), "target", target == null ? "0" : Long.toString(target)));
-        schedule(execution -> execution.playBody(playedId, definition, form, actor, intent));
+        long intent = actions.pending(actions.seed("play", target == null ? 0 : target, 0, playedId, actor, Map.of("origin", "play", "from", origin.name().toLowerCase(java.util.Locale.ROOT), "paid", price, "payment", free ? "free" : "normal")));
+        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", actor.toString(), "paid", Integer.toString(price)));
+        schedule(execution -> execution.playBody(playedId, definition, form, actor, intent, targets));
         cards.placeOnBoard(card, pose);
-        var accepted = fact(BattleSignal.Kind.CARD_PLAYED.key(), card, Battle.Zone.HAND, Battle.Zone.PLAY_AREA, "PLAY", 0,
+        var accepted = fact(BattleSignal.Kind.CARD_PLAYED.key(), card, origin, Battle.Zone.PLAY_AREA, "PLAY", 0,
                 Map.of("intent", new ProgramData.Reference(id, ProgramData.Kind.INTENT, Long.toString(intent))));
         publish(new BattleTriggers.Delivery(accepted.event(), acceptedCandidates));
     }
-    private void playBody(long source, CardDefinition definition, long form, UUID actor, long pending) {
+    private void playBody(long source, CardDefinition definition, long form, UUID actor, long pending, List<BattleChoices.Candidate> selection) {
         var result = actions.play(pending); settle();
         if (finished()) return;
         String resource = definition.programs().get(Hook.PLAY);
@@ -309,9 +355,18 @@ final class BattleExecution {
                 Map.of("intent", new ProgramData.Reference(next.id, ProgramData.Kind.INTENT, Long.toString(pending)),
                         "status", result.outcome() == Outcome.STOPPED || next.state.programs.cancelled.contains(body) ? "stopped" : "applied"))));
         if (result.outcome() == Outcome.APPLIED && resource != null) {
+            var targets = new ArrayList<>(BattleChoices.cardTargets(state, selection));
+            var currentChoice = BattleTargeting.query(this, card(source), definition, form, actor);
+            if (currentChoice != null) targets.removeIf(target -> !currentChoice.options().contains(
+                    new ProgramData.Reference(id, ProgramData.Kind.CARD, Long.toString(target))));
+            long primary = result.intent().target(), original = result.intent().originalTarget();
+            if (primary != original) {
+                targets.remove(original); targets.remove(primary);
+                if (primary != 0 && card(primary).zone != Battle.Zone.VOID) targets.addFirst(primary);
+            }
             var instance = state.programs.instance(source, form, content.programs().get(resource), runtime, work);
-            startProgram(source, resource, "PLAY", null, result.intent().target() == 0 ? null : result.intent().target(), null, null,
-                    currentExecution, "run", 0, instance.id(), form, actor, definition.data());
+            startProgram(source, resource, "PLAY", null, primary == 0 || !targets.contains(primary) ? null : primary, null, null,
+                    currentExecution, "run", 0, instance.id(), form, actor, definition.data(), List.copyOf(targets));
         }
 
     }
@@ -367,6 +422,9 @@ final class BattleExecution {
     private Host host(BattlePrograms.Frame frame) {
         UUID actor = frame.actor(); long source = frame.source();
         return new Host() {
+            @Override public void playCard(long cardId, Set<Battle.Zone> from, boolean free, java.util.function.Consumer<CardResult> complete) {
+                requireRunning(); requestPlay(actor, cardId, from, free, null, complete);
+            }
             @Override public Context readContext() { return context(frame); }
             @Override public Map<String, Object> readState() { return state.programs.instance(frame.program()).values(); }
             @Override public long stateRevision() { return state.programs.instance(frame.program()).revision(); }

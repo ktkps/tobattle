@@ -31,14 +31,14 @@ public final class ClientBattleConnection {
     public Ack takeReceipt(UUID request) { return receipts.remove(request); }
 
     public Request send(Action action, long card, BoardGeometry.Pose pose) {
-        return send(action, card, pose, 0);
+        return send(action, card, pose, null, java.util.List.of(), false);
     }
-    public Request send(Action action, long card, BoardGeometry.Pose pose, long target) {
+    public Request send(Action action, long card, BoardGeometry.Pose pose, UUID choice, java.util.List<Integer> selected, boolean cancel) {
         if (action == Action.SYNC) { synchronize(); return sync; }
         if (!state.available() || state.view() == null) throw new IllegalStateException("Нет доступного снимка партии. Выполните sync.");
         if (pending != null || sync != null || assembly != null) throw new IllegalStateException("Ожидается подтверждение сервера.");
         Battle.View view = state.view();
-        pending = new Request(view.id(), UUID.randomUUID(), view.revision(), action, card, pose, target);
+        pending = new Request(view.id(), UUID.randomUUID(), view.revision(), action, card, pose, choice, selected, cancel);
         sentAt = System.nanoTime(); retried = false; transmit(pending);
         return pending;
     }

@@ -9,8 +9,9 @@ import java.util.function.Consumer;
 /** Interpreter port. Only the authoritative host can mutate battle state. */
 public interface EffectRuntime {
     record Invocation(long root, long action, long execution, long parent, long program, long stateRevision,
-                      Map<String, Object> state, String handler, long registration) {
-        public Invocation { state = ProgramData.record(state); }
+                      Map<String, Object> state, String handler, long registration, List<Long> targets) {
+        public Invocation(long root, long action, long execution, long parent, long program, long stateRevision, Map<String, Object> state, String handler, long registration) { this(root, action, execution, parent, program, stateRevision, state, handler, registration, List.of()); }
+        public Invocation { state = ProgramData.record(state); targets = List.copyOf(targets); }
     }
     record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
                    String trigger, Map<String, Integer> resources, List<Battle.CardView> objects,
@@ -90,6 +91,15 @@ public interface EffectRuntime {
         public CardInfo { data = ProgramData.record(data); properties = ProgramData.record(properties); }
     }
     record CardResult(Outcome outcome, long card, String reason) {}
+    record Choice(UUID participant, String prompt, List<ProgramData.Reference> options, int minimum, int maximum,
+                  boolean ordered, boolean cancelable, boolean reveal, int timeoutTicks) {
+        public Choice {
+            java.util.Objects.requireNonNull(participant); options = List.copyOf(options);
+            if (prompt == null || prompt.isBlank() || prompt.length() > 128 || options.size() > 256
+                    || minimum < 0 || maximum < minimum || maximum > 256 || timeoutTicks < 0 || timeoutTicks > 72000
+                    || new java.util.HashSet<>(options).size() != options.size()) throw new IllegalArgumentException("Invalid choice declaration");
+        }
+    }
     /** Shared by the whole root command, including nested death hooks. */
     final class Work {
         private int steps;
@@ -99,6 +109,7 @@ public interface EffectRuntime {
         public void leaveLua() { luaDepth--; }
     }
     interface Host {
+        void playCard(long card, Set<Battle.Zone> from, boolean free, Consumer<CardResult> complete);
         ResourceResult change(Resource resource, String token, Operation operation, int value, Map<String, Object> data);
         void draw(int count, UUID participant, Battle.Zone from, Long selected, Consumer<DrawResult> complete);
         List<HealthResult> damage(List<Hit> targets);
@@ -144,7 +155,8 @@ public interface EffectRuntime {
     sealed interface Step permits Done, More, Await {}
     record Done() implements Step {}
     record More() implements Step {}
-    record Await(String reason) implements Step {
+    record Await(String reason, Choice choice) implements Step {
+        public Await(String reason) { this(reason, null); }
         public Await { if (reason == null || reason.isBlank() || reason.length() > 128) throw new IllegalArgumentException("Invalid wait reason"); }
     }
     ProgramData.Schema schema(BattleContent.Program program, Work work);
@@ -153,7 +165,7 @@ public interface EffectRuntime {
     boolean condition(BattleContent.Program program, String condition, Context context, Work work);
     Transform transform(BattleContent.Program program, Subscription subscription, Context context, Intent intent, Work work);
     /** Read-only pre-play query. No host operations and no effect continuation can be executed here. */
-    default List<Long> targets(BattleContent.Program program, Context context, Work work) {
+    default Choice targets(BattleContent.Program program, Context context, Work work) {
         throw new UnsupportedOperationException("This interpreter does not support target queries");
     }
     default List<Continuous> continuous(BattleContent.Program program, Context context, Work work) {

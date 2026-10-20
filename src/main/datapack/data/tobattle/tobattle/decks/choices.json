@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "hero": "tobattle:standard_hero",
+  "cards": [
+    "tobattle:angry_pig",
+    "tobattle:training_blade",
+    "tobattle:two_strikes",
+    "tobattle:draw_and_discount",
+    "tobattle:replay_discard",
+    "tobattle:discover_creature",
+    "tobattle:battle_blessing",
+    "tobattle:arcane_bolt",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:angry_pig",
+    "tobattle:healing_touch",
+    "tobattle:incinerate",
+    "tobattle:two_strikes",
+    "tobattle:basic_energy",
+    "tobattle:draw_two"
+  ]
+}

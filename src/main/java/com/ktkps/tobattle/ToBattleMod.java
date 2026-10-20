@@ -22,6 +22,7 @@ public final class ToBattleMod {
         modEventBus.addListener(BattleNetwork::register);
         modEventBus.addListener(StandardDatapack::register);
         NeoForge.EVENT_BUS.addListener(DevelopmentCommands::register);
+        NeoForge.EVENT_BUS.addListener(BattleSessions::tick);
         NeoForge.EVENT_BUS.addListener(BattleSessions::stopped);
         NeoForge.EVENT_BUS.addListener(BattleSessions::loggedIn);
         NeoForge.EVENT_BUS.addListener(BattleSessions::loggedOut);

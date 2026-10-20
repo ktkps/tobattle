@@ -63,18 +63,30 @@ public final class LuaEffectRuntime implements EffectRuntime {
         globals.set("refs", refs);
         return globals;
     }
-    @Override public List<Long> targets(BattleContent.Program program, Context context, Work work) {
+    @Override public Choice targets(BattleContent.Program program, Context context, Work work) {
         Globals globals = sandbox(work, context.battle());
         try {
             LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
             LuaTable result = entryFunction(entry).call(input(entry, context)).checktable();
-            int length = denseLength(result);
-            List<Long> targets = new ArrayList<>(length);
-            for (int index = 1; index <= length; index++) { work.step(); targets.add(reference(result.get(index), context.battle())); }
-            return List.copyOf(targets);
+            if (!result.get("options").isnil()) return choice(result, context, true);
+            int length = denseLength(result); List<ProgramData.Reference> targets = new ArrayList<>(length);
+            for (int index = 1; index <= length; index++) { work.step(); targets.add(typedReference(result.get(index), context.battle())); }
+            return new Choice(context.actor(), "Выберите цель", targets, 1, 1, false, true, false, 0);
         } catch (RuntimeException failure) {
             throw new IllegalStateException(program.id() + ": " + failure.getMessage(), failure);
         } finally { for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL); }
+    }
+    private static Choice choice(LuaTable payload, Context context, boolean preplay) {
+        fields(payload, "options", "minimum", "maximum", "ordered", "cancelable", "reveal", "prompt", "participant", "timeout_ticks");
+        var options = payload.get("options").checktable(); int size = denseLength(options);
+        if (size > 256) throw new LuaError("Choice option limit exceeded");
+        List<ProgramData.Reference> refs = new ArrayList<>();
+        for (int i = 1; i <= size; i++) refs.add(typedReference(options.get(i), context.battle()));
+        if (preplay && refs.stream().anyMatch(ref -> ref.kind() != ProgramData.Kind.CARD)) throw new LuaError("Pre-play targets need card references; use choose for definition options");
+        return new Choice(participant(payload, context), payload.get("prompt").isnil() ? "Выберите" : text(payload, "prompt"), refs,
+                payload.get("minimum").isnil() ? 1 : integer(payload.get("minimum")), payload.get("maximum").isnil() ? 1 : integer(payload.get("maximum")),
+                optionalBoolean(payload, "ordered"), payload.get("cancelable").isnil() ? preplay : payload.get("cancelable").checkboolean(),
+                optionalBoolean(payload, "reveal"), payload.get("timeout_ticks").isnil() ? 0 : integer(payload.get("timeout_ticks")));
     }
     @Override public List<Continuous> continuous(BattleContent.Program program, Context context, Work work) {
         Globals globals = sandbox(work, context.battle());
@@ -262,6 +274,21 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 if (kind.equals("await")) { waiting = true; return new Await(text(request, "reason")); }
                 if (!kind.equals("action")) throw new LuaError("Invalid effect request");
                 String operation = text(request, "operation"); LuaTable payload = request.get("payload").checktable();
+                if (operation.equals("choose")) {
+                    waiting = true; var choice = choice(payload, host.readContext(), false); return new Await(choice.prompt(), choice);
+                }
+                if (operation.equals("play_card")) {
+                    fields(payload, "target", "from", "payment");
+                    Set<Battle.Zone> from = new HashSet<>(); var zones = payload.get("from").checktable();
+                    for (int i = 1; i <= denseLength(zones); i++) from.add(Battle.Zone.valueOf(zones.get(i).checkjstring().toUpperCase(Locale.ROOT)));
+                    String payment = payload.get("payment").isnil() ? "normal" : text(payload, "payment");
+                    if (!payment.equals("normal") && !payment.equals("free")) throw new LuaError("Unknown payment grant");
+                    host.playCard(reference(payload.get("target"), context.battle()), from, payment.equals("free"), result -> {
+                        receipt = new LuaTable(); receipt.set("status", result.outcome().name().toLowerCase(Locale.ROOT));
+                        receipt.set("card", ref(context.battle(), result.card())); receipt.set("reason", result.reason());
+                    });
+                    return new More();
+                }
                 if (operation.equals("draw")) {
                     fields(payload, "count", "participant", "from", "target");
                     host.draw(integer(payload.get("count")), participant(payload, context), zone(payload, "from", "draw"),
@@ -302,6 +329,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         input.set("active_player_ref", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.PARTICIPANT, context.activePlayer().toString())));
         if (context.invocation() != null) {
             Invocation call = context.invocation();
+            input.set("targets", references(context.battle(), call.targets()));
             input.set("root", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.ROOT, Long.toString(call.root()))));
             input.set("action", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.ACTION, Long.toString(call.action()))));
             if (call.execution() != 0) input.set("execution", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.EXECUTION, Long.toString(call.execution()))));

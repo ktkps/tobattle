@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Разбор находок",
+  "description": "Возьмите две карты. Удешевите одну из взятых карт на 1.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:draw_and_discount"
+  }
+}

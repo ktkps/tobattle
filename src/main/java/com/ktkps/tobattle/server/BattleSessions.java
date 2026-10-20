@@ -47,6 +47,8 @@ public final class BattleSessions {
     }
     private record Cached(Request request, Ack ack) {}
     private static final class Session {
+        UUID timedChoice;
+        long choiceDeadline;
         final Battle battle;
         final UUID id;
         final List<UUID> members;
@@ -125,7 +127,8 @@ public final class BattleSessions {
             return ack;
         }
         Battle.Transition transition = switch (request.action()) {
-            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose(), request.target());
+            case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
+            case CHOOSE -> session.battle.choose(player.getUUID(), request.choice(), request.revision(), request.selected(), request.cancel());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
             case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(player.getUUID(), request.card(), request.revision());
@@ -203,6 +206,21 @@ public final class BattleSessions {
                 if (transition.status() == Battle.Status.APPLIED) publish(player.getServer(), store, session, null, null, transition.events());
             }
             store.sequences.remove(player.getUUID());
+        }
+    }
+    public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        var server = event.getServer(); var store = store(server); long now = server.getTickCount();
+        for (var session : java.util.Set.copyOf(store.members.values())) {
+            var pending = session.battle.pending(); int duration = session.battle.choiceTimeoutTicks();
+            UUID token = pending == null || duration == 0 ? null : pending.token();
+            if (!java.util.Objects.equals(token, session.timedChoice)) {
+                session.timedChoice = token; session.choiceDeadline = now + duration;
+            }
+            if (token != null && now >= session.choiceDeadline) {
+                var transition = session.battle.expireChoice(token);
+                session.timedChoice = null;
+                if (transition.status() != Battle.Status.REFUSED) publish(server, store, session, null, null, transition.events());
+            }
         }
     }
     public static void stopped(ServerStoppedEvent event) {

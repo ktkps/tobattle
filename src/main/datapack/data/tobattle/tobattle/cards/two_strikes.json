@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Два удара",
+  "description": "Нанесите 3 урона каждой из до двух выбранных вражеских целей.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:two_strikes",
+    "play_targets": "tobattle:two_targets"
+  }
+}

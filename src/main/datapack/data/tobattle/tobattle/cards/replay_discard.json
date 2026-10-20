@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Второй шанс",
+  "description": "Бесплатно разыграйте выбранную карту из своего сброса.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:replay_discard"
+  }
+}

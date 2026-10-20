@@ -1,4 +1,5 @@
 return function(context)
+    if not context.target then return api.finish() end
     return api.perform("change_card", {
         target = context.target, property = "attack", operation = "add", value = 2
     }, function(result)

@@ -6,7 +6,7 @@ import com.ktkps.tobattle.network.BattleProtocol.Request;
 
 /** Provisional pointer state belongs to the client model, never to a second gameplay model. */
 final class TableGesture {
-    enum Phase { NONE, HAND, TARGET, GRAB, BOARD, RESULT }
+    enum Phase { NONE, HAND, GRAB, BOARD, RESULT }
     Phase phase = Phase.NONE;
     ClientBattleState.CardObject object;
     Battle.Zone source;

@@ -16,8 +16,15 @@ final class BattlePrograms {
     record Instance(long id, ProgramData.Schema schema, long revision, Map<String, Object> values, Map<String, Object> outside) {}
     record Frame(long id, long parent, long program, long source, UUID actor, String resource,
                  String trigger, Long sacrificed, Long target, BattleSignal event, Battle.CardView lastKnown,
-                 String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber) {}
-    record Waiting(UUID token, long execution, UUID actor, String reason, Battle.Stage previousStage) {}
+                 String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber, List<Long> targets) {
+        Frame { targets = List.copyOf(targets); }
+        Frame(long id, long parent, long program, long source, UUID actor, String resource, String trigger, Long sacrificed, Long target, BattleSignal event, Battle.CardView lastKnown, String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber) {
+            this(id, parent, program, source, actor, resource, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber, target == null ? List.of() : List.of(target));
+        }
+    }
+    record Waiting(UUID token, long execution, UUID actor, String reason, Battle.Stage previousStage, BattleChoices.Pending choice) {
+        Waiting(UUID token, long execution, UUID actor, String reason, Battle.Stage previousStage) { this(token, execution, actor, reason, previousStage, null); }
+    }
     final Map<Key, Instance> instances = new LinkedHashMap<>();
     final Map<Long, Frame> frames = new LinkedHashMap<>();
     final java.util.Set<Long> cancelled = new java.util.LinkedHashSet<>();

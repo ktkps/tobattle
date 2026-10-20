@@ -30,18 +30,19 @@ public final class Battle {
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
                            BoardGeometry.Pose pose, UUID holder, Face face, Long attackTarget) {}
     public record Face(String name, String description, int cost) {}
-    public record TargetChoice(List<Long> candidates, boolean available) {
-        public TargetChoice { candidates = List.copyOf(candidates); }
+    public record ChoiceOption(int index, long card, Face face, Stats stats) {}
+    public record ChoiceView(UUID token, String prompt, int minimum, int maximum, boolean ordered,
+                             boolean cancelable, int timeoutTicks, List<ChoiceOption> options) {
+        public ChoiceView { options = List.copyOf(options); }
     }
     public record View(UUID id, long revision, Stage stage, long turn, UUID activePlayer, long hero, boolean reversed,
-                       UUID winner, boolean draw, Map<String, Integer> resources, List<CardView> cards, Map<Long, TargetChoice> playTargets) {
-        public View { resources = Map.copyOf(resources); cards = List.copyOf(cards); playTargets = Map.copyOf(playTargets); }
+                       UUID winner, boolean draw, Map<String, Integer> resources, List<CardView> cards, ChoiceView choice) {
+        public View { resources = Map.copyOf(resources); cards = List.copyOf(cards); }
     }
     private final UUID id = UUID.randomUUID();
     private final Thread owner = Thread.currentThread();
     private final BattleContent content;
     private final EffectRuntime effects;
-    private final BattleTargeting targeting;
     private BattleState state = new BattleState();
 
     public Battle(BattleContent content, EffectRuntime effects, Participant first, Participant second) {
@@ -49,7 +50,6 @@ public final class Battle {
     }
     public Battle(BattleContent content, EffectRuntime effects, Participant first, Participant second, long randomSeed) {
         this.content = Objects.requireNonNull(content); this.effects = Objects.requireNonNull(effects);
-        this.targeting = new BattleTargeting(id, content, effects);
         if (first.id.equals(second.id)) throw new IllegalArgumentException("Battle needs two distinct participants");
         state.active = first.id; state.turn = 1; state.randomSeed = state.randomState = randomSeed;
         BattleExecution execution = execution(state, new ArrayList<>());
@@ -99,25 +99,12 @@ public final class Battle {
         return play(actor, cardId, expectedRevision, null);
     }
     public Transition play(UUID actor, long cardId, long expectedRevision, BoardGeometry.Pose pose) {
-        return play(actor, cardId, expectedRevision, pose, 0);
-    }
-    public Transition play(UUID actor, long cardId, long expectedRevision, BoardGeometry.Pose pose, long target) {
         checkThread();
         String error = activeCommand(actor, expectedRevision);
         if (error != null) return refusal(error);
-        BattleState.Card card = state.cards.get(cardId);
-        if (!ownHand(actor, card)) return refusal("card_not_in_own_hand");
-        if (state.players.get(actor).energy < card.cost) return refusal("insufficient_energy");
-        if (card.type() == CardDefinition.Type.CREATURE && creatureCount(state, actor) >= state.players.get(actor).creatureLimit) {
-            return refusal("creature_limit");
-        }
-        TargetChoice choice = targeting.choices(state, actor).get(cardId);
-        if (choice == null && target != 0) return refusal("unexpected_target");
-        if (choice != null) {
-            if (!choice.available()) return refusal("target_query_failed");
-            if (!choice.candidates().contains(target)) return refusal(target == 0 ? "target_required" : "invalid_target");
-        }
-        return accept(execution -> execution.play(execution.state.cards.get(cardId), pose, target == 0 ? null : target));
+        error = BattleExecution.playError(state, actor, cardId, Set.of(Zone.HAND), false);
+        if (error != null) return refusal(error);
+        return accept(execution -> execution.requestPlay(actor, cardId, Set.of(Zone.HAND), false, pose, ignored -> {}));
     }
 
     public Transition endTurn(UUID actor, long expectedRevision) {
@@ -207,7 +194,7 @@ public final class Battle {
     }
     public Transition resume(UUID actor, UUID token, long expectedRevision, Map<String, Object> response) {
         checkThread(); var waiting = state.programs.waiting;
-        if (state.stage != Stage.WAITING || waiting == null) return refusal("no_pending_execution");
+        if (state.stage != Stage.WAITING || waiting == null || waiting.choice() != null) return refusal("no_pending_execution");
         if (state.revision != expectedRevision) return refusal("stale_command");
         if (!waiting.actor().equals(actor) || !waiting.token().equals(token)) return refusal("invalid_wait_response");
         Map<String, Object> data;
@@ -218,6 +205,28 @@ public final class Battle {
             execution.state.programs.frames.get(pending.execution()).fiber().resume(data);
             execution.state.programs.waiting = null;
             execution.stage(pending.previousStage());
+        });
+    }
+    public Transition choose(UUID actor, UUID token, long expectedRevision, List<Integer> indices, boolean cancel) {
+        checkThread(); var waiting = state.programs.waiting;
+        if (state.revision != expectedRevision) return refusal("stale_command");
+        if (waiting == null || waiting.choice() == null || !waiting.actor().equals(actor) || !waiting.token().equals(token)) return refusal("invalid_choice_token");
+        String error = BattleChoices.validate(waiting.choice(), indices, cancel);
+        if (error != null) return refusal(error);
+        var selected = BattleChoices.selected(state, waiting.choice(), indices);
+        return completeChoice(selected, cancel ? "cancelled" : selected.isEmpty() ? "skipped" : "applied");
+    }
+    /** Trusted timer input; sessions supply elapsed ticks, never a client deadline. */
+    public Transition expireChoice(UUID token) {
+        checkThread(); var waiting = state.programs.waiting;
+        if (waiting == null || waiting.choice() == null || !waiting.token().equals(token) || waiting.choice().spec().timeoutTicks() == 0) return refusal("no_expiring_choice");
+        return completeChoice(List.of(), waiting.choice().expiration());
+    }
+    public int choiceTimeoutTicks() { checkThread(); var wait = state.programs.waiting; return wait == null || wait.choice() == null ? 0 : wait.choice().spec().timeoutTicks(); }
+    private Transition completeChoice(List<ProgramData.Reference> selected, String status) {
+        return accept(e -> {
+            var waiting = e.state.programs.waiting; e.state.programs.waiting = null;
+            e.stage(waiting.previousStage()); e.completeChoice(waiting, selected, status);
         });
     }
     public void close() {
@@ -232,7 +241,7 @@ public final class Battle {
         BattleState.Player player = state.players.get(viewer);
         if (player == null) throw new IllegalArgumentException("Not a participant");
         return new View(id, state.revision, state.stage, state.turn, state.active, player.hero, !state.players.keySet().iterator().next().equals(viewer),
-                state.winner, state.draw, player.resources(), visibleCards(state, viewer), targeting.choices(state, viewer));
+                state.winner, state.draw, player.resources(), visibleCards(state, viewer), BattleChoices.project(state, content, viewer));
     }
     static List<CardView> visibleCards(BattleState state, UUID viewer) {
         List<CardView> result = new ArrayList<>();
