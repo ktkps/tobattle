@@ -136,7 +136,7 @@ return {
             end)
         elseif kind == "chronomancy" then
             return api.perform("exchange_piles", {first = "draw", second = "discard"}, function(exchanged)
-                return api.perform("change_resource", {resource = "energy_cap", operation = "set", value = 10}, function(cap)
+                return api.perform("change_resource", {resource = "energy_cap", operation = "set", value = math.max(10, c.resources.energy_cap)}, function(cap)
                     return api.perform("change_resource", {resource = "maximum_energy", operation = "set", value = 10}, function(maximum)
                         return api.perform("change_resource", {resource = "energy", operation = "set", value = 10}, finish)
                     end)

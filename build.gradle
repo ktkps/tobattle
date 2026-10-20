@@ -229,6 +229,47 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
 
+// Executes production loaders, Lua, kernel and client-model contracts without opening a game window.
+var platformTestSources = sourceSets.create('platformTest') {
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+tasks.register('platformAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Runs the deterministic ToBattle platform acceptance suite.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.PlatformAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/platformAcceptance').get().asFile.absolutePath
+    workingDir layout.buildDirectory.dir('platform-acceptance-run').get().asFile
+    doFirst { workingDir.mkdirs() }
+    maxHeapSize = '512m'
+}
+tasks.named('check').configure { dependsOn tasks.named('platformAcceptance') }
+
+// The acceptance mod exists only in this isolated GameTest run, never in normal clients or the JAR.
+var serverAcceptanceSources = sourceSets.create('serverAcceptance') {
+    java.srcDir 'src/platformTest/java'
+    java.include 'com/ktkps/tobattle/acceptance/ServerAcceptanceMod.java',
+            'com/ktkps/tobattle/acceptance/ServerIntegrationTests.java',
+            'com/ktkps/tobattle/acceptance/BattleFixture.java',
+            'com/ktkps/tobattle/acceptance/Checks.java'
+    resources.srcDir 'src/platformTest/resources'
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+}
+var acceptanceMod = neoForge.mods.create('tobattle_acceptance') { sourceSet serverAcceptanceSources }
+neoForge.runs.configureEach { loadedMods.set([neoForge.mods.getByName('tobattle')]) }
+neoForge.runs.create('acceptanceServer') {
+    type = 'gameTestServer'
+    gameDirectory = layout.buildDirectory.dir('acceptance-server')
+    loadedMods.set([neoForge.mods.getByName('tobattle'), acceptanceMod])
+    systemProperty 'neoforge.enabledGameTestNamespaces', 'tobattle_acceptance'
+    systemProperty 'tobattle.acceptance.report', layout.buildDirectory.file('reports/serverAcceptance/TEST-serverAcceptance.xml').get().asFile.absolutePath
+    taskBefore tasks.named('serverAcceptanceClasses')
+    disableIdeRun()
+}
+
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
 idea {
     module {

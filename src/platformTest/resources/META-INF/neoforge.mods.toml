@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="tobattle_acceptance"
+version="1.0"
+displayName="ToBattle server acceptance fixtures"
+[[dependencies.tobattle_acceptance]]
+modId="tobattle"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="SERVER"
