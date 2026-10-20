@@ -28,13 +28,20 @@ final class BattleModifiers {
         this.battle = battle; this.state = state; this.content = content; this.runtime = runtime; this.work = work; this.changed = changed;
         content.cards().values().forEach(card -> fields.putAll(card.properties().fields()));
     }
+    record Prepared(ModifierResult result, Modifier modifier) {}
     ModifierResult add(long source, long target, Property property, Operation operation, Object value, Term term, boolean retain) {
+        var prepared = prepare(source, target, property, operation, value, term, retain); commit(prepared); return prepared.result();
+    }
+    void commit(Prepared prepared) {
+        if (prepared.modifier() != null) state.modifiers.put(prepared.modifier().sequence(), prepared.modifier());
+    }
+    Prepared prepare(long source, long target, Property property, Operation operation, Object value, Term term, boolean retain) {
         work.step(); var card = requireCard(target); var origin = requireCard(source);
-        if (!eligible(card, property)) return new ModifierResult(Outcome.SKIPPED, 0);
+        if (!eligible(card, property)) return new Prepared(new ModifierResult(Outcome.SKIPPED, 0), null);
         Object checked = check(property, operation, value);
         Expiry expiry = null;
         if (term.kind() == Duration.TURN_END) {
-            if (state.modifierExpiryTurn >= state.turn) return new ModifierResult(Outcome.SKIPPED, 0);
+            if (state.modifierExpiryTurn >= state.turn) return new Prepared(new ModifierResult(Outcome.SKIPPED, 0), null);
             var boundary = new Boundary(state.active, Edge.TURN_END);
             expiry = new Expiry(boundary, Math.incrementExact(state.boundaries.getOrDefault(boundary, 0L)));
         } else if (term.kind() == Duration.BOUNDARY) {
@@ -43,11 +50,11 @@ final class BattleModifiers {
             expiry = new Expiry(boundary, Math.addExact(state.boundaries.getOrDefault(boundary, 0L), term.count()));
         }
         Set<Battle.Zone> zones = term.kind() == Duration.SOURCE ? term.sourceZones() : Set.of();
-        if (!zones.isEmpty() && !active(origin, zones)) return new ModifierResult(Outcome.SKIPPED, 0);
+        if (!zones.isEmpty() && !active(origin, zones)) return new Prepared(new ModifierResult(Outcome.SKIPPED, 0), null);
+        if (state.modifiers.size() >= 4096) throw new IllegalStateException("Modifier limit exceeded");
         long sequence = next();
-        put(new Modifier(sequence, sequence, source, target, property, operation, checked, expiry, null,
+        return new Prepared(new ModifierResult(Outcome.APPLIED, sequence), new Modifier(sequence, sequence, source, target, property, operation, checked, expiry, null,
                 card.zone == Battle.Zone.PLAY_AREA, retain, zones, origin.form, origin.controller));
-        return new ModifierResult(Outcome.APPLIED, sequence);
     }
     boolean remove(long id) {
         work.step(); var modifier = state.modifiers.get(id);

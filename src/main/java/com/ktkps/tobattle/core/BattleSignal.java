@@ -11,6 +11,7 @@ public record BattleSignal(String kind, long sequence, long root, long action, l
                            UUID actor, long source, Map<UUID, Battle.CardView> cards, Battle.Zone from, Battle.Zone to,
                            String cause, long group, Map<String, Object> values, Set<UUID> audience, Set<UUID> details) {
     public enum Kind {
+        ACTION_RESOLVED,
         CARD_CREATED, ZONE_CHANGED, CARD_ENTERED_BOARD, CARD_PLAYED, PLAY_FINISHED, CARD_SACRIFICED,
         CARD_DRAWN, DRAW_ATTEMPTED, CARD_BURNED, CARD_DESTROYED, CREATURE_DIED,
         CARD_COPIED, CARD_RETURNED, CARD_DISCARDED, CARD_TRANSFORMED, CONTROLLER_CHANGED, PILES_EXCHANGED, ZONE_REORDERED,

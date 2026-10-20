@@ -149,7 +149,7 @@ final class BattleCards {
         if (card.controller.equals(controller)) return applied(card);
         if (card.zone == Battle.Zone.PLAY_AREA && !capacity(controller, card.type(), id)) return skipped(id, "creature_limit");
         if (card.holder != null) execution.release(card, "CONTROLLER_CHANGED");
-        UUID previous = card.controller; card.controller = controller; zones.place(card, card.zone); execution.modifiers.resetSource(id);
+        UUID previous = card.controller; card.controller = controller; zones.place(card, card.zone); execution.modifiers.resetSource(id); execution.triggers.reactivate(id);
         if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
         if (card.zone == Battle.Zone.HAND && zones.admit(controller, card.zone, id) == Battle.Zone.VOID) execution.depart(card, Battle.Zone.VOID, "HAND_OVERFLOW");
         execution.projectCard(card);

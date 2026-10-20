@@ -9,11 +9,11 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
                              int durability, Departure departure, AttackMode attackMode, String name, String description,
                              Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties) {
     public record Listener(String program, String handler, String condition, String active, Set<Battle.Zone> zones,
-                           boolean once, boolean lastKnown) {
+                           boolean once, boolean lastKnown, int priority) {
         public Listener { requireId(program); zones = Set.copyOf(zones); }
         public EffectRuntime.Subscription subscription(String event) {
             return new EffectRuntime.Subscription("definition/" + event, event, handler, condition, active, zones,
-                    once, lastKnown, EffectRuntime.Lifetime.PROGRAM, "definition", true, true);
+                    once, lastKnown, EffectRuntime.Lifetime.PROGRAM, "definition", true, true, priority);
         }
     }
     public enum Type { SPELL, CREATURE, HERO, WEAPON }

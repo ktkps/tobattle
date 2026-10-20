@@ -20,13 +20,14 @@ final class BattlePrograms {
     record Waiting(UUID token, long execution, UUID actor, String reason, Battle.Stage previousStage) {}
     final Map<Key, Instance> instances = new LinkedHashMap<>();
     final Map<Long, Frame> frames = new LinkedHashMap<>();
+    final java.util.Set<Long> cancelled = new java.util.LinkedHashSet<>();
     final List<Scheduled> tasks = new ArrayList<>();
     Waiting waiting;
     EffectRuntime.Work work;
     long nextInstance, nextExecution, root, action, boundary;
     BattlePrograms copy() {
         BattlePrograms copy = new BattlePrograms();
-        copy.instances.putAll(instances); copy.frames.putAll(frames); copy.tasks.addAll(tasks);
+        copy.cancelled.addAll(cancelled); copy.instances.putAll(instances); copy.frames.putAll(frames); copy.tasks.addAll(tasks);
         copy.waiting = waiting; copy.work = work; copy.nextInstance = nextInstance;
         copy.nextExecution = nextExecution; copy.root = root; copy.action = action;
         copy.boundary = boundary;
@@ -79,6 +80,20 @@ final class BattlePrograms {
         budget(ProgramData.weight(values) + ProgramData.weight(outside) - weight(old));
         entry.setValue(new Instance(id, old.schema(), Math.incrementExact(revision), values, outside));
     }
+    record Reserved(Map<String, Object> values, boolean onBoard, long changes) {}
+    void commit(Map<Long, Reserved> reserved) {
+        int delta = 0;
+        for (var entry : reserved.entrySet()) {
+            var old = instance(entry.getKey()); var next = entry.getValue();
+            Math.addExact(old.revision(), next.changes());
+            delta = Math.addExact(delta, ProgramData.weight(next.values()) + ProgramData.weight(next.onBoard() ? old.outside() : next.values()) - weight(old));
+        }
+        budget(delta);
+        instances.replaceAll((key, old) -> {
+            var next = reserved.get(old.id());
+            return next == null ? old : new Instance(old.id(), old.schema(), old.revision() + next.changes(), next.values(), next.onBoard() ? old.outside() : next.values());
+        });
+    }
     void returned(long source, long form) {
         instances.replaceAll((key, old) -> {
             if (key.source() != source || key.form() != form) return old;
@@ -118,6 +133,6 @@ final class BattlePrograms {
     void clear() {
         // close() only releases interpreter objects; it never runs author code.
         for (Frame frame : frames.values()) frame.fiber().close();
-        frames.clear(); tasks.clear(); instances.clear(); waiting = null;
+        frames.clear(); tasks.clear(); instances.clear(); cancelled.clear(); waiting = null;
     }
 }

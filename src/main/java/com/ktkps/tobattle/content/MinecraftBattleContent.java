@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.CardDefinition;
-import com.ktkps.tobattle.core.BattleSignal;
+import com.ktkps.tobattle.core.EffectRuntime;
 import com.ktkps.tobattle.core.ProgramData;
 import com.ktkps.tobattle.core.Battle;
 import net.minecraft.resources.ResourceLocation;
@@ -56,14 +56,14 @@ public final class MinecraftBattleContent {
                 JsonObject subscriptions = json.getAsJsonObject("listeners");
                 if (subscriptions != null) {
                     for (var subscription : subscriptions.entrySet()) {
-                        String kind = subscription.getKey(); BattleSignal.requireKind(kind);
+                        String kind = subscription.getKey(); EffectRuntime.requireSubscriptionEvent(kind);
                         JsonElement value = subscription.getValue();
                         CardDefinition.Listener listener;
                         if (value.isJsonPrimitive()) {
-                            listener = new CardDefinition.Listener(string(value), "run", "", "", Set.of(Battle.Zone.PLAY_AREA), false, false);
+                            listener = new CardDefinition.Listener(string(value), "run", "", "", Set.of(Battle.Zone.PLAY_AREA), false, false, 0);
                         } else {
                             JsonObject fields = value.getAsJsonObject();
-                            if (!Set.of("program", "handler", "condition", "active", "zones", "once", "last_known").containsAll(fields.keySet())) throw new IllegalArgumentException("Unknown listener field");
+                            if (!Set.of("program", "handler", "condition", "active", "zones", "once", "last_known", "priority").containsAll(fields.keySet())) throw new IllegalArgumentException("Unknown listener field");
                             Set<Battle.Zone> zones = new java.util.LinkedHashSet<>();
                             if (fields.has("zones")) for (JsonElement zone : fields.getAsJsonArray("zones")) zones.add(Battle.Zone.valueOf(string(zone).toUpperCase(Locale.ROOT)));
                             else zones.add(Battle.Zone.PLAY_AREA);
@@ -71,7 +71,7 @@ public final class MinecraftBattleContent {
                                     fields.has("handler") ? string(fields.get("handler")) : "run",
                                     fields.has("condition") ? string(fields.get("condition")) : "",
                                     fields.has("active") ? string(fields.get("active")) : "", zones,
-                                    bool(fields, "once"), bool(fields, "last_known"));
+                                    bool(fields, "once"), bool(fields, "last_known"), fields.has("priority") ? signedInteger(fields.get("priority")) : 0);
                         }
                         listeners.put(kind, listener);
                         loadProgram(manager, programs, listener.program(), remaining);
@@ -141,6 +141,12 @@ public final class MinecraftBattleContent {
         JsonElement value = object.get(key);
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException("Expected boolean " + key);
         return value.getAsBoolean();
+    }
+    private static int signedInteger(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException("Expected priority integer");
+        double number = value.getAsDouble();
+        if (!Double.isFinite(number) || number != Math.rint(number) || number < -1000000 || number > 1000000) throw new IllegalArgumentException("Priority out of bounds");
+        return (int) number;
     }
     private static int integer(JsonObject object, String field) {
         JsonElement value = object.get(field);

@@ -68,7 +68,7 @@ public final class Battle {
         initial.add(e -> new TurnFlow(e).begin(true));
         execution.schedule(initial.toArray(BattlePrograms.Task[]::new));
         try { execution.drain(); }
-        catch (RuntimeException failure) { state.programs.clear(); state.triggers.clear(); throw failure; }
+        catch (RuntimeException failure) { state.programs.clear(); state.triggers.clear(); state.actions.clear(); throw failure; }
     }
 
     private void addParticipant(BattleExecution execution, Participant participant, double y, double angle) {
@@ -221,7 +221,7 @@ public final class Battle {
         });
     }
     public void close() {
-        checkThread(); state.programs.clear(); state.triggers.clear();
+        checkThread(); state.programs.clear(); state.triggers.clear(); state.actions.clear();
         if (state.stage != Stage.FINISHED) state.stage = Stage.FAULTED;
     }
 
@@ -307,7 +307,7 @@ public final class Battle {
             // Accepted actions are never replayed or rolled back after a paid, committed effect step.
             status = Status.FAILED; reason = "execution_failed: " + failure.getMessage();
             if (draft.stage != Stage.FINISHED) draft.stage = Stage.FAULTED;
-            draft.programs.clear(); draft.triggers.clear();
+            draft.programs.clear(); draft.triggers.clear(); draft.actions.clear();
             execution.releaseHolds(null, "EXECUTION_FAILED");
             execution.event("execution_failed", Map.of("reason", reason));
         }

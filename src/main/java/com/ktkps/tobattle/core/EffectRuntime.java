@@ -44,15 +44,19 @@ public interface EffectRuntime {
         }
         public static Term permanent() { return new Term(Duration.PERMANENT, null, null, 0, Set.of()); }
     }
+    record ResourceResult(int value, Outcome outcome) {}
     record ModifierResult(Outcome outcome, long modifier) {}
     enum Outcome { APPLIED, SKIPPED, REFUSED, WAITING, STOPPED, FAILED }
     enum Lifetime { SOURCE, PROGRAM, EXECUTION }
+    List<String> TRANSFORM_PHASES = List.of("action_outgoing", "action_replace", "action_incoming");
+    static void requireSubscriptionEvent(String event) { if (!TRANSFORM_PHASES.contains(event)) BattleSignal.requireKind(event); }
     record Subscription(String key, String event, String handler, String condition, String active,
-                        Set<Battle.Zone> zones, boolean once, boolean lastKnown, Lifetime lifetime, String scope, boolean cardBound, boolean retainOnReturn) {
+                        Set<Battle.Zone> zones, boolean once, boolean lastKnown, Lifetime lifetime, String scope, boolean cardBound, boolean retainOnReturn, int priority) {
         public Subscription {
             for (String name : List.of(key, handler, scope)) if (name == null || name.isBlank() || name.length() > 128) throw new IllegalArgumentException("Invalid subscription name");
             if (condition == null || active == null || condition.length() > 128 || active.length() > 128 || lifetime == null) throw new IllegalArgumentException("Invalid subscription condition");
-            BattleSignal.requireKind(event); zones = Set.copyOf(zones);
+            if (priority < -1000000 || priority > 1000000) throw new IllegalArgumentException("Invalid transform priority");
+            requireSubscriptionEvent(event); zones = Set.copyOf(zones);
             if (event.equals(BattleSignal.Kind.BATTLE_FINISHED.key())) throw new IllegalArgumentException("Terminal facts cannot start battle programs");
             if (zones.isEmpty()) throw new IllegalArgumentException("Subscription needs active zones");
         }
@@ -60,12 +64,24 @@ public interface EffectRuntime {
     record Continuous(String key, long target, Property property, Operation operation, Object value, Set<Battle.Zone> sourceZones) {
         public Continuous { sourceZones = Set.copyOf(sourceZones); }
     }
-    record Hit(long target, int amount, long source) {
-        public Hit(long target, int amount) { this(target, amount, 0); }
+    record Intent(long id, long root, long action, long execution, UUID actor, long source,
+                  String kind, long target, int amount, String originalKind, long originalTarget, int originalAmount,
+                  Map<String, Object> data, Map<String, Object> originalData, List<Long> applied) {
+        public Intent { data = ProgramData.record(data); originalData = ProgramData.record(originalData); applied = List.copyOf(applied); }
     }
-    record HealthResult(long target, int amount, int before, int after, Outcome outcome) {
-        public HealthResult(long target, int amount, int before, int after) { this(target, amount, before, after, Outcome.APPLIED); }
+    record Transform(boolean applies, String kind, Long target, Integer amount, boolean stop,
+                     Map<String, Object> reserve, List<String> clear, Map<String, Object> data) {
+        public Transform { data = ProgramData.record(data); reserve = ProgramData.record(reserve); clear = List.copyOf(clear); }
     }
+    record Hit(long target, int amount, long source, Map<String, Object> data) {
+        public Hit { data = ProgramData.record(data); }
+        public Hit(long target, int amount) { this(target, amount, 0, Map.of()); }
+        public Hit(long target, int amount, long source) { this(target, amount, source, Map.of()); }
+    }
+    record HealthAction(String kind, long target, int amount, long source, Map<String, Object> data) {
+        public HealthAction { data = ProgramData.record(data); }
+    }
+    record HealthResult(long target, int amount, int before, int after, Outcome outcome, String kind, long requestedTarget, int requested) {}
     record DrawResult(List<Long> received, List<Long> overflow) {
         public DrawResult { received = List.copyOf(received); overflow = List.copyOf(overflow); }
     }
@@ -83,10 +99,13 @@ public interface EffectRuntime {
         public void leaveLua() { luaDepth--; }
     }
     interface Host {
-        int change(Resource resource, String token, Operation operation, int value);
+        ResourceResult change(Resource resource, String token, Operation operation, int value, Map<String, Object> data);
         void draw(int count, UUID participant, Battle.Zone from, Long selected, Consumer<DrawResult> complete);
         List<HealthResult> damage(List<Hit> targets);
-        HealthResult heal(long target, int amount);
+        HealthResult heal(long target, int amount, Map<String, Object> data);
+        List<HealthResult> health(List<HealthAction> actions);
+        boolean stopAction(long intent);
+        boolean stopExecution(long execution);
         boolean burn(long target);
         ModifierResult changeCard(long target, Property property, Operation operation, Object value, boolean retainOnReturn);
         ModifierResult modifyCard(long target, Property property, Operation operation, Object value, Term duration, boolean retainOnReturn);
@@ -132,6 +151,7 @@ public interface EffectRuntime {
     Fiber start(BattleContent.Program program, Context context, Work work);
     void validateSubscription(BattleContent.Program program, Subscription subscription, Work work);
     boolean condition(BattleContent.Program program, String condition, Context context, Work work);
+    Transform transform(BattleContent.Program program, Subscription subscription, Context context, Intent intent, Work work);
     /** Read-only pre-play query. No host operations and no effect continuation can be executed here. */
     default List<Long> targets(BattleContent.Program program, Context context, Work work) {
         throw new UnsupportedOperationException("This interpreter does not support target queries");
