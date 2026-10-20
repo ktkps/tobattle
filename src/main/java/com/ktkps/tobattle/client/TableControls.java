@@ -160,6 +160,8 @@ public final class TableControls {
             case "invalid_choice_count" -> "Проверьте количество выбранных вариантов.";
             case "invalid_choice_option", "invalid_choice_token" -> "Этот выбор больше недоступен. Обновите стол.";
             case "choice_cancel_forbidden" -> "Этот выбор нельзя отменить.";
+            case "play_condition_failed" -> "Условие розыгрыша этой карты не выполнено.";
+            case "play_check_failed" -> "Ошибка проверки розыгрыша в датапаке.";
             case "card_not_in_permitted_zone" -> "Карту нельзя разыграть из этой области.";
             default -> "Сервер отклонил действие.";
         };

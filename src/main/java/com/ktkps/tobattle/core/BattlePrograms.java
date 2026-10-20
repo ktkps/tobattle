@@ -8,6 +8,7 @@ import java.util.UUID;
 
 /** Battle-owned program state and continuations. No interpreter implementation types cross this boundary. */
 final class BattlePrograms {
+    @FunctionalInterface interface Completion { void complete(BattleExecution execution, EffectRuntime.Outcome outcome, Map<String, Object> result); }
     @FunctionalInterface interface Task { void run(BattleExecution execution); }
     record Scheduled(long parent, long reactionBoundary, Task task) {}
     record Key(long source, long form, String program, String binding) {
@@ -16,10 +17,10 @@ final class BattlePrograms {
     record Instance(long id, ProgramData.Schema schema, long revision, Map<String, Object> values, Map<String, Object> outside) {}
     record Frame(long id, long parent, long program, long source, UUID actor, String resource,
                  String trigger, Long sacrificed, Long target, BattleSignal event, Battle.CardView lastKnown,
-                 String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber, List<Long> targets) {
+                 String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber, List<Long> targets, Completion completion) {
         Frame { targets = List.copyOf(targets); }
         Frame(long id, long parent, long program, long source, UUID actor, String resource, String trigger, Long sacrificed, Long target, BattleSignal event, Battle.CardView lastKnown, String handler, long registration, long form, Map<String, Object> parameters, EffectRuntime.Fiber fiber) {
-            this(id, parent, program, source, actor, resource, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber, target == null ? List.of() : List.of(target));
+            this(id, parent, program, source, actor, resource, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber, target == null ? List.of() : List.of(target), null);
         }
     }
     record Waiting(UUID token, long execution, UUID actor, String reason, Battle.Stage previousStage, BattleChoices.Pending choice) {

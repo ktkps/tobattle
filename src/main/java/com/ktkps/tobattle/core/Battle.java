@@ -104,6 +104,12 @@ public final class Battle {
         if (error != null) return refusal(error);
         error = BattleExecution.playError(state, actor, cardId, Set.of(Zone.HAND), false);
         if (error != null) return refusal(error);
+        try {
+            if (!BattleTargeting.playable(new BattleExecution(id, content, effects, state, new ArrayList<>(), new EffectRuntime.Work()), state.cards.get(cardId))) return refusal("play_condition_failed");
+        } catch (RuntimeException failure) {
+            System.getLogger(Battle.class.getName()).log(System.Logger.Level.WARNING, "Play check failed in battle " + id, failure);
+            return refusal("play_check_failed");
+        }
         return accept(execution -> execution.requestPlay(actor, cardId, Set.of(Zone.HAND), false, pose, ignored -> {}));
     }
 

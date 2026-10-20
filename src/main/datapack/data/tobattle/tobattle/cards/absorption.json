@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Запас защиты",
+  "description": "Поглощает следующие 5 единиц урона герою. Остаток сохраняется между ходами.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:absorption"
+  }
+}

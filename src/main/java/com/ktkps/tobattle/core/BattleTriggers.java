@@ -157,6 +157,18 @@ final class BattleTriggers {
                     reg.guard() == 0 ? 0 : modifiers.getOrDefault(reg.guard(), reg.guard()),
                     reg.status() == Status.ACTIVE && reg.spec().zones().contains(copy.zone) ? nextActivation() : 0)); ids.put(reg.id(), id);
         }
+        // Each attachment has its own captured parameters; copies remap their internal links too.
+        for (long id : ids.values()) {
+            var reg = state.triggers.registrations.get(id);
+            @SuppressWarnings("unchecked") var parameters = (Map<String, Object>) ProgramData.remap(reg.parameters(), reference -> {
+                if (reference.kind() == ProgramData.Kind.CARD && reference.identity().equals(Long.toString(source))) return new ProgramData.Reference(reference.battle(), reference.kind(), Long.toString(target));
+                var mapping = switch (reference.kind()) { case PROGRAM -> programs; case MODIFIER -> modifiers; case REGISTRATION -> ids; default -> Map.<Long, Long>of(); };
+                if (!mapping.isEmpty()) { Long mapped = mapping.get(Long.parseLong(reference.identity())); if (mapped != null) return new ProgramData.Reference(reference.battle(), reference.kind(), Long.toString(mapped)); }
+                return reference;
+            });
+            state.triggers.registrations.put(id, new Registration(reg.id(), reg.source(), reg.program(), reg.resource(), reg.execution(), reg.spec(), reg.status(), reg.form(), reg.actor(),
+                    parameters, reg.intrinsic(), reg.onBoard(), reg.creator(), reg.guard(), reg.activeSince()));
+        }
         return Map.copyOf(ids);
     }
     void remember(BattleSignal event) {

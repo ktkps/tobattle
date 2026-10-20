@@ -31,13 +31,19 @@ public final class MinecraftBattleContent {
         Map<ResourceLocation, Resource> resources = manager.listResources("tobattle/cards", id -> id.getPath().endsWith(".json"));
         if (resources.size() > 2048) throw new IllegalArgumentException("Too many card definitions");
         int[] remaining = {4_194_304};
+        var scripts = manager.listResources("tobattle/scripts", location -> location.getPath().endsWith(".lua"));
+        if (scripts.size() > 4096) throw new IllegalArgumentException("Too many Lua programs");
+        for (var location : scripts.keySet().stream().sorted().toList()) {
+            String path = location.getPath();
+            loadProgram(manager, programs, location.getNamespace() + ":" + path.substring("tobattle/scripts/".length(), path.length() - 4), remaining);
+        }
         for (var entry : resources.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
             ResourceLocation location = entry.getKey();
             String path = location.getPath();
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data", "properties").containsAll(json.keySet())) {
+                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -84,7 +90,7 @@ public final class MinecraftBattleContent {
                                 : CardDefinition.AttackMode.MELEE,
                         json.has("name") ? string(json.get("name")) : id,
                         json.has("description") ? string(json.get("description")) : "", hooks, listeners,
-                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of(), properties(json.getAsJsonObject("properties"))));
+                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of(), properties(json.getAsJsonObject("properties")), bool(json, "concealed"), !json.has("cleanup") || bool(json, "cleanup")));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }

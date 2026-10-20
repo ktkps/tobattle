@@ -33,9 +33,32 @@ final class BattleCombat {
     boolean readyToAttack(Card card) {
         if (card.zone != Battle.Zone.PLAY_AREA || !card.controller.equals(state.active) || !card.attackAllowed
                 || card.health <= 0 || attack(card) <= 0) return false;
-        if (card.type() == Type.HERO) return state.players.get(card.controller).heroAttackedTurn != state.turn;
-        return card.type() == Type.CREATURE && card.attackedTurn != state.turn
+        if (card.type() == Type.HERO) {
+            var player = state.players.get(card.controller);
+            return (player.heroAutomaticAttemptTurn == state.turn ? player.heroAutomaticAttempts : 0) < card.attackCount;
+        }
+        return card.type() == Type.CREATURE && (card.automaticAttemptTurn == state.turn ? card.automaticAttempts : 0) < card.attackCount
                 && (card.enteredTurn < state.turn || card.entryAttackAllowed);
+    }
+    String attackError(Card attacker, Card target, boolean forced) {
+        if (attacker.zone != Battle.Zone.PLAY_AREA || attacker.health <= 0 || attacker.type() != Type.CREATURE && attacker.type() != Type.HERO
+                || attacker.type() == Type.HERO && state.players.get(attacker.controller).hero != attacker.id) return "attacker_unavailable";
+        if (!attacker.attackAllowed || attack(attacker) <= 0) return "attack_forbidden";
+        if (!forced && !canAutoAttack(attacker)) return "automatic_attack_unavailable";
+        if (target == null || target.zone != Battle.Zone.PLAY_AREA || target.health <= 0 || target.type() != Type.HERO && target.type() != Type.CREATURE
+                || target.controller.equals(attacker.controller)) return "invalid_attack_target";
+        if (!forced && target.id != target(attacker).id) return "automatic_target_required";
+        return null;
+    }
+    void reserveAutomatic(Card card) {
+        if (card.type() == Type.HERO) {
+            var player = state.players.get(card.controller);
+            player.heroAutomaticAttempts = player.heroAutomaticAttemptTurn == state.turn ? Math.incrementExact(player.heroAutomaticAttempts) : 1;
+            player.heroAutomaticAttemptTurn = state.turn;
+        } else {
+            card.automaticAttempts = card.automaticAttemptTurn == state.turn ? Math.incrementExact(card.automaticAttempts) : 1;
+            card.automaticAttemptTurn = state.turn;
+        }
     }
     Card target(Card attacker) {
         UUID opponent = state.players.keySet().stream().filter(player -> !player.equals(attacker.controller)).findFirst().orElseThrow();

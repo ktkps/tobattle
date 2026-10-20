@@ -1,0 +1,6 @@
+{
+  "schema": 1, "type": "spell", "name": "Ледяные оковы",
+  "description": "Вражеское существо не может атаковать до начала вашего следующего хода. Ответный урон сохраняется.",
+  "cost": 0, "attack": 0, "max_health": 0, "durability": 0, "departure": "default",
+  "programs": { "play_targets": "tobattle:enemy_creatures", "play": "tobattle:freeze" }
+}

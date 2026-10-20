@@ -155,3 +155,7 @@ LuaJ 3.0.1, новая среда на каждое исполнение. Она
 ## Серверные выборы и программный розыгрыш (блок 6)
 
 `api.perform("choose", declaration, next)` приостанавливает существующее исполнение. Возобновление получает selected (CARD/DEFINITION refs) и status. `api.perform("play_card", {target=ref, from={"discard"}, payment="free"}, next)` использует общие проверки, оплату, вход и события PLAY. Без явного payment="free" применяется рассчитанная стоимость. [Единый контракт, ограничения и примеры](CHOICES_AND_PLAY.md).
+
+## Атаки, вызовы и скрытые карты (блок 7)
+
+Добавлены attack, pay_resource, invoke_sacrifice, call_program, invoke_effect и reveal_card. api.finish(record) возвращает данные в продолжение вызывающего Fiber. Определения поддерживают concealed/cleanup, хуки play_check (чистый boolean) и attack_cost (программа). В журнале появились attack_count и cleanup_allowed; подписки получают собственные parameters. Все доступные Lua-ресурсы загружаются в снимок содержимого, общая библиотека не требует фиктивной карты. math ограничена floor/ceil/min/max/abs, без случайных чисел. [Единый актуальный контракт и ограничения](COMBAT_AND_COMPOSITION.md).

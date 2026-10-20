@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "type": "creature",
+  "name": "Связанная душа",
+  "description": "Не атакует. Связанное существо получает нанесённый душе урон. Исчезает во второе начало вашего хода.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default"
+}

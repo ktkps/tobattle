@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "type": "creature",
+  "name": "Служитель",
+  "description": "После каждого успешно завершённого эффекта жертвы вашего героя получает +1 к атаке.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "default",
+  "listeners": {
+    "sacrifice_effect_finished": "tobattle:service_growth"
+  }
+}

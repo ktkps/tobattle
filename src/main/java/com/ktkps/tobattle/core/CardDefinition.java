@@ -7,7 +7,7 @@ import java.util.Set;
 /** Immutable content; an instance never edits its definition. */
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
                              int durability, Departure departure, AttackMode attackMode, String name, String description,
-                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties) {
+                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties, boolean concealed, boolean cleanup) {
     public record Listener(String program, String handler, String condition, String active, Set<Battle.Zone> zones,
                            boolean once, boolean lastKnown, int priority) {
         public Listener { requireId(program); zones = Set.copyOf(zones); }
@@ -19,7 +19,7 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
     public enum Type { SPELL, CREATURE, HERO, WEAPON }
     public enum Departure { DEFAULT, ASH, VOID }
     public enum AttackMode { MELEE, RANGED, HYBRID }
-    public enum Hook { BATTLE_START, ENTER_BOARD, PLAY, SACRIFICE, TURN_START, TURN_END, DEATH, PLAY_TARGETS, CONTINUOUS }
+    public enum Hook { BATTLE_START, ENTER_BOARD, PLAY, SACRIFICE, TURN_START, TURN_END, DEATH, PLAY_TARGETS, PLAY_CHECK, ATTACK_COST, CONTINUOUS }
 
     public CardDefinition {
         requireId(id);

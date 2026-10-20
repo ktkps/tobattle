@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "type": "weapon",
+  "name": "Парный клинок",
+  "description": "Герой совершает две самостоятельные атаки. Каждый удар отдельно тратит прочность.",
+  "cost": 1,
+  "attack": 3,
+  "max_health": 0,
+  "durability": 4,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle:double_weapon"
+  }
+}

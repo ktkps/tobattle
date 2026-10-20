@@ -102,12 +102,12 @@ final class BattleModifiers {
         if (card.zone == Battle.Zone.VOID) return false;
         if (property.equals(Property.ATTACK)) return card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.WEAPON;
         if (property.equals(Property.DURABILITY)) return card.type() == CardDefinition.Type.WEAPON;
-        if (property.equals(Property.MAXIMUM_HEALTH) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED) || property.equals(Property.TARGET_PRIORITY))
+        if (property.equals(Property.ATTACK_COUNT) || property.equals(Property.MAXIMUM_HEALTH) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED) || property.equals(Property.TARGET_PRIORITY))
             return card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE;
         return true;
     }
     private boolean bool(Property property) {
-        return property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED)
+        return property.equals(Property.CLEANUP_ALLOWED) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED)
                 || property.custom() && fields.get(property.name()).type() == ProgramData.Type.BOOLEAN;
     }
     private Object check(Property property, Operation operation, Object value) {
@@ -160,7 +160,7 @@ final class BattleModifiers {
         for (var source : sources) {
             work.step(); var player = state.players.get(source.controller); String resource = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
             var context = new Context(battle, source.controller, state.active, player.hero, source.id, null, null, "CONTINUOUS", player.resources(),
-                    Battle.ruleCards(state, source.controller), null, null, null, source.definition.data(), state.turn, state.stage,
+                    Battle.ruleCards(state, source.controller), null, null, null, source.definition.data(), state.turn, state.rulesStage(),
                     state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, source.controller, true),
                     state.programs.read(source.id, source.form, content.programs().get(resource), runtime, work));
             try {
@@ -184,6 +184,7 @@ final class BattleModifiers {
     static Map<String, Object> values(Card card) {
         Map<String, Object> values = new LinkedHashMap<>(card.properties);
         values.put("attack", card.attack); values.put("maximum_health", card.maximumHealth); values.put("health", card.health);
+        values.put("attack_count", card.attackCount); values.put("cleanup_allowed", card.cleanupAllowed);
         values.put("cost", card.cost); values.put("durability", card.durability); values.put("target_priority", card.targetPriority);
         values.put("attack_mode", card.attackMode.name().toLowerCase(Locale.ROOT)); values.put("departure", card.departure.name().toLowerCase(Locale.ROOT));
         values.put("attack_allowed", card.attackAllowed); values.put("entry_attack_allowed", card.entryAttackAllowed); return Map.copyOf(values);
@@ -203,6 +204,7 @@ final class BattleModifiers {
                 Map<String, Object> calculated = new LinkedHashMap<>(card.definition.properties().initial());
                 calculated.putAll(Map.of("attack", card.definition.attack(), "maximum_health", card.definition.maxHealth(), "cost", card.definition.cost(),
                         "durability", card.definition.durability(), "target_priority", 0, "attack_allowed", true, "entry_attack_allowed", false));
+                calculated.put("attack_count", 1); calculated.put("cleanup_allowed", card.definition.cleanup());
                 calculated.put("attack_mode", card.definition.attackMode().name().toLowerCase(Locale.ROOT)); calculated.put("departure", card.definition.departure().name().toLowerCase(Locale.ROOT));
                 Set<String> grants = new HashSet<>(), denials = new HashSet<>();
                 for (var modifier : ordered.getOrDefault(card.id, List.of())) {
@@ -212,7 +214,7 @@ final class BattleModifiers {
                     else {
                         Object base = calculated.get(key);
                         Object value = modifier.operation() == Operation.SET ? modifier.value() : Math.addExact(base == null ? 0 : (Integer) base, (Integer) modifier.value());
-                        if (key.equals("cost") || key.equals("target_priority")) value = Math.max(0, (Integer) value);
+                        if (key.equals("cost") || key.equals("target_priority") || key.equals("attack_count")) value = Math.max(0, (Integer) value);
                         calculated.put(key, value);
                     }
                 }
@@ -223,6 +225,7 @@ final class BattleModifiers {
                 card.cost = (Integer) calculated.remove("cost"); card.durability = (Integer) calculated.remove("durability"); card.targetPriority = (Integer) calculated.remove("target_priority");
                 card.attackMode = CardDefinition.AttackMode.valueOf(((String) calculated.remove("attack_mode")).toUpperCase(Locale.ROOT));
                 card.departure = CardDefinition.Departure.valueOf(((String) calculated.remove("departure")).toUpperCase(Locale.ROOT));
+                card.attackCount = Math.clamp((Integer) calculated.remove("attack_count"), 0, 64); card.cleanupAllowed = (Boolean) calculated.remove("cleanup_allowed");
                 card.attackAllowed = (Boolean) calculated.remove("attack_allowed"); card.entryAttackAllowed = (Boolean) calculated.remove("entry_attack_allowed");
                 if (calculated.size() > 64) throw new IllegalStateException("Card property count exceeded"); card.properties = ProgramData.record(calculated);
                 int maximum = (Integer) baseline.get("maximum_health"), health = (Integer) baseline.get("health");

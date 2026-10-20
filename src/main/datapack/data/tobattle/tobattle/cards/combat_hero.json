@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "type": "hero",
+  "name": "Герой боевого набора",
+  "description": "Перед добором получает 3 жетона решимости. Каждый удар тратит 1; без жетона наносит половину урона (минимум 1).",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 30,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "sacrifice": "tobattle:standard_sacrifice",
+    "attack_cost": "tobattle:combat_cost"
+  },
+  "listeners": {
+    "turn_step": "tobattle:combat_resource"
+  }
+}

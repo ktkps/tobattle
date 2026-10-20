@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "hero": "tobattle:combat_hero",
+  "cards": [
+    "tobattle:service_keeper",
+    "tobattle:four_sacrifices",
+    "tobattle:double_blade",
+    "tobattle:angry_pig",
+    "tobattle:force_attack",
+    "tobattle:counter_secret",
+    "tobattle:absorption",
+    "tobattle:delayed_hit",
+    "tobattle:repeated_hit",
+    "tobattle:soul_link",
+    "tobattle:second_play",
+    "tobattle:echo_keeper",
+    "tobattle:standard_bearer",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:counter_secret",
+    "tobattle:battle_blessing",
+    "tobattle:angry_pig",
+    "tobattle:force_attack",
+    "tobattle:absorption",
+    "tobattle:freeze",
+    "tobattle:delayed_hit",
+    "tobattle:repeated_hit",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:soul_link"
+  ]
+}

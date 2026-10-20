@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Побуждение",
+  "description": "Выбранное союзное существо немедленно атакует. Сон и добровольный пропуск не мешают; запрет атаки действует.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_targets": "tobattle:allied_creatures",
+    "play": "tobattle:force_attack"
+  }
+}

@@ -14,16 +14,16 @@ final class BattleState {
         boolean created;
         long order, form;
         // Attack/maximumHealth are derived by BattleModifiers; health stores damage/healing state.
-        int attack, health, maximumHealth, durability, targetPriority, cost;
+        int attack, health, maximumHealth, durability, targetPriority, cost, attackCount = 1, automaticAttempts;
         Map<String, Object> properties = Map.of();
         CardDefinition.AttackMode attackMode;
         CardDefinition.Departure departure;
-        long enteredTurn, attackedTurn, skippedAttackTurn, continuousSince;
+        long enteredTurn, automaticAttemptTurn, skippedAttackTurn, continuousSince;
         long healthSource;
         long healthGroup;
         UUID healthActor;
         String healthCause = "INITIAL";
-        boolean attackAllowed = true, entryAttackAllowed;
+        boolean attackAllowed = true, entryAttackAllowed, revealed, cleanupAllowed;
         Battle.Zone zone;
         UUID holder;
         BoardGeometry.Pose pose;
@@ -31,14 +31,16 @@ final class BattleState {
             this.id = id; this.owner = owner; this.controller = owner; this.definition = definition; this.zone = zone; this.pose = pose;
             attack = definition.attack(); health = maximumHealth = definition.maxHealth();
             attackMode = definition.attackMode(); departure = definition.departure();
+            revealed = !definition.concealed(); cleanupAllowed = definition.cleanup();
             durability = definition.durability(); cost = definition.cost(); properties = definition.properties().initial(); enteredTurn = turn;
         }
         Card copy() {
             Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
             copy.controller = controller; copy.created = created; copy.order = order; copy.form = form;
+            copy.attackCount = attackCount; copy.automaticAttempts = automaticAttempts; copy.revealed = revealed; copy.cleanupAllowed = cleanupAllowed;
             copy.cost = cost; copy.properties = properties; copy.attackMode = attackMode; copy.departure = departure;
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
-            copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
+            copy.targetPriority = targetPriority; copy.automaticAttemptTurn = automaticAttemptTurn;
             copy.skippedAttackTurn = skippedAttackTurn;
             copy.continuousSince = continuousSince;
             copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
@@ -48,7 +50,7 @@ final class BattleState {
         }
         CardDefinition.Type type() { return definition.type(); }
         boolean faceVisibleTo(UUID viewer) {
-            return zone == Battle.Zone.PLAY_AREA || zone == Battle.Zone.DISCARD || zone == Battle.Zone.ASH
+            return zone == Battle.Zone.PLAY_AREA && (revealed || controller.equals(viewer)) || zone == Battle.Zone.DISCARD || zone == Battle.Zone.ASH
                     || zone == Battle.Zone.HAND && controller.equals(viewer);
         }
         Battle.Zone departure() {
@@ -60,13 +62,14 @@ final class BattleState {
         }
     }
     static final class Player {
-        long hero, heroAttackedTurn, heroSkippedAttackTurn;
+        long hero, heroAutomaticAttemptTurn, heroSkippedAttackTurn;
+        int heroAutomaticAttempts;
         int energy = 1, maximum = 1, cap = 9, creatureLimit = 4, handLimit = 10, fatigue = 1;
         final Map<String, Integer> tokens = new LinkedHashMap<>();
         Player copy() {
             Player copy = new Player();
-            copy.hero = hero; copy.heroAttackedTurn = heroAttackedTurn; copy.energy = energy; copy.maximum = maximum;
-            copy.heroSkippedAttackTurn = heroSkippedAttackTurn;
+            copy.hero = hero; copy.heroAutomaticAttemptTurn = heroAutomaticAttemptTurn; copy.energy = energy; copy.maximum = maximum;
+            copy.heroAutomaticAttempts = heroAutomaticAttempts; copy.heroSkippedAttackTurn = heroSkippedAttackTurn;
             copy.cap = cap; copy.creatureLimit = creatureLimit; copy.handLimit = handLimit; copy.fatigue = fatigue;
             copy.tokens.putAll(tokens); return copy;
         }
@@ -90,6 +93,7 @@ final class BattleState {
     boolean initializing = true;
     long nextCard, revision, sequence, turn, signalSequence, modifierSequence, modifierExpiryTurn, effectGroup, nextOrder, randomSeed, randomState, randomSequence;
     final java.util.List<BattleRandom.Decision> randomHistory = new java.util.ArrayList<>();
+    Battle.Stage rulesStage() { return programs.waiting == null ? stage : programs.waiting.previousStage(); }
     BattleState copy() {
         BattleState copy = new BattleState();
         players.forEach((id, player) -> copy.players.put(id, player.copy()));

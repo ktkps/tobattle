@@ -24,10 +24,11 @@ public interface EffectRuntime {
     record Property(String name) {
         public static final Property ATTACK = new Property("ATTACK"), HEALTH = new Property("HEALTH"), MAXIMUM_HEALTH = new Property("MAXIMUM_HEALTH"),
                 DURABILITY = new Property("DURABILITY"), ATTACK_ALLOWED = new Property("ATTACK_ALLOWED"), ENTRY_ATTACK_ALLOWED = new Property("ENTRY_ATTACK_ALLOWED"),
-                TARGET_PRIORITY = new Property("TARGET_PRIORITY"), COST = new Property("COST"),
+                TARGET_PRIORITY = new Property("TARGET_PRIORITY"), COST = new Property("COST"), ATTACK_COUNT = new Property("ATTACK_COUNT"), CLEANUP_ALLOWED = new Property("CLEANUP_ALLOWED"),
                 ATTACK_MODE = new Property("ATTACK_MODE"), DEPARTURE = new Property("DEPARTURE");
-        public Property { if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "ATTACK_MODE", "DEPARTURE").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
+        public Property { if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "ATTACK_MODE", "DEPARTURE", "ATTACK_COUNT", "CLEANUP_ALLOWED").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
         public static Property parse(String name) { return name.contains(":") ? new Property(name) : switch (name.toLowerCase(java.util.Locale.ROOT)) {
+            case "attack_count" -> ATTACK_COUNT; case "cleanup_allowed" -> CLEANUP_ALLOWED;
             case "attack" -> ATTACK; case "health" -> HEALTH; case "maximum_health" -> MAXIMUM_HEALTH; case "durability" -> DURABILITY;
             case "attack_allowed" -> ATTACK_ALLOWED; case "entry_attack_allowed" -> ENTRY_ATTACK_ALLOWED; case "target_priority" -> TARGET_PRIORITY; case "cost" -> COST; case "attack_mode" -> ATTACK_MODE; case "departure" -> DEPARTURE;
             default -> throw new IllegalArgumentException("Unknown property: " + name);
@@ -74,13 +75,15 @@ public interface EffectRuntime {
                      Map<String, Object> reserve, List<String> clear, Map<String, Object> data) {
         public Transform { data = ProgramData.record(data); reserve = ProgramData.record(reserve); clear = List.copyOf(clear); }
     }
-    record Hit(long target, int amount, long source, Map<String, Object> data) {
+    record Hit(long target, int amount, long source, Map<String, Object> data, UUID actor) {
         public Hit { data = ProgramData.record(data); }
+        public Hit(long target, int amount, long source, Map<String, Object> data) { this(target, amount, source, data, null); }
         public Hit(long target, int amount) { this(target, amount, 0, Map.of()); }
         public Hit(long target, int amount, long source) { this(target, amount, source, Map.of()); }
     }
-    record HealthAction(String kind, long target, int amount, long source, Map<String, Object> data) {
+    record HealthAction(String kind, long target, int amount, long source, Map<String, Object> data, UUID actor) {
         public HealthAction { data = ProgramData.record(data); }
+        public HealthAction(String kind, long target, int amount, long source, Map<String, Object> data) { this(kind, target, amount, source, data, null); }
     }
     record HealthResult(long target, int amount, int before, int after, Outcome outcome, String kind, long requestedTarget, int requested) {}
     record DrawResult(List<Long> received, List<Long> overflow) {
@@ -109,6 +112,12 @@ public interface EffectRuntime {
         public void leaveLua() { luaDepth--; }
     }
     interface Host {
+        void attack(long attacker, Long target, boolean forced, Consumer<Map<String, Object>> complete);
+        void invokeSacrifice(UUID participant, Consumer<Map<String, Object>> complete);
+        void callProgram(String program, String handler, Map<String, Object> parameters, List<Long> targets, Consumer<Map<String, Object>> complete);
+        void invokeEffect(long source, CardDefinition.Hook hook, Map<String, Object> parameters, List<Long> targets, Consumer<Map<String, Object>> complete);
+        ResourceResult pay(Resource resource, String token, int amount);
+        boolean reveal(long card);
         void playCard(long card, Set<Battle.Zone> from, boolean free, Consumer<CardResult> complete);
         ResourceResult change(Resource resource, String token, Operation operation, int value, Map<String, Object> data);
         void draw(int count, UUID participant, Battle.Zone from, Long selected, Consumer<DrawResult> complete);
@@ -141,7 +150,7 @@ public interface EffectRuntime {
         Map<String, Object> readState();
         long stateRevision();
         boolean writeState(long revision, Map<String, Object> patch, List<String> clear);
-        long subscribe(long target, Subscription subscription, long guard);
+        long subscribe(long target, Subscription subscription, long guard, Map<String, Object> parameters);
         boolean unsubscribe(long registration);
         void endScope(String scope);
         void emitSignal(String name, Map<String, Object> data, boolean bothPlayers);
@@ -153,12 +162,16 @@ public interface EffectRuntime {
         @Override void close();
     }
     sealed interface Step permits Done, More, Await {}
-    record Done() implements Step {}
+    record Done(Map<String, Object> result) implements Step {
+        public Done() { this(Map.of()); }
+        public Done { result = ProgramData.record(result); }
+    }
     record More() implements Step {}
     record Await(String reason, Choice choice) implements Step {
         public Await(String reason) { this(reason, null); }
         public Await { if (reason == null || reason.isBlank() || reason.length() > 128) throw new IllegalArgumentException("Invalid wait reason"); }
     }
+    default boolean playable(BattleContent.Program program, Context context, Work work) { throw new UnsupportedOperationException("Pure play check unavailable"); }
     ProgramData.Schema schema(BattleContent.Program program, Work work);
     Fiber start(BattleContent.Program program, Context context, Work work);
     void validateSubscription(BattleContent.Program program, Subscription subscription, Work work);

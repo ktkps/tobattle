@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "type": "creature",
+  "name": "Ловкий ученик",
+  "description": "После второй вашей разыгранной карты за ход получает +1 к атаке. Счётчик начинает отсчёт, пока ученик на столе.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "listeners": {
+    "card_played": "tobattle:second_play",
+    "turn_step": "tobattle:second_play"
+  }
+}

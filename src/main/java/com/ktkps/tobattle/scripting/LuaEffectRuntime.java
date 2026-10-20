@@ -48,9 +48,12 @@ public final class LuaEffectRuntime implements EffectRuntime {
     }
     private static Globals sandbox(Work work, UUID battle) {
         Globals globals = new Globals();
-        globals.load(new BaseLib()); globals.load(new PackageLib()); globals.load(new Budget(work));
+        globals.load(new BaseLib()); globals.load(new PackageLib()); globals.load(new org.luaj.vm2.lib.MathLib()); globals.load(new Budget(work));
         globals.finder = null; LuaC.install(globals);
         LuaTable allowed = new LuaTable();
+        LuaTable math = new LuaTable();
+        for (String name : List.of("floor", "ceil", "min", "max", "abs")) math.set(name, globals.get("math").get(name));
+        allowed.set("math", math);
         for (String name : new String[]{"assert", "error", "ipairs", "select", "tonumber", "type"}) allowed.set(name, globals.get(name));
         for (LuaValue key : globals.keys()) globals.set(key, LuaValue.NIL);
         for (LuaValue key : allowed.keys()) globals.set(key, allowed.get(key));
@@ -62,6 +65,16 @@ public final class LuaEffectRuntime implements EffectRuntime {
         });
         globals.set("refs", refs);
         return globals;
+    }
+    @Override public boolean playable(BattleContent.Program program, Context context, Work work) {
+        Globals globals = sandbox(work, context.battle());
+        try {
+            var module = globals.load(new StringReader(program.source()), program.id(), globals).call();
+            var result = entryFunction(module).call(input(module, context));
+            if (!result.isboolean()) throw new LuaError("Play check must return boolean");
+            return result.toboolean();
+        } catch (RuntimeException failure) { throw new IllegalStateException(program.id() + ": play check: " + failure.getMessage(), failure); }
+        finally { clear(globals); }
     }
     @Override public Choice targets(BattleContent.Program program, Context context, Work work) {
         Globals globals = sandbox(work, context.battle());
@@ -245,7 +258,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
             });
             api.set("finish", new VarArgFunction() {
                 @Override public Varargs invoke(Varargs args) {
-                    LuaTable result = new LuaTable(); result.set("kind", "done"); return result;
+                    LuaTable result = new LuaTable(); result.set("kind", "done"); result.set("result", args.arg(1)); return result;
                 }
             });
             globals.set("api", api);
@@ -268,12 +281,40 @@ public final class LuaEffectRuntime implements EffectRuntime {
                     continuation = null; receipt = null; step = next.call(result); return new More();
                 }
                 LuaTable request = step.checktable(); String kind = text(request, "kind");
-                if (kind.equals("done")) return new Done();
+                if (kind.equals("done")) return new Done(record(request.get("result"), context.battle()));
                 if (++requests > 128) throw new LuaError("Excessive effect requests");
                 continuation = request.get("next").checkfunction();
                 if (kind.equals("await")) { waiting = true; return new Await(text(request, "reason")); }
                 if (!kind.equals("action")) throw new LuaError("Invalid effect request");
                 String operation = text(request, "operation"); LuaTable payload = request.get("payload").checktable();
+                if (operation.equals("attack")) {
+                    fields(payload, "attacker", "target", "mode");
+                    String mode = optionalText(payload, "mode", "forced");
+                    if (!mode.equals("forced") && !mode.equals("automatic")) throw new LuaError("Unknown attack mode");
+                    host.attack(reference(payload.get("attacker"), context.battle()), payload.get("target").isnil() ? null : reference(payload.get("target"), context.battle()),
+                            mode.equals("forced"), result -> receipt = value(result).checktable()); return new More();
+                }
+                if (operation.equals("invoke_sacrifice")) {
+                    fields(payload, "participant");
+                    host.invokeSacrifice(participant(payload, context), result -> receipt = value(result).checktable()); return new More();
+                }
+                if (operation.equals("call_program") || operation.equals("invoke_effect")) {
+                    List<Long> targets = new ArrayList<>();
+                    if (!payload.get("targets").isnil()) {
+                        var values = payload.get("targets").checktable();
+                        for (int i = 1; i <= denseLength(values); i++) targets.add(reference(values.get(i), context.battle()));
+                    }
+                    var parameters = record(payload.get("parameters"), context.battle());
+                    if (operation.equals("call_program")) {
+                        fields(payload, "program", "handler", "parameters", "targets");
+                        host.callProgram(text(payload, "program"), optionalText(payload, "handler", "run"), parameters, targets, result -> receipt = value(result).checktable());
+                    } else {
+                        fields(payload, "source", "hook", "parameters", "targets");
+                        host.invokeEffect(reference(payload.get("source"), context.battle()), com.ktkps.tobattle.core.CardDefinition.Hook.valueOf(text(payload, "hook").toUpperCase(Locale.ROOT)),
+                                parameters, targets, result -> receipt = value(result).checktable());
+                    }
+                    return new More();
+                }
                 if (operation.equals("choose")) {
                     waiting = true; var choice = choice(payload, host.readContext(), false); return new Await(choice.prompt(), choice);
                 }
@@ -424,7 +465,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 receipt.set("values", value(host.readState())); receipt.set("revision", Long.toString(host.stateRevision()));
             }
             case "subscribe" -> {
-                fields(payload, "key", "event", "handler", "condition", "active", "zones", "once", "last_known", "lifetime", "scope", "card_bound", "retain_on_return", "target", "while_modifier", "priority");
+                fields(payload, "key", "event", "handler", "condition", "active", "zones", "once", "last_known", "lifetime", "scope", "card_bound", "retain_on_return", "target", "while_modifier", "priority", "parameters");
                 Set<Battle.Zone> zones = new java.util.LinkedHashSet<>();
                 boolean cardBound = payload.get("card_bound").isnil() || payload.get("card_bound").checkboolean();
                 if (payload.get("zones").isnil()) { if (cardBound) zones.add(Battle.Zone.PLAY_AREA); else zones.addAll(java.util.EnumSet.allOf(Battle.Zone.class)); }
@@ -438,7 +479,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 long registration = host.subscribe(payload.get("target").isnil() ? context.source() : reference(payload.get("target"), context.battle()), new Subscription(text(payload, "key"), text(payload, "event"), optionalText(payload, "handler", "run"),
                         optionalText(payload, "condition", ""), optionalText(payload, "active", ""), zones,
                         optionalBoolean(payload, "once"), optionalBoolean(payload, "last_known"),
-                        Lifetime.valueOf(optionalText(payload, "lifetime", "program").toUpperCase(Locale.ROOT)), optionalText(payload, "scope", "main"), cardBound, optionalBoolean(payload, "retain_on_return"), payload.get("priority").isnil() ? 0 : integer(payload.get("priority"))), guard);
+                        Lifetime.valueOf(optionalText(payload, "lifetime", "program").toUpperCase(Locale.ROOT)), optionalText(payload, "scope", "main"), cardBound, optionalBoolean(payload, "retain_on_return"), payload.get("priority").isnil() ? 0 : integer(payload.get("priority"))), guard, record(payload.get("parameters"), context.battle()));
                 if (registration == 0) { receipt.set("status", "skipped"); receipt.set("reason", "source_or_grant_unavailable"); }
                 else receipt.set("registration", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.REGISTRATION, Long.toString(registration))));
             }
@@ -454,6 +495,15 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 String audience = optionalText(payload, "audience", "owner");
                 if (!audience.equals("owner") && !audience.equals("all")) throw new LuaError("Invalid signal audience");
                 host.emitSignal(text(payload, "name"), values, audience.equals("all"));
+            }
+            case "reveal_card" -> {
+                fields(payload, "target"); receipt.set("status", host.reveal(reference(payload.get("target"), context.battle())) ? "applied" : "skipped");
+            }
+            case "pay_resource" -> {
+                fields(payload, "resource", "token", "amount");
+                var result = host.pay(Resource.valueOf(text(payload, "resource").toUpperCase(Locale.ROOT)),
+                        payload.get("token").isnil() ? null : text(payload, "token"), integer(payload.get("amount")));
+                receipt.set("value", result.value()); receipt.set("status", result.outcome().name().toLowerCase(Locale.ROOT));
             }
             case "change_resource" -> {
                 fields(payload, "resource", "token", "operation", "value", "data");

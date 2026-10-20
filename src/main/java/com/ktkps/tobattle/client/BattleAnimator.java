@@ -94,7 +94,7 @@ public final class BattleAnimator {
                 return 160;
             }
             case "health_restored" -> {
-                if (object != null && object.shown != null) health(object, object.shown.visibleStats().health() + Integer.parseInt(values.get("amount")));
+                if (object != null && object.shown != null && object.shown.visibleStats() != null) health(object, Integer.parseInt(values.get("after")));
                 return 120;
             }
             case "weapon_worn" -> {

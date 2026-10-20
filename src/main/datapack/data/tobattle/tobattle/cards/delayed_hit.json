@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Отложенный удар",
+  "description": "Нанесите 4 урона существу и ещё 4 после эффектов конца следующего хода противника. Само заклинание уничтожается при очистке.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "void",
+  "programs": {
+    "play_targets": "tobattle:enemy_creatures",
+    "play": "tobattle:delayed_hit"
+  }
+}

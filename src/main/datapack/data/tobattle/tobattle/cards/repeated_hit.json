@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "type": "spell",
+  "name": "Двойное эхо",
+  "description": "Дважды исполняет общую программу урона с параметром 2. Оплата карты выполняется один раз.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_targets": "tobattle:enemy_characters",
+    "play": "tobattle:repeated_hit"
+  }
+}

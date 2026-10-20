@@ -186,3 +186,9 @@ return {
 ## Фазы намерений (блок 5)
 
 В том же реестре допускаются action_outgoing/action_replace/action_incoming: это чистые преобразователи, не BattleSignal-факты. Для них priority задаёт убывающий приоритет, затем время активации и ID регистрации; прежний порядок обычных событий сохраняется. Факт action_resolved неизменяем. Резервирование once/state и отмена — в [контракте действий](ACTION_TRANSFORMS.md). card_played содержит values.intent; причинное исполнение события доступно через event.execution_ref.
+
+## Композиция и базовые шаги (блок 7)
+
+turn_step переносит before/after для refill, draw, start_effects, attacks, end_effects, cleanup с participant. sacrifice_effect_started/finished отделены от card_sacrificed; finished сообщает physical/status. play_finished.values.targets фиксирует цели реально начатого тела. reveal_card публикует card_revealed с разрешённым лицом.
+
+subscribe.parameters дополняет закреплённые параметры конкретной регистрации. Внутренние ссылки этих параметров перенаправляются при копировании карточного поведения. Для нескольких независимых таймеров одного экземпляра нужны разные ключи регистраций, например счётчик в состоянии; повтор одного key не создаёт вторую регистрацию. Независимые card_bound=false подписки могут жить в void, если срок/зоны это разрешают. Отдельные игровые способности не встроены в реестр Java. [Контракт](COMBAT_AND_COMPOSITION.md).

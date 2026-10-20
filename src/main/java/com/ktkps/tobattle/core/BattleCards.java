@@ -64,7 +64,7 @@ final class BattleCards {
                 player.hero = card.id;
                 execution.publicEvent("hero_replaced", Map.of("participant", card.controller.toString(), "previous", Long.toString(old.id), "current", Long.toString(card.id)));
             } else player.hero = card.id;
-            if (card.attackedTurn == state.turn) player.heroAttackedTurn = state.turn;
+            if (card.automaticAttemptTurn == state.turn) { player.heroAutomaticAttemptTurn = state.turn; player.heroAutomaticAttempts = Math.max(player.heroAutomaticAttempts, card.automaticAttempts); }
         } else if (card.type() == Type.WEAPON) {
             var old = zones.cards(card.controller, Battle.Zone.PLAY_AREA).stream().filter(candidate -> candidate.id != card.id && candidate.type() == Type.WEAPON).findFirst().orElse(null);
             if (old != null) { execution.modifiers.add(old.id, old.id, Property.DURABILITY, Operation.SET, 0, Term.permanent(), false); execution.modifiers.refresh(); execution.depart(old, old.departure(), "WEAPON_REPLACED"); }
@@ -72,6 +72,7 @@ final class BattleCards {
     }
     void placeOnBoard(BattleState.Card card, BoardGeometry.Pose pose) {
         Battle.Zone from = card.zone;
+        card.revealed = !card.definition.concealed();
         // Retire the hero through the participant pointer; settle weapons with the incoming card already on the board.
         if (card.type() == Type.HERO) activate(card);
         card.pose = pose == null ? execution.placement(card.controller) : pose; card.enteredTurn = state.turn;
@@ -93,6 +94,7 @@ final class BattleCards {
         var card = allocate(controller, original.definition, destination, execution.placement(controller));
         card.attack = original.attack; card.maximumHealth = original.maximumHealth;
         card.health = original.zone == Battle.Zone.PLAY_AREA ? original.health : original.maximumHealth;
+        card.revealed = original.revealed; card.cleanupAllowed = original.cleanupAllowed; card.attackCount = original.attackCount;
         card.attackMode = original.attackMode; card.departure = original.departure; card.cost = original.cost; card.properties = original.properties; card.durability = original.durability; card.attackAllowed = original.attackAllowed; card.entryAttackAllowed = original.entryAttackAllowed; card.targetPriority = original.targetPriority;
         var modifiers = execution.modifiers.copyTo(sourceId, card.id, destination == Battle.Zone.PLAY_AREA);
         var programs = state.programs.copyInstances(sourceId, original.form, card.id, destination == Battle.Zone.PLAY_AREA);
@@ -164,7 +166,7 @@ final class BattleCards {
         if (card.zone == Battle.Zone.PLAY_AREA && !capacity(card.controller, template.type(), id)) return skipped(id, "creature_limit");
         if (card.holder != null) execution.release(card, "TRANSFORM");
         String previous = card.definition.id(); execution.triggers.transformed(id); execution.modifiers.transformed(id);
-        card.form++; card.definition = template; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
+        card.form++; card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
         card.attackMode = template.attackMode(); card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;
         card.healthSource = card.healthGroup = 0; card.healthActor = null; card.healthCause = "TRANSFORM";
         installDefinition(card); if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
