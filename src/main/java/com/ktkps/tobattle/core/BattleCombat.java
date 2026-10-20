@@ -20,7 +20,7 @@ final class BattleCombat {
     }
     CardDefinition.AttackMode attackMode(Card card) {
         Card weapon = card.type() == Type.HERO ? weapon(card.controller) : null;
-        return weapon == null ? card.definition.attackMode() : weapon.definition.attackMode();
+        return weapon == null ? card.attackMode : weapon.attackMode;
     }
     boolean canAutoAttack(Card card) {
         return readyToAttack(card) && !attackSkipped(card);

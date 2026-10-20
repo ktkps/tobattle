@@ -37,7 +37,7 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data").containsAll(json.keySet())) {
+                if (!Set.of("schema", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data", "properties").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -84,7 +84,7 @@ public final class MinecraftBattleContent {
                                 : CardDefinition.AttackMode.MELEE,
                         json.has("name") ? string(json.get("name")) : id,
                         json.has("description") ? string(json.get("description")) : "", hooks, listeners,
-                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of()));
+                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of(), properties(json.getAsJsonObject("properties"))));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }
@@ -92,6 +92,16 @@ public final class MinecraftBattleContent {
         return new BattleContent(cards, programs);
     }
 
+    private static ProgramData.Schema properties(JsonObject json) {
+        Map<String, ProgramData.Field> fields = new LinkedHashMap<>();
+        if (json != null) for (var entry : json.entrySet()) {
+            CardDefinition.requireId(entry.getKey()); var field = entry.getValue().getAsJsonObject();
+            if (!Set.of("type", "default", "optional").containsAll(field.keySet())) throw new IllegalArgumentException("Unknown property schema field");
+            fields.put(entry.getKey(), new ProgramData.Field(ProgramData.Type.valueOf(string(field.get("type")).toUpperCase(Locale.ROOT)),
+                    field.has("default") ? value(field.get("default"), 0) : null, bool(field, "optional"), false));
+        }
+        return new ProgramData.Schema(fields);
+    }
     private static Map<String, Object> data(JsonObject json) {
         @SuppressWarnings("unchecked") Map<String, Object> values = (Map<String, Object>) ProgramData.freeze(value(json, 0));
         return values;

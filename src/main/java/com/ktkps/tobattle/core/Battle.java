@@ -107,7 +107,7 @@ public final class Battle {
         if (error != null) return refusal(error);
         BattleState.Card card = state.cards.get(cardId);
         if (!ownHand(actor, card)) return refusal("card_not_in_own_hand");
-        if (state.players.get(actor).energy < card.definition.cost()) return refusal("insufficient_energy");
+        if (state.players.get(actor).energy < card.cost) return refusal("insufficient_energy");
         if (card.type() == CardDefinition.Type.CREATURE && creatureCount(state, actor) >= state.players.get(actor).creatureLimit) {
             return refusal("creature_limit");
         }
@@ -242,6 +242,16 @@ public final class Battle {
         }
         return List.copyOf(result);
     }
+    static List<CardView> ruleCards(BattleState state, UUID viewer) {
+        return BattleZones.ordered(state).stream().filter(card -> card.zone != Zone.VOID)
+                .map(card -> cardView(state, card, viewer, card.faceVisibleTo(viewer) || card.controller.equals(viewer))).toList();
+    }
+    static Map<Long, Map<String, Object>> attributes(BattleState state, UUID viewer, boolean ownHidden) {
+        Map<Long, Map<String, Object>> result = new java.util.LinkedHashMap<>();
+        for (var card : state.cards.values()) if (card.zone != Zone.VOID && (card.faceVisibleTo(viewer) || ownHidden && card.controller.equals(viewer)))
+            result.put(card.id, Map.of("properties", BattleModifiers.values(card), "data", card.definition.data()));
+        return Map.copyOf(result);
+    }
     static CardView cardView(BattleState state, BattleState.Card card, UUID viewer) {
         return cardView(state, card, viewer, card.faceVisibleTo(viewer));
     }
@@ -252,7 +262,7 @@ public final class Battle {
                         card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
                         (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card)) : null,
                 card.zone == Zone.PLAY_AREA ? card.pose : null, card.holder,
-                visible ? new Face(card.definition.name(), card.definition.description(), card.definition.cost()) : null,
+                visible ? new Face(card.definition.name(), card.definition.description(), card.cost) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
                         ? combat.target(card).id : null);
     }

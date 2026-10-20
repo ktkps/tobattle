@@ -13,10 +13,11 @@ final class BattleState {
         CardDefinition definition;
         boolean created;
         long order, form;
-        boolean outsideAttackAllowed = true, outsideEntryAttackAllowed;
-        int outsidePriority;
         // Attack/maximumHealth are derived by BattleModifiers; health stores damage/healing state.
-        int attack, health, maximumHealth, durability, targetPriority;
+        int attack, health, maximumHealth, durability, targetPriority, cost;
+        Map<String, Object> properties = Map.of();
+        CardDefinition.AttackMode attackMode;
+        CardDefinition.Departure departure;
         long enteredTurn, attackedTurn, skippedAttackTurn, continuousSince;
         long healthSource;
         long healthGroup;
@@ -29,12 +30,13 @@ final class BattleState {
         Card(long id, UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose, long turn) {
             this.id = id; this.owner = owner; this.controller = owner; this.definition = definition; this.zone = zone; this.pose = pose;
             attack = definition.attack(); health = maximumHealth = definition.maxHealth();
-            durability = definition.durability(); enteredTurn = turn;
+            attackMode = definition.attackMode(); departure = definition.departure();
+            durability = definition.durability(); cost = definition.cost(); properties = definition.properties().initial(); enteredTurn = turn;
         }
         Card copy() {
             Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
             copy.controller = controller; copy.created = created; copy.order = order; copy.form = form;
-            copy.outsideAttackAllowed = outsideAttackAllowed; copy.outsideEntryAttackAllowed = outsideEntryAttackAllowed; copy.outsidePriority = outsidePriority;
+            copy.cost = cost; copy.properties = properties; copy.attackMode = attackMode; copy.departure = departure;
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.attackedTurn = attackedTurn;
             copy.skippedAttackTurn = skippedAttackTurn;
@@ -50,7 +52,7 @@ final class BattleState {
                     || zone == Battle.Zone.HAND && controller.equals(viewer);
         }
         Battle.Zone departure() {
-            return switch (definition.departure()) {
+            return switch (departure) {
                 case ASH -> Battle.Zone.ASH;
                 case VOID -> Battle.Zone.VOID;
                 case DEFAULT -> type() == CardDefinition.Type.SPELL ? Battle.Zone.DISCARD : Battle.Zone.VOID;
@@ -77,6 +79,7 @@ final class BattleState {
     }
     final Map<UUID, Player> players = new LinkedHashMap<>();
     final Map<Long, Card> cards = new LinkedHashMap<>();
+    final Map<BattleModifiers.Boundary, Long> boundaries = new LinkedHashMap<>();
     final Map<Long, BattleModifiers.Modifier> modifiers = new LinkedHashMap<>();
     BattlePrograms programs = new BattlePrograms();
     BattleTriggers.State triggers = new BattleTriggers.State();
@@ -90,7 +93,7 @@ final class BattleState {
         BattleState copy = new BattleState();
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
         cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
-        copy.modifiers.putAll(modifiers);
+        copy.modifiers.putAll(modifiers); copy.boundaries.putAll(boundaries);
         copy.programs = programs.copy();
         copy.triggers = triggers.copy(); copy.effectGroup = effectGroup;
         copy.nextOrder = nextOrder; copy.randomSeed = randomSeed; copy.randomState = randomState; copy.randomSequence = randomSequence; copy.randomHistory.addAll(randomHistory);

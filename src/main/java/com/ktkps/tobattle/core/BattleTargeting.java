@@ -35,7 +35,8 @@ final class BattleTargeting {
             if (program == null) continue;
             try {
                 var context = new EffectRuntime.Context(battle, actor, state.active, player.hero, source.id,
-                        null, null, "PLAY_TARGETS", player.resources(), objects, null, null, null, source.definition.data(), state.turn, state.stage, state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow());
+                        null, null, "PLAY_TARGETS", player.resources(), objects, null, null, null, source.definition.data(), state.turn, state.stage, state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, actor, false),
+                        state.programs.read(source.id, source.form, content.programs().get(program), runtime, work));
                 var candidates = runtime.targets(content.programs().get(program), context, work);
                 Set<Long> unique = new HashSet<>();
                 for (long id : candidates) {

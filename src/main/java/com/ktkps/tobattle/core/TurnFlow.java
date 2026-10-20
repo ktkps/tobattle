@@ -20,6 +20,7 @@ final class TurnFlow {
         execution.schedule(e -> e.changeResource(e.state.active, Resource.ENERGY, null, Operation.SET, e.state.players.get(e.state.active).maximum),
                 e -> { if (!firstTurn) e.drawCards(e.state.active, 1, result -> {}); },
                 e -> e.boardHooks(Hook.TURN_START), e -> e.stage(Battle.Stage.ACTIVE));
+        execution.startTurnModifiers();
         execution.stage(Battle.Stage.START);
         execution.turnFact(true);
     }

@@ -10,7 +10,7 @@ import java.util.UUID;
 /** Bounded immutable data crossing the interpreter port. Never contains interpreter objects. */
 public final class ProgramData {
     private ProgramData() {}
-    public enum Kind { CARD, PARTICIPANT, DEFINITION, ROOT, ACTION, EXECUTION, PROGRAM, REGISTRATION }
+    public enum Kind { CARD, PARTICIPANT, DEFINITION, ROOT, ACTION, EXECUTION, PROGRAM, REGISTRATION, MODIFIER }
     public record Reference(UUID battle, Kind kind, String identity) {
         public Reference {
             Objects.requireNonNull(battle); Objects.requireNonNull(kind); Objects.requireNonNull(identity);

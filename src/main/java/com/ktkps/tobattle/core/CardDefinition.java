@@ -7,7 +7,7 @@ import java.util.Set;
 /** Immutable content; an instance never edits its definition. */
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
                              int durability, Departure departure, AttackMode attackMode, String name, String description,
-                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data) {
+                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties) {
     public record Listener(String program, String handler, String condition, String active, Set<Battle.Zone> zones,
                            boolean once, boolean lastKnown) {
         public Listener { requireId(program); zones = Set.copyOf(zones); }
@@ -32,6 +32,7 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
         programs.values().forEach(CardDefinition::requireId);
         listeners = Map.copyOf(listeners);
         listeners.forEach((kind, listener) -> listener.subscription(kind));
+        Objects.requireNonNull(properties); properties.fields().keySet().forEach(CardDefinition::requireId);
         data = ProgramData.record(data);
         data.keySet().forEach(CardDefinition::requireId);
         if (cost < 0 || attack < 0 || maxHealth < 0 || durability < 0) throw new IllegalArgumentException("Negative card parameter");

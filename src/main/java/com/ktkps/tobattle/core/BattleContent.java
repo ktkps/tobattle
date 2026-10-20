@@ -14,6 +14,11 @@ public record BattleContent(Map<String, CardDefinition> cards, Map<String, Progr
     public BattleContent {
         cards = Map.copyOf(cards);
         programs = Map.copyOf(programs);
+        Map<String, ProgramData.Field> properties = new java.util.HashMap<>();
+        for (var definition : cards.values()) definition.properties().fields().forEach((name, field) -> {
+            var previous = properties.putIfAbsent(name, field);
+            if (previous != null && previous.type() != field.type()) throw new IllegalArgumentException("Conflicting property declaration: " + name);
+        });
         for (var card : cards.entrySet()) {
             if (!card.getKey().equals(card.getValue().id())) throw new IllegalArgumentException("Card ID mismatch");
             for (String program : card.getValue().programs().values()) {

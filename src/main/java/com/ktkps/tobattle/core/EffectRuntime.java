@@ -15,13 +15,36 @@ public interface EffectRuntime {
     record Context(UUID battle, UUID actor, UUID activePlayer, long hero, long source, Long sacrificedCard, Long target,
                    String trigger, Map<String, Integer> resources, List<Battle.CardView> objects,
                    BattleSignal event, Battle.CardView sourceAtTrigger, Invocation invocation, Map<String, Object> parameters,
-                   long turn, Battle.Stage stage, UUID opponent) {
-        public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); parameters = ProgramData.record(parameters); }
+                   long turn, Battle.Stage stage, UUID opponent, Map<Long, Map<String, Object>> attributes, Map<String, Object> programState) {
+        public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); parameters = ProgramData.record(parameters); attributes = Map.copyOf(attributes); programState = ProgramData.record(programState); }
     }
     enum Resource { ENERGY, MAXIMUM_ENERGY, ENERGY_CAP, CREATURE_LIMIT, HAND_LIMIT, TOKEN }
-    enum Operation { ADD, SET }
-    enum Property { ATTACK, HEALTH, MAXIMUM_HEALTH, DURABILITY, ATTACK_ALLOWED, ENTRY_ATTACK_ALLOWED, TARGET_PRIORITY }
-    enum Duration { PERMANENT, TURN_END }
+    enum Operation { ADD, SET, GRANT, DENY }
+    record Property(String name) {
+        public static final Property ATTACK = new Property("ATTACK"), HEALTH = new Property("HEALTH"), MAXIMUM_HEALTH = new Property("MAXIMUM_HEALTH"),
+                DURABILITY = new Property("DURABILITY"), ATTACK_ALLOWED = new Property("ATTACK_ALLOWED"), ENTRY_ATTACK_ALLOWED = new Property("ENTRY_ATTACK_ALLOWED"),
+                TARGET_PRIORITY = new Property("TARGET_PRIORITY"), COST = new Property("COST"),
+                ATTACK_MODE = new Property("ATTACK_MODE"), DEPARTURE = new Property("DEPARTURE");
+        public Property { if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "ATTACK_MODE", "DEPARTURE").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
+        public static Property parse(String name) { return name.contains(":") ? new Property(name) : switch (name.toLowerCase(java.util.Locale.ROOT)) {
+            case "attack" -> ATTACK; case "health" -> HEALTH; case "maximum_health" -> MAXIMUM_HEALTH; case "durability" -> DURABILITY;
+            case "attack_allowed" -> ATTACK_ALLOWED; case "entry_attack_allowed" -> ENTRY_ATTACK_ALLOWED; case "target_priority" -> TARGET_PRIORITY; case "cost" -> COST; case "attack_mode" -> ATTACK_MODE; case "departure" -> DEPARTURE;
+            default -> throw new IllegalArgumentException("Unknown property: " + name);
+        }; }
+        public boolean custom() { return name.contains(":"); }
+        public String key() { return name.toLowerCase(java.util.Locale.ROOT); }
+    }
+    enum Duration { PERMANENT, TURN_END, BOUNDARY, SOURCE }
+    enum Edge { TURN_START, TURN_END }
+    record Term(Duration kind, Edge edge, UUID participant, int count, Set<Battle.Zone> sourceZones) {
+        public Term {
+            java.util.Objects.requireNonNull(kind); sourceZones = Set.copyOf(sourceZones);
+            if (kind == Duration.BOUNDARY && (edge == null || participant == null || count < 1 || count > 1024)) throw new IllegalArgumentException("Invalid boundary duration");
+            if (kind == Duration.SOURCE && sourceZones.isEmpty()) throw new IllegalArgumentException("Source duration needs zones");
+        }
+        public static Term permanent() { return new Term(Duration.PERMANENT, null, null, 0, Set.of()); }
+    }
+    record ModifierResult(Outcome outcome, long modifier) {}
     enum Outcome { APPLIED, SKIPPED, REFUSED, WAITING, STOPPED, FAILED }
     enum Lifetime { SOURCE, PROGRAM, EXECUTION }
     record Subscription(String key, String event, String handler, String condition, String active,
@@ -34,7 +57,9 @@ public interface EffectRuntime {
             if (zones.isEmpty()) throw new IllegalArgumentException("Subscription needs active zones");
         }
     }
-    record Continuous(String key, long target, Property property, Operation operation, int value) {}
+    record Continuous(String key, long target, Property property, Operation operation, Object value, Set<Battle.Zone> sourceZones) {
+        public Continuous { sourceZones = Set.copyOf(sourceZones); }
+    }
     record Hit(long target, int amount, long source) {
         public Hit(long target, int amount) { this(target, amount, 0); }
     }
@@ -45,8 +70,8 @@ public interface EffectRuntime {
         public DrawResult { received = List.copyOf(received); overflow = List.copyOf(overflow); }
     }
     enum Access { VISIBLE, OWN, RULES }
-    record CardInfo(Battle.CardView view, UUID owner, boolean created, Map<String, Object> data) {
-        public CardInfo { data = ProgramData.record(data); }
+    record CardInfo(Battle.CardView view, UUID owner, boolean created, Map<String, Object> data, Map<String, Object> properties) {
+        public CardInfo { data = ProgramData.record(data); properties = ProgramData.record(properties); }
     }
     record CardResult(Outcome outcome, long card, String reason) {}
     /** Shared by the whole root command, including nested death hooks. */
@@ -63,8 +88,10 @@ public interface EffectRuntime {
         List<HealthResult> damage(List<Hit> targets);
         HealthResult heal(long target, int amount);
         boolean burn(long target);
-        boolean changeCard(long target, Property property, Operation operation, int value, boolean retainOnReturn);
-        boolean modifyCard(long target, Property property, Operation operation, int value, Duration duration, boolean retainOnReturn);
+        ModifierResult changeCard(long target, Property property, Operation operation, Object value, boolean retainOnReturn);
+        ModifierResult modifyCard(long target, Property property, Operation operation, Object value, Term duration, boolean retainOnReturn);
+        boolean removeModifier(long modifier);
+        List<Map<String, Object>> queryModifiers(long target, Access access);
         long summon(String definition);
         CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top);
         CardResult copyCard(long target, UUID controller, Battle.Zone zone, boolean top);
@@ -84,7 +111,7 @@ public interface EffectRuntime {
         Map<String, Object> readState();
         long stateRevision();
         boolean writeState(long revision, Map<String, Object> patch, List<String> clear);
-        long subscribe(Subscription subscription);
+        long subscribe(long target, Subscription subscription, long guard);
         boolean unsubscribe(long registration);
         void endScope(String scope);
         void emitSignal(String name, Map<String, Object> data, boolean bothPlayers);

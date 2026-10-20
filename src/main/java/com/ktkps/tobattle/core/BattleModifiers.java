@@ -2,169 +2,253 @@ package com.ktkps.tobattle.core;
 
 import com.ktkps.tobattle.core.BattleState.Card;
 import com.ktkps.tobattle.core.EffectRuntime.*;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.BiConsumer;
 
-/** Ordered stat ledger and side-effect-free continuous queries. Card fields are its derived cache. */
+/** Authoritative property ledger. Card fields are derived caches; current health is a separate resource. */
 final class BattleModifiers {
+    record Boundary(UUID participant, Edge edge) {}
+    record Expiry(Boundary boundary, long occurrence) {}
     record Modifier(long sequence, long order, long source, long target, Property property, Operation operation,
-                    int value, long expiresTurn, String key, boolean onBoard, boolean retainOnReturn) {}
+                    Object value, Expiry expiry, String key, boolean onBoard, boolean retainOnReturn,
+                    Set<Battle.Zone> sourceZones, long sourceForm, UUID sourceController) {
+        Modifier { sourceZones = Set.copyOf(sourceZones); }
+    }
     private record Key(long source, long target, Property property, String key) {}
-    private record Numbers(int attack, int maximum, int health) {}
     private final UUID battle;
     private final BattleState state;
     private final BattleContent content;
     private final EffectRuntime runtime;
     private final Work work;
-    private final BiConsumer<Card, Map<String, Integer>> changed;
+    private final BiConsumer<Card, Map<String, Object>> changed;
+    private final Map<String, ProgramData.Field> fields = new LinkedHashMap<>();
 
-    BattleModifiers(UUID battle, BattleState state, BattleContent content, EffectRuntime runtime, Work work, BiConsumer<Card, Map<String, Integer>> changed) {
+    BattleModifiers(UUID battle, BattleState state, BattleContent content, EffectRuntime runtime, Work work,
+                    BiConsumer<Card, Map<String, Object>> changed) {
         this.battle = battle; this.state = state; this.content = content; this.runtime = runtime; this.work = work; this.changed = changed;
+        content.cards().values().forEach(card -> fields.putAll(card.properties().fields()));
     }
-    void add(long source, long target, Property property, Operation operation, int value, Duration duration, boolean retainOnReturn) {
-        Objects.requireNonNull(operation); Objects.requireNonNull(duration);
-        work.step(); validate(target, property, false);
-        if (duration == Duration.TURN_END && state.modifierExpiryTurn >= state.turn) return;
+    ModifierResult add(long source, long target, Property property, Operation operation, Object value, Term term, boolean retain) {
+        work.step(); var card = requireCard(target); var origin = requireCard(source);
+        if (!eligible(card, property)) return new ModifierResult(Outcome.SKIPPED, 0);
+        Object checked = check(property, operation, value);
+        Expiry expiry = null;
+        if (term.kind() == Duration.TURN_END) {
+            if (state.modifierExpiryTurn >= state.turn) return new ModifierResult(Outcome.SKIPPED, 0);
+            var boundary = new Boundary(state.active, Edge.TURN_END);
+            expiry = new Expiry(boundary, Math.incrementExact(state.boundaries.getOrDefault(boundary, 0L)));
+        } else if (term.kind() == Duration.BOUNDARY) {
+            if (!state.players.containsKey(term.participant())) throw new IllegalArgumentException("Unknown duration participant");
+            var boundary = new Boundary(term.participant(), term.edge());
+            expiry = new Expiry(boundary, Math.addExact(state.boundaries.getOrDefault(boundary, 0L), term.count()));
+        }
+        Set<Battle.Zone> zones = term.kind() == Duration.SOURCE ? term.sourceZones() : Set.of();
+        if (!zones.isEmpty() && !active(origin, zones)) return new ModifierResult(Outcome.SKIPPED, 0);
         long sequence = next();
-        put(new Modifier(sequence, sequence, source, target, property, operation, value,
-                duration == Duration.TURN_END ? state.turn : 0, null, state.cards.get(target).zone == Battle.Zone.PLAY_AREA, retainOnReturn));
+        put(new Modifier(sequence, sequence, source, target, property, operation, checked, expiry, null,
+                card.zone == Battle.Zone.PLAY_AREA, retain, zones, origin.form, origin.controller));
+        return new ModifierResult(Outcome.APPLIED, sequence);
     }
-    void expireTurn() {
-        state.modifierExpiryTurn = state.turn;
-        state.modifiers.values().removeIf(modifier -> modifier.expiresTurn() > 0 && modifier.expiresTurn() <= state.turn);
+    boolean remove(long id) {
+        work.step(); var modifier = state.modifiers.get(id);
+        if (modifier == null || modifier.key() != null) return false;
+        state.modifiers.remove(id); return true;
     }
-    private long next() { state.modifierSequence = Math.incrementExact(state.modifierSequence); return state.modifierSequence; }
+    List<Map<String, Object>> query(long target) {
+        requireCard(target); List<Map<String, Object>> result = new ArrayList<>();
+        for (var modifier : state.modifiers.values().stream().sorted(Comparator.comparingLong(Modifier::order).thenComparingLong(Modifier::sequence)).toList()) {
+            work.step(); if (modifier.target() != target) continue;
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("ref", new ProgramData.Reference(battle, ProgramData.Kind.MODIFIER, Long.toString(modifier.sequence())));
+            info.put("source", new ProgramData.Reference(battle, ProgramData.Kind.CARD, Long.toString(modifier.source())));
+            info.put("property", modifier.property().key()); info.put("operation", modifier.operation().name().toLowerCase(Locale.ROOT)); info.put("value", modifier.value());
+            info.put("provided", !modifier.sourceZones().isEmpty()); info.put("continuous", modifier.key() != null); info.put("retain_on_return", modifier.retainOnReturn());
+            if (modifier.expiry() != null) {
+                info.put("edge", modifier.expiry().boundary().edge().name().toLowerCase(Locale.ROOT));
+                info.put("participant", new ProgramData.Reference(battle, ProgramData.Kind.PARTICIPANT, modifier.expiry().boundary().participant().toString()));
+                info.put("remaining", Math.toIntExact(modifier.expiry().occurrence() - state.boundaries.getOrDefault(modifier.expiry().boundary(), 0L)));
+            }
+            result.add(Map.copyOf(info)); if (result.size() > 2048) throw new IllegalStateException("Modifier query limit exceeded");
+        }
+        return List.copyOf(result);
+    }
+    void boundary(Edge edge) {
+        var boundary = new Boundary(state.active, edge);
+        long occurrence = Math.incrementExact(state.boundaries.getOrDefault(boundary, 0L));
+        state.boundaries.put(boundary, occurrence);
+        state.modifiers.values().removeIf(modifier -> {
+            work.step(); return modifier.expiry() != null && modifier.expiry().boundary().equals(boundary) && modifier.expiry().occurrence() <= occurrence;
+        });
+        if (edge == Edge.TURN_END) state.modifierExpiryTurn = state.turn;
+    }
+    private long next() { return state.modifierSequence = Math.incrementExact(state.modifierSequence); }
+    private Card requireCard(long id) {
+        var card = state.cards.get(id); if (card == null) throw new IllegalArgumentException("Unknown property card"); return card;
+    }
     private void put(Modifier modifier) {
         if (!state.modifiers.containsKey(modifier.sequence()) && state.modifiers.size() >= 4096) throw new IllegalStateException("Modifier limit exceeded");
         state.modifiers.put(modifier.sequence(), modifier);
     }
-    private void validate(long target, Property property, boolean continuous) {
-        Card card = state.cards.get(target);
-        if (card == null || (continuous ? card.zone != Battle.Zone.PLAY_AREA
-                : card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.ASH || card.zone == Battle.Zone.DISCARD)) {
-            throw new IllegalArgumentException("Invalid modifier target");
-        }
-        if (property == Property.ATTACK) {
-            if (card.type() == CardDefinition.Type.HERO) throw new IllegalArgumentException("Hero has no intrinsic attack");
-        } else if (property == Property.MAXIMUM_HEALTH) {
-            if (card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO) throw new IllegalArgumentException("Health requires character");
-        } else throw new IllegalArgumentException("Modifier supports attack and maximum_health");
-    }
-    private static boolean active(Card card) {
-        if (card.zone != Battle.Zone.PLAY_AREA) return false;
-        return switch (card.type()) {
-            case CREATURE, HERO -> card.health > 0;
-            case WEAPON -> card.durability > 0;
-            case SPELL -> true;
-        };
-    }
-    private boolean reconcile() {
-        Map<Key, Modifier> previous = new HashMap<>();
-        for (Modifier modifier : state.modifiers.values()) {
-            work.step();
-            if (modifier.key() != null) previous.put(new Key(modifier.source(), modifier.target(), modifier.property(), modifier.key()), modifier);
-        }
-        for (Card source : state.cards.values()) {
-            if (!active(source)) source.continuousSince = 0;
-            else if (source.definition.programs().containsKey(CardDefinition.Hook.CONTINUOUS) && source.continuousSince == 0) source.continuousSince = next();
-        }
-        Map<Key, Modifier> expected = new LinkedHashMap<>();
-        var sources = state.cards.values().stream().filter(card -> active(card) && card.definition.programs().containsKey(CardDefinition.Hook.CONTINUOUS))
-                .sorted(Comparator.comparingLong(card -> card.continuousSince)).toList();
-        // Every source sees the same pass; no source's new descriptors are applied during these queries.
-        for (Card source : sources) {
-            work.step(); var player = state.players.get(source.controller);
-            var context = new Context(battle, source.controller, state.active, player.hero, source.id, null, null,
-                    "CONTINUOUS", player.resources(), Battle.visibleCards(state, source.controller), null, null, null, source.definition.data(), state.turn, state.stage, state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow());
-            String program = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
-            for (Continuous effect : runtime.continuous(content.programs().get(program), context, work)) {
-                Objects.requireNonNull(effect.operation());
-                work.step(); validate(effect.target(), effect.property(), true);
-                if (effect.key() == null || effect.key().isBlank() || effect.key().length() > 128) throw new IllegalArgumentException("Invalid continuous key");
-                Key key = new Key(source.id, effect.target(), effect.property(), effect.key());
-                Modifier old = previous.get(key);
-                long identity = old == null ? next() : old.sequence();
-                Modifier modifier = new Modifier(identity, old == null ? identity : old.order(), source.id, effect.target(), effect.property(),
-                        effect.operation(), effect.value(), 0, effect.key(), true, false);
-                if (expected.put(key, modifier) != null) throw new IllegalArgumentException("Duplicate continuous key/target/property");
-            }
-        }
-        if (previous.equals(expected)) return false;
-        state.modifiers.values().removeIf(modifier -> modifier.key() != null);
-        expected.values().forEach(this::put);
+    private boolean eligible(Card card, Property property) {
+        if (property.custom() && !fields.containsKey(property.name())) throw new IllegalArgumentException("Undeclared property: " + property.name());
+        if (property.equals(Property.HEALTH)) throw new IllegalArgumentException("Current health is an immediate resource, not a modifier");
+        if (card.zone == Battle.Zone.VOID) return false;
+        if (property.equals(Property.ATTACK)) return card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.WEAPON;
+        if (property.equals(Property.DURABILITY)) return card.type() == CardDefinition.Type.WEAPON;
+        if (property.equals(Property.MAXIMUM_HEALTH) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED) || property.equals(Property.TARGET_PRIORITY))
+            return card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE;
         return true;
     }
-    void refresh() {
-        Map<Long, Numbers> before = new LinkedHashMap<>();
-        Set<Long> lethal = new HashSet<>();
-        for (Card card : state.cards.values()) {
-            before.put(card.id, new Numbers(card.attack, card.maximumHealth, card.health));
-            if (card.zone == Battle.Zone.PLAY_AREA && card.health <= 0
-                    && (card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.HERO)) lethal.add(card.id);
+    private boolean bool(Property property) {
+        return property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED)
+                || property.custom() && fields.get(property.name()).type() == ProgramData.Type.BOOLEAN;
+    }
+    private Object check(Property property, Operation operation, Object value) {
+        Objects.requireNonNull(operation);
+        if (bool(property)) {
+            if (value instanceof Integer number && (number == 0 || number == 1)) value = number == 1;
+            if (!(value instanceof Boolean flag) || operation == Operation.ADD || operation != Operation.SET && !flag)
+                throw new IllegalArgumentException("Boolean property needs SET boolean or GRANT/DENY true");
+        } else if (property.equals(Property.ATTACK_MODE) || property.equals(Property.DEPARTURE)) {
+            if (operation != Operation.SET || !(value instanceof String text)) throw new IllegalArgumentException("Structural property needs SET string");
+            if (property.equals(Property.ATTACK_MODE)) CardDefinition.AttackMode.valueOf(text.toUpperCase(Locale.ROOT));
+            else CardDefinition.Departure.valueOf(text.toUpperCase(Locale.ROOT));
+            value = text.toLowerCase(Locale.ROOT);
+        } else {
+            if (operation == Operation.GRANT || operation == Operation.DENY) throw new IllegalArgumentException("Grant/deny needs a boolean property");
+            if (!property.custom() && !(value instanceof Integer)) throw new IllegalArgumentException("Numeric property needs integer");
+            if (operation == Operation.ADD && !(value instanceof Integer)) throw new IllegalArgumentException("ADD needs integer");
         }
+        if (property.custom()) {
+            var schema = new ProgramData.Schema(Map.of(property.name(), fields.get(property.name())));
+            value = schema.update(Map.of(), Map.of(property.name(), value), List.of()).get(property.name());
+            if (operation == Operation.ADD && fields.get(property.name()).type() != ProgramData.Type.INTEGER) throw new IllegalArgumentException("ADD needs integer property");
+        }
+        return ProgramData.freeze(value);
+    }
+    private static boolean active(Card card, Set<Battle.Zone> zones) {
+        if (card == null || !zones.contains(card.zone) || card.zone == Battle.Zone.VOID) return false;
+        if (card.zone != Battle.Zone.PLAY_AREA) return true;
+        return switch (card.type()) { case HERO, CREATURE -> card.health > 0; case WEAPON -> card.durability > 0; case SPELL -> true; };
+    }
+    private boolean linked(Modifier modifier) {
+        if (modifier.sourceZones().isEmpty()) return true;
+        Card source = state.cards.get(modifier.source());
+        return source != null && source.form == modifier.sourceForm() && source.controller.equals(modifier.sourceController()) && active(source, modifier.sourceZones());
+    }
+    private boolean reconcile() {
+        state.modifiers.values().removeIf(modifier -> {
+            work.step(); return state.cards.get(modifier.target()).zone == Battle.Zone.VOID || modifier.key() == null && !linked(modifier);
+        });
+        Map<Key, Modifier> previous = new HashMap<>();
+        for (var modifier : state.modifiers.values()) if (modifier.key() != null) previous.put(new Key(modifier.source(), modifier.target(), modifier.property(), modifier.key()), modifier);
+        var available = Set.of(Battle.Zone.PLAY_AREA, Battle.Zone.HAND, Battle.Zone.DRAW);
+        for (var source : state.cards.values()) {
+            if (!active(source, available)) source.continuousSince = 0;
+            else if (source.definition.programs().containsKey(CardDefinition.Hook.CONTINUOUS) && source.continuousSince == 0) source.continuousSince = next();
+        }
+        var sources = state.cards.values().stream().filter(card -> active(card, available) && card.definition.programs().containsKey(CardDefinition.Hook.CONTINUOUS))
+                .sorted(Comparator.comparingLong(card -> card.continuousSince)).toList();
+        Map<Key, Modifier> expected = new LinkedHashMap<>();
+        for (var source : sources) {
+            work.step(); var player = state.players.get(source.controller); String resource = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
+            var context = new Context(battle, source.controller, state.active, player.hero, source.id, null, null, "CONTINUOUS", player.resources(),
+                    Battle.ruleCards(state, source.controller), null, null, null, source.definition.data(), state.turn, state.stage,
+                    state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, source.controller, true),
+                    state.programs.read(source.id, source.form, content.programs().get(resource), runtime, work));
+            try {
+                for (var effect : runtime.continuous(content.programs().get(resource), context, work)) {
+                    work.step(); var target = requireCard(effect.target());
+                    if (effect.sourceZones().isEmpty() || !available.containsAll(effect.sourceZones())) throw new IllegalArgumentException("Continuous source zones must be play_area/hand/draw");
+                    if (!active(source, effect.sourceZones()) || !eligible(target, effect.property())) continue;
+                    if (effect.key() == null || effect.key().isBlank() || effect.key().length() > 128) throw new IllegalArgumentException("Invalid continuous key");
+                    var key = new Key(source.id, target.id, effect.property(), effect.key()); var old = previous.get(key);
+                    long identity = old == null ? next() : old.sequence();
+                    var modifier = new Modifier(identity, old == null ? identity : old.order(), source.id, target.id, effect.property(), effect.operation(),
+                            check(effect.property(), effect.operation(), effect.value()), null, effect.key(), target.zone == Battle.Zone.PLAY_AREA, false,
+                            effect.sourceZones(), source.form, source.controller);
+                    if (expected.put(key, modifier) != null) throw new IllegalArgumentException("Duplicate continuous key/target/property");
+                }
+            } catch (RuntimeException failure) { throw new IllegalStateException("Continuous source=" + source.id + " program=" + resource + ": " + failure.getMessage(), failure); }
+        }
+        if (previous.equals(expected)) return false;
+        state.modifiers.values().removeIf(modifier -> modifier.key() != null); expected.values().forEach(this::put); return true;
+    }
+    static Map<String, Object> values(Card card) {
+        Map<String, Object> values = new LinkedHashMap<>(card.properties);
+        values.put("attack", card.attack); values.put("maximum_health", card.maximumHealth); values.put("health", card.health);
+        values.put("cost", card.cost); values.put("durability", card.durability); values.put("target_priority", card.targetPriority);
+        values.put("attack_mode", card.attackMode.name().toLowerCase(Locale.ROOT)); values.put("departure", card.departure.name().toLowerCase(Locale.ROOT));
+        values.put("attack_allowed", card.attackAllowed); values.put("entry_attack_allowed", card.entryAttackAllowed); return Map.copyOf(values);
+    }
+    void refresh() {
+        Map<Long, Map<String, Object>> before = new LinkedHashMap<>(); Set<Long> lethal = new HashSet<>();
+        for (var card : state.cards.values()) { work.step(); before.put(card.id, values(card)); if (lethal(card)) lethal.add(card.id); }
         boolean stable = false;
         for (int pass = 0; pass < 32; pass++) {
-            work.step(); boolean descriptorsChanged = reconcile();
-            Map<Long, ArrayList<Modifier>> ordered = new HashMap<>();
-            for (Modifier modifier : state.modifiers.values().stream().sorted(Comparator.comparingLong(Modifier::order).thenComparingLong(Modifier::sequence)).toList()) {
+            work.step(); boolean descriptorsChanged = reconcile(), numbersChanged = false;
+            Map<Long, List<Modifier>> ordered = new HashMap<>();
+            for (var modifier : state.modifiers.values().stream().sorted(Comparator.comparingLong(Modifier::order).thenComparingLong(Modifier::sequence)).toList()) {
                 work.step(); ordered.computeIfAbsent(modifier.target(), ignored -> new ArrayList<>()).add(modifier);
             }
-            boolean numbersChanged = false;
-            for (Card card : state.cards.values()) {
-                work.step(); int attack = card.definition.attack(), maximum = card.definition.maxHealth();
-                var applied = ordered.get(card.id);
-                if (applied != null) for (Modifier modifier : applied) {
-                    work.step();
-                    if (modifier.property() == Property.ATTACK) attack = apply(attack, modifier);
-                    else maximum = apply(maximum, modifier);
+            for (var card : state.cards.values()) {
+                work.step(); if (card.zone == Battle.Zone.VOID) continue;
+                Map<String, Object> calculated = new LinkedHashMap<>(card.definition.properties().initial());
+                calculated.putAll(Map.of("attack", card.definition.attack(), "maximum_health", card.definition.maxHealth(), "cost", card.definition.cost(),
+                        "durability", card.definition.durability(), "target_priority", 0, "attack_allowed", true, "entry_attack_allowed", false));
+                calculated.put("attack_mode", card.definition.attackMode().name().toLowerCase(Locale.ROOT)); calculated.put("departure", card.definition.departure().name().toLowerCase(Locale.ROOT));
+                Set<String> grants = new HashSet<>(), denials = new HashSet<>();
+                for (var modifier : ordered.getOrDefault(card.id, List.of())) {
+                    work.step(); String key = modifier.property().key();
+                    if (modifier.operation() == Operation.GRANT) grants.add(key);
+                    else if (modifier.operation() == Operation.DENY) denials.add(key);
+                    else {
+                        Object base = calculated.get(key);
+                        Object value = modifier.operation() == Operation.SET ? modifier.value() : Math.addExact(base == null ? 0 : (Integer) base, (Integer) modifier.value());
+                        if (key.equals("cost") || key.equals("target_priority")) value = Math.max(0, (Integer) value);
+                        calculated.put(key, value);
+                    }
                 }
-                maximum = Math.max(0, maximum);
-                Numbers baseline = before.get(card.id);
-                int health = maximum > baseline.maximum() && baseline.health() > 0
-                        ? Math.addExact(baseline.health(), maximum - baseline.maximum()) : Math.min(baseline.health(), maximum);
-                if (lethal.contains(card.id)) health = Math.min(0, baseline.health());
-                if (card.zone == Battle.Zone.PLAY_AREA && health <= 0
-                        && (card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.HERO)) lethal.add(card.id);
-                numbersChanged |= attack != card.attack || maximum != card.maximumHealth || health != card.health;
-                card.attack = attack; card.maximumHealth = maximum; card.health = health;
+                for (String key : grants) calculated.put(key, true);
+                for (String key : denials) calculated.put(key, false);
+                Map<String, Object> old = values(card), baseline = before.get(card.id);
+                card.attack = (Integer) calculated.remove("attack"); card.maximumHealth = Math.max(0, (Integer) calculated.remove("maximum_health"));
+                card.cost = (Integer) calculated.remove("cost"); card.durability = (Integer) calculated.remove("durability"); card.targetPriority = (Integer) calculated.remove("target_priority");
+                card.attackMode = CardDefinition.AttackMode.valueOf(((String) calculated.remove("attack_mode")).toUpperCase(Locale.ROOT));
+                card.departure = CardDefinition.Departure.valueOf(((String) calculated.remove("departure")).toUpperCase(Locale.ROOT));
+                card.attackAllowed = (Boolean) calculated.remove("attack_allowed"); card.entryAttackAllowed = (Boolean) calculated.remove("entry_attack_allowed");
+                if (calculated.size() > 64) throw new IllegalStateException("Card property count exceeded"); card.properties = ProgramData.record(calculated);
+                int maximum = (Integer) baseline.get("maximum_health"), health = (Integer) baseline.get("health");
+                card.health = card.maximumHealth > maximum && health > 0 ? Math.addExact(health, card.maximumHealth - maximum) : Math.min(health, card.maximumHealth);
+                if (lethal.contains(card.id)) card.health = Math.min(0, health);
+                if (lethal(card)) lethal.add(card.id);
+                numbersChanged |= !old.equals(values(card));
             }
             if (!descriptorsChanged && !numbersChanged) { stable = true; break; }
         }
-        if (!stable) throw new IllegalStateException("Continuous effects did not converge");
-        for (Card card : state.cards.values()) {
-            Numbers old = before.get(card.id);
-            if (old.attack() != card.attack || old.maximum() != card.maximumHealth || old.health() != card.health)
-                changed.accept(card, Map.of("attack", old.attack(), "maximum_health", old.maximum(), "health", old.health()));
-        }
+        if (!stable) throw new IllegalStateException("Property reconciliation did not converge in 32 passes; sources=" + state.cards.values().stream()
+                .filter(card -> card.continuousSince != 0).map(card -> card.id + ":" + card.definition.programs().get(CardDefinition.Hook.CONTINUOUS)).toList());
+        for (var card : state.cards.values()) if (!before.get(card.id).equals(values(card))) changed.accept(card, before.get(card.id));
     }
-    void resetSource(long source) {
-        state.modifiers.values().removeIf(modifier -> modifier.source() == source && modifier.key() != null);
+    private static boolean lethal(Card card) { return card.zone == Battle.Zone.PLAY_AREA && (card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE) && card.health <= 0; }
+    void resetSource(long source) { resetSource(source, true); }
+    void resetSource(long source, boolean endLinks) {
+        state.modifiers.values().removeIf(modifier -> modifier.source() == source && (modifier.key() != null || endLinks && !modifier.sourceZones().isEmpty()));
         state.cards.get(source).continuousSince = 0;
     }
     void returned(long target) {
-        resetSource(target);
-        state.modifiers.values().removeIf(modifier -> modifier.target() == target && (modifier.key() != null || modifier.onBoard() && !modifier.retainOnReturn()));
+        resetSource(target); state.modifiers.values().removeIf(modifier -> modifier.target() == target && (modifier.key() != null || modifier.onBoard() && !modifier.retainOnReturn()));
     }
-    void transformed(long target) {
-        resetSource(target); state.modifiers.values().removeIf(modifier -> modifier.target() == target);
-    }
-    void copyTo(long source, long target, boolean board) {
-        for (Modifier old : java.util.List.copyOf(state.modifiers.values())) {
+    void transformed(long target) { resetSource(target); state.modifiers.values().removeIf(modifier -> modifier.target() == target); }
+    Map<Long, Long> copyTo(long source, long target, boolean board) {
+        Map<Long, Long> ids = new LinkedHashMap<>();
+        for (var old : List.copyOf(state.modifiers.values())) {
             work.step(); if (old.target() != source) continue;
-            long sequence = next(); put(new Modifier(sequence, old.order(), old.key() == null && old.source() == source ? target : old.source(), target, old.property(), old.operation(), old.value(),
-                    old.expiresTurn(), old.key(), board && old.onBoard(), old.retainOnReturn()));
+            boolean self = old.source() == source; long sequence = next(); var copy = state.cards.get(target);
+            put(new Modifier(sequence, old.order(), self ? target : old.source(), target, old.property(), old.operation(), old.value(), old.expiry(), old.key(),
+                    board && old.onBoard(), old.retainOnReturn(), old.sourceZones(), self ? copy.form : old.sourceForm(), self ? copy.controller : old.sourceController()));
+            ids.put(old.sequence(), sequence);
         }
-    }
-    private static int apply(int value, Modifier modifier) {
-        return modifier.operation() == Operation.SET ? modifier.value() : Math.addExact(value, modifier.value());
+        return Map.copyOf(ids);
     }
 }

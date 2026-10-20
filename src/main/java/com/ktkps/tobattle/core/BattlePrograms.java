@@ -10,7 +10,9 @@ import java.util.UUID;
 final class BattlePrograms {
     @FunctionalInterface interface Task { void run(BattleExecution execution); }
     record Scheduled(long parent, long reactionBoundary, Task task) {}
-    record Key(long source, long form, String program) {}
+    record Key(long source, long form, String program, String binding) {
+        Key(long source, long form, String program) { this(source, form, program, ""); }
+    }
     record Instance(long id, ProgramData.Schema schema, long revision, Map<String, Object> values, Map<String, Object> outside) {}
     record Frame(long id, long parent, long program, long source, UUID actor, String resource,
                  String trigger, Long sacrificed, Long target, BattleSignal event, Battle.CardView lastKnown,
@@ -47,7 +49,10 @@ final class BattlePrograms {
         tasks.addAll(after, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, -1, task)).toList());
     }
     Instance instance(long source, long form, BattleContent.Program program, EffectRuntime runtime, EffectRuntime.Work work) {
-        Key key = new Key(source, form, program.id());
+        return instance(source, form, program, runtime, work, "");
+    }
+    Instance instance(long source, long form, BattleContent.Program program, EffectRuntime runtime, EffectRuntime.Work work, String binding) {
+        Key key = new Key(source, form, program.id(), binding);
         Instance instance = instances.get(key);
         if (instance == null) {
             if (instances.size() >= 1024) throw new IllegalStateException("Program instance limit exceeded");
@@ -57,6 +62,10 @@ final class BattlePrograms {
             instances.put(key, instance);
         }
         return instance;
+    }
+    Map<String, Object> read(long source, long form, BattleContent.Program resource, EffectRuntime runtime, EffectRuntime.Work work) {
+        var existing = instances.get(new Key(source, form, resource.id()));
+        return existing == null ? runtime.schema(resource, work).initial() : existing.values();
     }
     Instance instance(long id) {
         return instances.values().stream().filter(instance -> instance.id() == id).findFirst().orElseThrow();
@@ -87,7 +96,7 @@ final class BattlePrograms {
             if (instances.size() >= 1024) throw new IllegalStateException("Program instance limit exceeded");
             var old = entry.getValue(); long id = ++nextInstance;
             var outside = onBoard ? old.outside() : old.values(); budget(ProgramData.weight(old.values()) + ProgramData.weight(outside));
-            instances.put(new Key(target, 0, entry.getKey().program()), new Instance(id, old.schema(), old.revision(), old.values(), outside));
+            instances.put(new Key(target, 0, entry.getKey().program(), entry.getKey().binding()), new Instance(id, old.schema(), old.revision(), old.values(), outside));
             ids.put(old.id(), id);
         }
         return Map.copyOf(ids);
