@@ -206,7 +206,7 @@ final class CompositionTests {
             }
         });
         c.run("command: stale revision never changes state", () -> {
-            try(var f=new BattleFixture(content)) {f.applied(f.battle.grab(A,f.view(A).hero(),0));long revision=f.battle.revision();
+            try(var f=new BattleFixture(content)) {f.applied(f.battle.sacrifice(A,f.find(A,"tobattle:basic_energy",Battle.Zone.HAND),0));long revision=f.battle.revision();
                 equal(Battle.Status.REFUSED,f.battle.endTurn(A,0).status());equal(revision,f.battle.revision());equal(A,f.view(A).activePlayer());}
         });
     }

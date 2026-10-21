@@ -119,7 +119,6 @@ final class BattleCards {
         if (!preserveEffects) {
             execution.modifiers.returned(id); execution.triggers.returned(id); state.programs.returned(id, card.form);
         }
-        if (card.holder != null) execution.release(card, "RETURN");
         var moved = execution.move(card, Battle.Zone.HAND, "RETURN");
         execution.modifiers.refresh(); card.health = card.maximumHealth;
         execution.cardEvent(card, "card_returned", Map.of("card", Long.toString(id)));
@@ -142,7 +141,6 @@ final class BattleCards {
             if (!capacity(card.controller, card.type(), id)) return skipped(id, "creature_limit");
             placeOnBoard(card, null);
         } else {
-            if (card.holder != null) execution.release(card, "CARD_LEFT_BOARD");
             var moved = execution.move(card, destination, cause);
             if (top && card.zone != Battle.Zone.VOID) zones.top(card);
             execution.cardEvent(card, "card_view_changed", Map.of("card", Long.toString(id)));
@@ -155,7 +153,6 @@ final class BattleCards {
         if (face(card) || card.zone == Battle.Zone.VOID) return skipped(id, "protected_card");
         if (card.controller.equals(controller)) return applied(card);
         if (card.zone == Battle.Zone.PLAY_AREA && !capacity(controller, card.type(), id)) return skipped(id, "creature_limit");
-        if (card.holder != null) execution.release(card, "CONTROLLER_CHANGED");
         UUID previous = card.controller; card.controller = controller; zones.place(card, card.zone); execution.modifiers.resetSource(id); execution.triggers.reactivate(id);
         if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
         if (card.zone == Battle.Zone.HAND && zones.admit(controller, card.zone, id) == Battle.Zone.VOID) execution.depart(card, Battle.Zone.VOID, "HAND_OVERFLOW");
@@ -169,7 +166,6 @@ final class BattleCards {
         if (card.zone == Battle.Zone.VOID) return skipped(id, "terminal_zone");
         if (face(card) && template.type() != Type.HERO) return skipped(id, "hero_type_required");
         if (card.zone == Battle.Zone.PLAY_AREA && !capacity(card.controller, template.type(), id)) return skipped(id, "creature_limit");
-        if (card.holder != null) execution.release(card, "TRANSFORM");
         String previous = card.definition.id(); execution.triggers.transformed(id); execution.modifiers.transformed(id);
         card.form++; card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
         card.attackMode = template.attackMode(); card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;

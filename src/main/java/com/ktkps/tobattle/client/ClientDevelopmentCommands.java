@@ -1,9 +1,7 @@
 package com.ktkps.tobattle.client;
 
 import com.ktkps.tobattle.core.Battle;
-import com.ktkps.tobattle.core.BoardGeometry;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -15,7 +13,6 @@ public final class ClientDevelopmentCommands {
     private ClientDevelopmentCommands() {}
     public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("tobattle_client")
-                .then(Commands.literal("open").executes(context -> { ToBattleClient.openTable(); return 1; }))
                 .then(Commands.literal("state").executes(context -> state(context.getSource())))
                 .then(Commands.literal("sync").executes(context -> run(context.getSource(), () -> connection().synchronize())))
                 .then(Commands.literal("retry").executes(context -> run(context.getSource(), () -> connection().retry())))
@@ -23,18 +20,7 @@ public final class ClientDevelopmentCommands {
                         .executes(context -> run(context.getSource(), () -> connection().send(Action.PLAY, LongArgumentType.getLong(context, "card"), null)))))
                 .then(Commands.literal("sacrifice").then(Commands.argument("card", LongArgumentType.longArg(1))
                         .executes(context -> run(context.getSource(), () -> connection().send(Action.SACRIFICE, LongArgumentType.getLong(context, "card"), null)))))
-                .then(Commands.literal("end").executes(context -> run(context.getSource(), () -> connection().send(Action.END_TURN, 0, null))))
-                .then(Commands.literal("grab").then(Commands.argument("card", LongArgumentType.longArg(1))
-                        .executes(context -> run(context.getSource(), () -> connection().send(Action.GRAB, LongArgumentType.getLong(context, "card"), null)))))
-                .then(Commands.literal("release").then(Commands.argument("card", LongArgumentType.longArg(1))
-                        .executes(context -> run(context.getSource(), () -> connection().send(Action.RELEASE, LongArgumentType.getLong(context, "card"), null)))))
-                .then(Commands.literal("move").then(Commands.argument("card", LongArgumentType.longArg(1))
-                        .then(Commands.argument("x", DoubleArgumentType.doubleArg(-512, 512))
-                                .then(Commands.argument("y", DoubleArgumentType.doubleArg(-512, 512))
-                                        .then(Commands.argument("angle", DoubleArgumentType.doubleArg(-360, 360))
-                                                .executes(context -> run(context.getSource(), () -> connection().send(Action.MOVE,
-                                                        LongArgumentType.getLong(context, "card"), new BoardGeometry.Pose(DoubleArgumentType.getDouble(context, "x"),
-                                                                DoubleArgumentType.getDouble(context, "y"), DoubleArgumentType.getDouble(context, "angle")))))))))));
+                .then(Commands.literal("end").executes(context -> run(context.getSource(), () -> connection().send(Action.END_TURN, 0, null)))));
     }
     private static ClientBattleConnection connection() { return ToBattleClient.CONNECTION; }
     private static int run(CommandSourceStack source, Runnable action) {
@@ -52,7 +38,7 @@ public final class ClientDevelopmentCommands {
             Battle.CardView card = object.confirmed();
             if (card == null) continue;
             if (card.visibleDefinition() != null) source.sendSuccess(() -> Component.literal("Карта " + card.id() + " " + card.zone()
-                    + " " + card.visibleDefinition() + " " + card.visibleStats() + " " + card.pose() + " holder=" + card.holder()), false);
+                    + " " + card.visibleDefinition() + " " + card.visibleStats() + " " + card.pose()), false);
         }
         return 1;
     }

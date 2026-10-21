@@ -30,12 +30,20 @@ final class BattleChoices {
     }
     static void open(BattleExecution e, long execution, EffectRuntime.Choice spec, Completion completion, String expiration) {
         if (!e.state.players.containsKey(spec.participant())) throw new IllegalArgumentException("Unknown choice participant");
-        var pending = new Pending(spec, capture(e, spec.options()), completion, expiration);
+        var candidates = capture(e, spec.options());
+        var participant = spec.participant();
+        // Revealing a previously hidden face cannot be undone by cancelling the decision.
+        boolean disclosure = spec.reveal() && spec.options().stream().anyMatch(ref ->
+                ref.kind() == ProgramData.Kind.DEFINITION || ref.kind() == ProgramData.Kind.CARD
+                        && !e.state.cards.get(Long.parseLong(ref.identity())).faceVisibleTo(participant));
+        if (disclosure && spec.cancelable()) spec = new EffectRuntime.Choice(spec.participant(), spec.prompt(), spec.options(),
+                spec.minimum(), spec.maximum(), spec.ordered(), false, spec.reveal(), spec.timeoutTicks());
+        var pending = new Pending(spec, candidates, completion, expiration);
         if (spec.options().size() < spec.minimum() || spec.options().isEmpty() || spec.maximum() == 0) {
             completion.complete(e, List.of(), "skipped"); return;
         }
         e.state.programs.waiting = new BattlePrograms.Waiting(UUID.randomUUID(), execution, spec.participant(), spec.prompt(), e.state.stage, pending);
-        e.releaseHolds(null, "CHOICE_WAIT"); e.stage(Battle.Stage.WAITING);
+        e.stage(Battle.Stage.WAITING);
     }
     static String validate(Pending pending, List<Integer> selected, boolean cancel) {
         if (cancel) return pending.spec().cancelable() && selected.isEmpty() ? null : "choice_cancel_forbidden";

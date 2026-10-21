@@ -31,7 +31,7 @@ final class TurnFlow {
         execution.schedule(e -> {
             e.schedule(next -> next.turnStep("attacks", true), next -> new TurnFlow(next).nextAttack()); e.stage(Battle.Stage.ATTACKS);
         });
-        execution.releaseHolds(null, "TURN_END");
+
         execution.stage(Battle.Stage.END_LOCK);
     }
     private void nextAttack() {

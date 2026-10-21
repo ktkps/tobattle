@@ -50,7 +50,8 @@ final class KernelTests {
                 var wait=f.battle.pending(); equal(Battle.Stage.WAITING,f.view(A).stage());
                 long hand=f.view(A).cards().stream().filter(card->card.controller().equals(A)&&card.zone()==Battle.Zone.HAND).count();
                 equal(Battle.Status.REFUSED,f.battle.endTurn(A,f.battle.revision()).status());
-                equal(Battle.Status.REFUSED,f.battle.grab(B,f.view(A).hero(),f.battle.revision()).status());
+                f.battle.arrange(java.util.Map.of(f.view(A).hero(),new com.ktkps.tobattle.core.BoardGeometry.Pose(20,30,0)));
+                equal(Battle.Stage.WAITING,f.view(A).stage());
                 equal(Battle.Status.REFUSED,f.battle.choose(B,wait.token(),f.battle.revision(),List.of(0),false).status());
                 f.applied(f.battle.choose(A,wait.token(),f.battle.revision(),List.of(0),false));
                 equal(hand,f.view(A).cards().stream().filter(card->card.controller().equals(A)&&card.zone()==Battle.Zone.HAND).count());
@@ -92,7 +93,7 @@ final class KernelTests {
                 f.play(A,"tobattle_catalog:club"); f.play(A,"tobattle_catalog:quiet");
                 equal(4,f.card(A,f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA)).visibleStats().attack());
                 equal(4,f.card(A,f.find(A,"tobattle_catalog:quiet",Battle.Zone.PLAY_AREA)).visibleStats().attack());
-                f.applied(f.battle.grab(A,f.view(A).hero(),f.battle.revision()));
+                f.battle.arrange(java.util.Map.of(f.view(A).hero(),new com.ktkps.tobattle.core.BoardGeometry.Pose(20,30,0)));
                 equal(4,f.card(A,f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA)).visibleStats().attack());
             }
         });

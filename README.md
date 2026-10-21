@@ -15,19 +15,40 @@ A datapack-driven CCG platform for Minecraft 1.21.1 on NeoForge, under developme
 
     .\gradlew.bat runClient
 
-## Mod development
+## Current development state — 22 October 2026
 
-The working code is in src/main: a Minecraft-independent battle kernel, datapack card definitions, a Lua effect adapter, and operator-only development commands registered by the mod entry point.
+`main` contains the current battle platform **without a battle interface**. The eight kernel blocks,
+Lua mechanics, generated external datapack, game commands, recipient-filtered snapshots and stable
+client card identities are retained. No battle screen opens; there is no board renderer, physics,
+custom camera, seating or battle hotkey. Both IDE development clients and the server run remain available.
 
-See [the development plan and current status](docs/MOD_DEVELOPMENT.md), [the datapack contract](docs/DATAPACK_RUNTIME.md) and [the network protocol](docs/NETWORK_PROTOCOL.md). In a development world with two players, an operator starts a session using `/tobattle dev start <opponent>`. Participants can then use `/tobattle_client state`, `play <card-id>`, `sacrifice <card-id>`, `grab <card-id>`, `move <card-id> <x> <y> <angle>`, `release <card-id>`, `end`, `sync` and `retry` under that client prefix. Operator commands use the same session dispatcher.
+The complete 3D tabletop implementation is preserved in the separate GitHub branch
+[`codex/3d-table`](https://github.com/ktkps/tobattle-1.21.1-neoforge/tree/codex/3d-table),
+commit `bd8c9ff`. It is not merged into `main`. The earlier legacy project remains on
+`lgecy-1.21.1-neoforge`. History was retained; no force push is needed.
 
-The basic turn supports targeted and untargeted play, payment, drawing, automatic combat, death, cleanup and outcomes. Card effects are supplied by datapack Lua, including the sample creature's permission to attack on entry. Networking supports revision checks, duplicate request protection, filtered facts, authoritative card grabs and per-player snapshot recovery. The confirmed client model preserves card objects across zone changes.
+The next step is [the interface concept](docs/UI_CONCEPT.md): a readable 2D battle view with both hands
+in the interface, minimal persistent controls and a deliberate animation sequence. This is a design
+brief; no replacement interface has been implemented.
 
-The [first graphical table](docs/CLIENT_TABLE.md) opens automatically after session creation and can be reopened with B or `/tobattle_client open`. Drag a hand card onto the field to play, or onto the sacrifice area; hold board cards to move and use the mouse wheel to rotate. The UI includes zone browsing, authoritative target hints and basic movement/combat/departure presentation. Card names and descriptions come from permitted datapack metadata. Networking uses protocol 8, with server-owned choices and per-viewer hidden-card projection.
+The working code is in `src/main`: a Minecraft-independent battle kernel, JSON content, a bounded Lua
+adapter, authoritative sessions and transport. See [development status](docs/MOD_DEVELOPMENT.md),
+[the datapack contract](docs/DATAPACK_RUNTIME.md) and [network protocol 20](docs/NETWORK_PROTOCOL.md).
+The author API is still **1**, the standard ZIP version is still **9**. Card mechanics remain datapack content.
 
-The eight kernel blocks are implemented: stateful Lua continuations, subscriptions, card lifecycles, modifier terms, action transformations/reservations, choices and scripted play, shared combat and composition, and the author API contract. 120 automated platform scenarios and 4 real-server GameTests pass. Two-window visual/input acceptance remains pending; see [the single overall acceptance plan](docs/PLATFORM_ACCEPTANCE.md). Artwork/models/audio, collection, persistence and Minecraft outcome integration are separate stages. Repeat automated checks with `gradlew platformAcceptance` and `gradlew runAcceptanceServer`; see [the results](docs/ACCEPTANCE_RESULTS.md). Run `/tobattle dev validate` to preflight resources and `/tobattle dev start <opponent> tobattle_lab:composition` for the new composition deck. [Deck coverage](docs/CARD_COVERAGE.md) distinguishes implemented datapack content from unresolved design.
+Diagnostic entry points are `/tobattle dev validate`, `/tobattle dev start <opponent> [deck]` and
+`/tobattle dev reset`. Client diagnostics remain under `/tobattle_client`: `state`, `play`, `sacrifice`,
+`end`, `sync` and `retry`. They do not open a GUI. The new interface will supply normal player input;
+command diagnostics do not constitute a playable end-user interface.
 
-The [game rules](docs/СПЕЦИФИКАЦИЯ_ПРАВИЛ_И_ДВИЖКА.md) and [planned decks](docs/колоды.md) are tracked alongside the code. This repository starts a new history from the current platform implementation; the previous project is retained on the `lgecy-1.21.1-neoforge` branch.
+A clean compilation of main and the existing diagnostic source sets, and JAR creation, succeeded after
+presentation removal. No test tasks or game clients were run for this change. The historical
+[120 platform scenarios and 4 server GameTests](docs/ACCEPTANCE_RESULTS.md) describe the 20 October
+baseline; they are not a new regression result. Test tasks remain available for an explicitly requested run.
+
+The [rules](docs/СПЕЦИФИКАЦИЯ_ПРАВИЛ_И_ДВИЖКА.md), [planned decks](docs/колоды.md) and
+[deck coverage](docs/CARD_COVERAGE.md) remain the content references. The old GUI notes are historical.
+Collection, persistence and Minecraft health/outcome integration remain separate work.
 
 ## Historical Lua experiment
 

@@ -9,7 +9,6 @@ import com.ktkps.tobattle.network.BattleProtocol.Action;
 import com.ktkps.tobattle.network.BattleProtocol.Ack;
 import com.ktkps.tobattle.network.BattleProtocol.Result;
 import com.ktkps.tobattle.scripting.LuaEffectRuntime;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -41,17 +40,6 @@ public final class DevelopmentCommands {
                         .then(Commands.literal("play").then(Commands.argument("card", LongArgumentType.longArg(1))
                                 .executes(context -> perform(context, Action.PLAY, LongArgumentType.getLong(context, "card"), null))))
                         .then(Commands.literal("end").executes(context -> perform(context, Action.END_TURN, 0, null)))
-                        .then(Commands.literal("grab").then(Commands.argument("card", LongArgumentType.longArg(1))
-                                .executes(context -> perform(context, Action.GRAB, LongArgumentType.getLong(context, "card"), null))))
-                        .then(Commands.literal("release").then(Commands.argument("card", LongArgumentType.longArg(1))
-                                .executes(context -> perform(context, Action.RELEASE, LongArgumentType.getLong(context, "card"), null))))
-                        .then(Commands.literal("move").then(Commands.argument("card", LongArgumentType.longArg(1))
-                                .then(Commands.argument("x", DoubleArgumentType.doubleArg(-512, 512))
-                                        .then(Commands.argument("y", DoubleArgumentType.doubleArg(-512, 512))
-                                                .then(Commands.argument("angle", DoubleArgumentType.doubleArg(-360, 360))
-                                                        .executes(context -> perform(context, Action.MOVE, LongArgumentType.getLong(context, "card"),
-                                                                new BoardGeometry.Pose(DoubleArgumentType.getDouble(context, "x"),
-                                                                        DoubleArgumentType.getDouble(context, "y"), DoubleArgumentType.getDouble(context, "angle")))))))))
                         .then(Commands.literal("reset").executes(DevelopmentCommands::reset))));
     }
     private static int start(CommandContext<CommandSourceStack> context, ResourceLocation deckId) throws CommandSyntaxException {
@@ -93,7 +81,7 @@ public final class DevelopmentCommands {
         for (Battle.CardView card : view.cards()) {
             if (card.zone() == Battle.Zone.PLAY_AREA || card.zone() == Battle.Zone.HAND && card.visibleDefinition() != null) {
                 source.sendSuccess(() -> Component.literal("Карта " + card.id() + " " + card.zone() + ": " + card.visibleDefinition()
-                        + " owner=" + card.controller() + " " + card.visibleStats() + " " + card.pose() + " holder=" + card.holder()), false);
+                        + " owner=" + card.controller() + " " + card.visibleStats() + " " + card.pose()), false);
             }
         }
         return 1;

@@ -100,7 +100,6 @@ public final class ClientBattleConnection {
     public void tick() {
         if (Minecraft.getInstance().getConnection() == null) return;
         long now = System.nanoTime();
-        if (state.takePresentationSync()) { needsSync = true; state.unavailable(); }
         if (assembly != null && now - assemblyAt > TimeUnit.SECONDS.toNanos(10)) {
             clearAssembly(); state.unavailable(); needsSync = true;
         }

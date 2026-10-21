@@ -28,7 +28,7 @@ public final class Battle {
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
                         boolean attackReady, boolean attackSkipped) {}
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
-                           BoardGeometry.Pose pose, UUID holder, Face face, Long attackTarget) {}
+                           BoardGeometry.Pose pose, Face face, Long attackTarget) {}
     public record Face(String name, String description, int cost) {}
     public record ChoiceOption(int index, long card, Face face, Stats stats) {}
     public record ChoiceView(UUID token, String prompt, int minimum, int maximum, boolean ordered,
@@ -129,30 +129,21 @@ public final class Battle {
                 || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO) {
             return refusal("not_an_allied_character");
         }
-        if (card.holder != null) return refusal("card_already_held");
         BattleCombat combat = new BattleCombat(state);
         if (!combat.attackSkipped(card) && !combat.readyToAttack(card)) return refusal("attack_not_ready");
         return accept(execution -> execution.toggleAttackSkip(execution.state.cards.get(cardId)));
     }
 
-    /** Both participants can arrange board cards in the active stage; ownership is not a movement lock. */
-    public Transition grab(UUID actor, long cardId, long expectedRevision) {
-        checkThread(); String error = boardCommand(actor, cardId, expectedRevision);
-        if (error != null) return refusal(error);
-        BattleState.Card card = state.cards.get(cardId);
-        if (card.holder != null) return refusal("card_already_held");
-        if (state.cards.values().stream().anyMatch(other -> actor.equals(other.holder))) return refusal("another_card_held");
-        return accept(execution -> {
-            execution.state.cards.get(cardId).holder = actor;
-            execution.publicEvent("card_grabbed", Map.of("card", Long.toString(cardId), "actor", actor.toString()));
+    /** Trusted board-layout port. The host supplies positions; the kernel owns spatial attack rules. */
+    public void arrange(Map<Long, BoardGeometry.Pose> positions) {
+        checkThread();
+        if (!tableMovementAllowed()) return;
+        positions.forEach((id, pose) -> {
+            var card = state.cards.get(id);
+            if (card != null && card.zone == Zone.PLAY_AREA) card.pose = Objects.requireNonNull(pose);
         });
     }
-    public Transition release(UUID actor, long cardId, long expectedRevision) {
-        checkThread(); String error = boardCommand(actor, cardId, expectedRevision);
-        if (error != null) return refusal(error);
-        if (!actor.equals(state.cards.get(cardId).holder)) return refusal("card_not_held_by_actor");
-        return accept(execution -> execution.release(execution.state.cards.get(cardId), "RELEASE"));
-    }
+    public boolean tableMovementAllowed() {checkThread();return state.rulesStage()==Stage.ACTIVE;}
     /** Surrender is permitted regardless of whose turn it is. */
     public Transition surrender(UUID actor, long expectedRevision) {
         checkThread();
@@ -170,18 +161,6 @@ public final class Battle {
         UUID winner = state.players.keySet().stream().filter(player -> !player.equals(actor)).findFirst().orElseThrow();
         return accept(execution -> execution.finish(winner, false, reason));
     }
-    public Transition move(UUID actor, long cardId, BoardGeometry.Pose pose, long expectedRevision) {
-        checkThread(); Objects.requireNonNull(pose);
-        String error = boardCommand(actor, cardId, expectedRevision);
-        if (error != null) return refusal(error);
-        if (!actor.equals(state.cards.get(cardId).holder)) return refusal("card_not_held_by_actor");
-        return accept(execution -> {
-            execution.state.cards.get(cardId).pose = pose;
-            execution.publicEvent("card_moved", Map.of("card", Long.toString(cardId), "actor", actor.toString(),
-                    "x", Double.toString(pose.x()), "y", Double.toString(pose.y()), "angle", Double.toString(pose.angle())));
-        });
-    }
-
     /** Trusted rule-host operation; not a free command available to participants. */
     public Transition replaceHero(UUID participant, String definition) {
         checkThread();
@@ -241,7 +220,6 @@ public final class Battle {
     }
 
     public long revision() { checkThread(); return state.revision; }
-
     public View view(UUID viewer) {
         checkThread();
         BattleState.Player player = state.players.get(viewer);
@@ -276,7 +254,7 @@ public final class Battle {
                 visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
                         card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
                         (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card)) : null,
-                card.zone == Zone.PLAY_AREA ? card.pose : null, card.holder,
+                card.zone == Zone.PLAY_AREA ? card.pose : null,
                 visible ? new Face(card.definition.name(), card.definition.description(), card.cost) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
                         ? combat.target(card).id : null);
@@ -290,13 +268,6 @@ public final class Battle {
         if (!state.players.containsKey(actor)) return "not_a_participant";
         if (state.stage != Stage.ACTIVE || !actor.equals(state.active)) return "not_active_player";
         return null;
-    }
-    private String boardCommand(UUID actor, long cardId, long revision) {
-        if (revision != state.revision) return "stale_command";
-        if (!state.players.containsKey(actor)) return "not_a_participant";
-        if (state.stage != Stage.ACTIVE) return "movement_locked";
-        BattleState.Card card = state.cards.get(cardId);
-        return card == null || card.zone != Zone.PLAY_AREA ? "card_not_on_board" : null;
     }
     private static boolean ownHand(UUID actor, BattleState.Card card) {
         return card != null && card.zone == Zone.HAND && card.controller.equals(actor);
@@ -324,7 +295,7 @@ public final class Battle {
             if (reason.length() > 4096) reason = reason.substring(0, 4096);
             if (draft.stage != Stage.FINISHED) draft.stage = Stage.FAULTED;
             draft.programs.clear(); draft.triggers.clear(); draft.actions.clear();
-            execution.releaseHolds(null, "EXECUTION_FAILED");
+
             execution.event("execution_failed", Map.of("reason", reason));
         }
         draft.revision++; state = draft;

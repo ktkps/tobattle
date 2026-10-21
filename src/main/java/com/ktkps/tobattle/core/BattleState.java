@@ -25,7 +25,6 @@ final class BattleState {
         String healthCause = "INITIAL";
         boolean attackAllowed = true, entryAttackAllowed, revealed, cleanupAllowed;
         Battle.Zone zone;
-        UUID holder;
         BoardGeometry.Pose pose;
         Card(long id, UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose, long turn) {
             this.id = id; this.owner = owner; this.controller = owner; this.definition = definition; this.zone = zone; this.pose = pose;
@@ -44,7 +43,6 @@ final class BattleState {
             copy.skippedAttackTurn = skippedAttackTurn;
             copy.continuousSince = continuousSince;
             copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
-            copy.holder = holder;
             copy.healthSource = healthSource; copy.healthGroup = healthGroup; copy.healthActor = healthActor; copy.healthCause = healthCause;
             return copy;
         }

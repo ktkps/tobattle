@@ -246,7 +246,7 @@ final class BattleExecution {
                 }
                 var token = UUID.randomUUID();
                 state.programs.waiting = new BattlePrograms.Waiting(token, executionId, frame.actor(), wait.reason(), state.stage);
-                releaseHolds(null, "PROGRAM_WAIT"); stage(Battle.Stage.WAITING);
+                stage(Battle.Stage.WAITING);
             }
         } finally { currentExecution = 0; }
     }
@@ -708,7 +708,6 @@ final class BattleExecution {
         Card card = card(target);
         if (card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.DISCARD || card.type() == Type.HERO && card.zone == Battle.Zone.PLAY_AREA)
             return new CardResult(Outcome.SKIPPED, target, "unavailable");
-        if (card.holder != null) release(card, "DISCARD");
         var moved = move(card, Battle.Zone.DISCARD, "DISCARD", BattleSignal.Kind.CARD_DISCARDED.key());
         cardEvent(card, "card_view_changed", Map.of("card", Long.toString(target)));
         publish(moved.toArray(BattleTriggers.Delivery[]::new)); settle();
@@ -791,7 +790,6 @@ final class BattleExecution {
     }
     private void moveBurned(Card card, String cause) {
         Battle.Zone from = card.zone;
-        if (card.holder != null) release(card, "CARD_LEFT_BOARD");
         var moved = move(card, Battle.Zone.ASH, cause, BattleSignal.Kind.CARD_BURNED.key());
         cardEvent(card, "card_burned", Map.of("card", Long.toString(card.id), "from", from.name(), "to", "ASH", "cause", cause));
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
@@ -894,7 +892,6 @@ final class BattleExecution {
                 values, state.players.keySet(), snapshots(intent.target() == 0 ? null : card(intent.target())), intent.source(), intent.actor());
     }
     void depart(Card card, Battle.Zone destination, String cause) {
-        if (card.holder != null) release(card, "CARD_LEFT_BOARD");
         Battle.Zone from = card.zone;
         List<String> extra = new ArrayList<>();
         if (destination == Battle.Zone.ASH) extra.add(BattleSignal.Kind.CARD_BURNED.key());
@@ -905,16 +902,6 @@ final class BattleExecution {
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
     }
 
-    void release(Card card, String reason) {
-        UUID previous = card.holder;
-        card.holder = null;
-        publicEvent("card_released", Map.of("card", Long.toString(card.id), "actor", previous.toString(), "cause", reason));
-    }
-    void releaseHolds(UUID holder, String reason) {
-        for (Card card : state.cards.values()) {
-            if (card.holder != null && (holder == null || card.holder.equals(holder))) release(card, reason);
-        }
-    }
     void settle() {
         settle(null, null, null);
     }
@@ -976,7 +963,7 @@ final class BattleExecution {
         state.triggers.clear();
         state.actions.clear();
         state.programs.clear();
-        releaseHolds(null, "BATTLE_FINISHED");
+
         publicEvent("battle_finished", Map.of("draw", Boolean.toString(draw), "winner", winner == null ? "" : winner.toString(), "reason", reason));
     }
     void startTurnModifiers() { modifiers.boundary(Edge.TURN_START); settle(); }

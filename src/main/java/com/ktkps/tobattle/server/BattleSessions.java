@@ -34,13 +34,12 @@ public final class BattleSessions {
     }
     private static final class Rate {
         long window = -20;
-        int requests, moves, actions, syncs;
+        int requests, actions, syncs;
         boolean allow(long tick, Action action) {
-            if (tick < window || tick - window >= 20) { window = tick; requests = moves = actions = syncs = 0; }
+            if (tick < window || tick - window >= 20) { window = tick; requests = actions = syncs = 0; }
             if (requests++ >= 48) return false;
             return switch (action) {
                 case SYNC -> syncs++ < 2;
-                case MOVE -> moves++ < 32;
                 default -> actions++ < 8;
             };
         }
@@ -132,9 +131,6 @@ public final class BattleSessions {
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
             case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(player.getUUID(), request.card(), request.revision());
-            case MOVE -> session.battle.move(player.getUUID(), request.card(), request.pose(), request.revision());
-            case GRAB -> session.battle.grab(player.getUUID(), request.card(), request.revision());
-            case RELEASE -> session.battle.release(player.getUUID(), request.card(), request.revision());
             case SURRENDER -> session.battle.surrender(player.getUUID(), request.revision());
             case SYNC, ACKNOWLEDGE_RESULT -> throw new IllegalStateException("Session action already handled");
         };
@@ -203,7 +199,7 @@ public final class BattleSessions {
                 Battle.Transition transition = session.battle.disconnected(player.getUUID());
                 store.members.remove(player.getUUID(), session);
                 session.requests.remove(player.getUUID());
-                if (transition.status() == Battle.Status.APPLIED) publish(player.getServer(), store, session, null, null, transition.events());
+                        if (transition.status() == Battle.Status.APPLIED) publish(player.getServer(), store, session, null, null, transition.events());
             }
             store.sequences.remove(player.getUUID());
         }
