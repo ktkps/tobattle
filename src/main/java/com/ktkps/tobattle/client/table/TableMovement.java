@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 public final class TableMovement {
     public enum Owner { LAYOUT, CAPTURED, INERTIA, AWAITING_RESULT, ANIMATED, REMOTE }
     private record Sample(long time, SceneMotion.State state, boolean released) {}
-    private record Pointer(long time, BoardGeometry.Pose pose) {}
+    private record Pointer(long time, BoardGeometry.Pose pose, double x, double y) {}
     public record Rest(long card, SceneProtocol.Lease lease) {}
     public final class Body {
         private final long id;
@@ -22,6 +22,8 @@ public final class TableMovement {
         private boolean placed, bounded, released, reported, locallyOwned;
         private UUID gesture, resultRequest;
         private long generation, sequence, sent, began;
+        private long straightenAt;
+        private double straightenFrom,straightenTo;
         private double gripX,gripY,pointerX,pointerY,offsetX,offsetY;
         private final Deque<Sample> samples=new ArrayDeque<>();
         private final Deque<Pointer> pointers=new ArrayDeque<>();
@@ -109,16 +111,27 @@ public final class TableMovement {
         double dx=pointer.x()-b.pose().x(),dy=pointer.y()-b.pose().y();
         b.gripX=dx*c+dy*s;b.gripY=-dx*s+dy*c;
         b.pointerX=pointer.x();b.pointerY=pointer.y();
+        b.straightenAt=b.began;b.straightenFrom=b.pose().angle();
+        double upright=card.confirmed().controller().equals(viewer)?0:180;
+        b.straightenTo=reversed?180-upright:upright;
         b.state=SceneMotion.State.still(b.state.pose());remember(b,System.nanoTime());
         transmit(b,SceneProtocol.Operation.CLAIM);return true;
     }
     public void drag(float x,float y) {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         var pointer=layout.unproject(x,y,b.angle(),reversed);
-        placeGrip(b,pointer.x(),pointer.y(),b.pose().angle());
+        double angle=b.pose().angle();
+        if(b.straightenAt!=0){
+            double t=Math.clamp((System.nanoTime()-b.straightenAt)/250_000_000.0,0,1);
+            double eased=t*t*(3-2*t);
+            angle=b.straightenFrom+Math.IEEEremainder(b.straightenTo-b.straightenFrom,360)*eased;
+            if(t==1)b.straightenAt=0;
+        }
+        placeGrip(b,pointer.x(),pointer.y(),angle);
     }
     public void rotate(double amount) {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
+        b.straightenAt=0;
         placeGrip(b,b.pointerX,b.pointerY,b.pose().angle()+amount*10*(reversed?-1:1));
     }
     private void placeGrip(Body b,double x,double y,double angle) {
@@ -129,7 +142,7 @@ public final class TableMovement {
         b.state=SceneMotion.State.still(b.bounded?SceneMotion.bound(pose):pose);remember(b,System.nanoTime());
     }
     private void remember(Body b,long now) {
-        b.pointers.addLast(new Pointer(now,b.state.pose()));
+        b.pointers.addLast(new Pointer(now,b.state.pose(),b.pointerX,b.pointerY));
         while(b.pointers.size()>2 && now-b.pointers.getFirst().time>100_000_000L)b.pointers.removeFirst();
     }
     public void release() {
@@ -146,8 +159,9 @@ public final class TableMovement {
     }
     private SceneMotion.State pointerVelocity(Body b,long now) {
         var first=b.pointers.getFirst();double dt=(now-first.time)/1e9;
-        double vx=dt>.002?(b.state.pose().x()-first.pose.x())/dt:0;
-        double vy=dt>.002?(b.state.pose().y()-first.pose.y())/dt:0;
+        // Straightening moves the centre around the grip, but must not create a throw by itself.
+        double vx=dt>.002?(b.pointerX-first.x)/dt:0;
+        double vy=dt>.002?(b.pointerY-first.y)/dt:0;
         double spin=dt>.002?Math.IEEEremainder(b.state.pose().angle()-first.pose.angle(),360)/dt:0;
         double speed=Math.hypot(vx,vy),factor=speed>SceneMotion.MAX_SPEED?SceneMotion.MAX_SPEED/speed:1;
         return new SceneMotion.State(b.state.pose(),vx*factor,vy*factor,Math.clamp(spin,-1440,1440));
