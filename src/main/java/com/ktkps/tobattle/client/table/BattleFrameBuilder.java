@@ -65,7 +65,7 @@ public final class BattleFrameBuilder {
         Map<UUID,String> names=new LinkedHashMap<>();
         if(model.sessionInfo()!=null)model.sessionInfo().participants().forEach(person -> names.put(person.id(),person.name()));
         return new BattleFrame(viewer,view,layout,copied,objects,animator.hand(true).stream().map(card -> card.id).toList(),handRegion,hovered,
-                held,input.dragging(),animator.busy(),input.ready(),input.canSurrender(),model.available(),input.feedback(),model.secondsRemaining(),animator.turnBanner(),
+                held,input.dragging(),animator.busy(),input.ready(),input.canSurrender(),model.available(),input.feedback(),model.secondsRemaining(),animator.turnTransition(),
                 input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),names,mouseX,mouseY,System.nanoTime());
     }
 }

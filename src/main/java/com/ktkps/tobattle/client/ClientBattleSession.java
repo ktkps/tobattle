@@ -2,6 +2,7 @@ package com.ktkps.tobattle.client;
 
 import com.ktkps.tobattle.client.animation.BattleAnimator;
 import com.ktkps.tobattle.client.animation.CardArrangement;
+import com.ktkps.tobattle.client.audio.BattleAudio;
 import com.ktkps.tobattle.client.table.*;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol;
@@ -16,6 +17,7 @@ public final class ClientBattleSession {
     private final ClientBattleConnection connection;
     private final TableMovement movement;
     private final BattleAnimator animator;
+    private final BattleAudio audio=new BattleAudio();
     private final BattleInteraction interaction;
     private final BattleFrameBuilder frames = new BattleFrameBuilder();
     private BattleLayout layout = new BattleLayout(640,360);
@@ -23,11 +25,12 @@ public final class ClientBattleSession {
     public ClientBattleSession(ClientBattleConnection connection,UUID battle,UUID viewer) {
         this.connection=connection;this.battle=battle;
         movement=new TableMovement(battle,viewer,connection.state(),connection::motion);
-        animator=new BattleAnimator(connection.state(),viewer,movement,new CardArrangement(connection.state(),viewer));
+        animator=new BattleAnimator(connection.state(),viewer,movement,new CardArrangement(connection.state(),viewer),audio::play);
         interaction=new BattleInteraction(connection,movement,viewer);
     }
     public UUID battle(){return battle;}
     public BattleInteraction interaction(){return interaction;}
+    public void clickSound(){audio.play(BattleAudio.Cue.CLICK);}
     public boolean press(long id,float x,float y){
         if(!interaction.press(id,x,y))return false;animator.raise(id);return true;
     }
@@ -43,11 +46,11 @@ public final class ClientBattleSession {
         }catch(RuntimeException failure){recover(failure);}
     }
     public void accept(BattleProtocol.Message message){
-        if(message.baseline())interaction.cancelGesture();
+        if(message.baseline()){interaction.cancelGesture();audio.clear();}
         boolean interrupt=message.facts().stream().anyMatch(change -> change.outcome()!=null
                 && Set.of("SURRENDER","DISCONNECT").contains(change.outcome().reason()));
         if(message.kind()==BattleProtocol.Kind.CLOSED || interrupt || message.snapshot()!=null && message.snapshot().stage()==Battle.Stage.FAULTED){
-            interaction.cancelGesture();movement.reset();frames.clearHover();
+            interaction.cancelGesture();movement.reset();frames.clearHover();audio.clear();
         }
         try{
             movement.publication(message);animator.accept(message);
@@ -56,7 +59,7 @@ public final class ClientBattleSession {
     }
     private void recover(RuntimeException failure){
         LogUtils.getLogger().error("Cannot present battle {}; restoring accepted baseline",battle,failure);
-        interaction.cancelGesture();movement.reset();animator.recover();frames.clearHover();
+        interaction.cancelGesture();movement.reset();animator.recover();frames.clearHover();audio.clear();
         interaction.animating(false);interaction.displayed();
     }
     public BattleFrame frame(BattleLayout layout,float mouseX,float mouseY,boolean interactive){
@@ -70,8 +73,11 @@ public final class ClientBattleSession {
             animator.arrange(layout,hover,dt);
         }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);}
         currentFrame=frames.capture(connection.state(),animator,interaction,layout,mouseX,mouseY,interactive);
+        var info=connection.state().sessionInfo();var displayed=currentFrame.view();
+        audio.timer(displayed!=null && displayed.activePlayer().equals(currentFrame.viewer()) && displayed.stage()==Battle.Stage.ACTIVE
+                && info!=null && !info.paused(),currentFrame.secondsRemaining());
         interaction.frame(currentFrame);animator.collect(interaction.held());return currentFrame;
     }
     public void tickWithoutScreen(){frame(layout,0,0,false);}
-    public void close(){interaction.cancelGesture();animator.clear();movement.clear();frames.clearHover();currentFrame=null;interaction.frame(null);}
+    public void close(){interaction.cancelGesture();animator.clear();movement.clear();audio.clear();frames.clearHover();currentFrame=null;interaction.frame(null);}
 }

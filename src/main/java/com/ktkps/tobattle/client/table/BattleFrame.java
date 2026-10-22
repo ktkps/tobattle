@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.client.table;
 
 import com.ktkps.tobattle.client.BattleHistory;
+import com.ktkps.tobattle.client.animation.TurnTransition;
 import com.ktkps.tobattle.core.Battle;
 import java.util.*;
 
@@ -8,7 +9,7 @@ import java.util.*;
 public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Map<Long, Card> cards,
                           List<Card> objects, List<Long> ownHand, HandRegion handRegion, long hovered,
                           long held, boolean dragging, boolean busy, boolean ready, boolean canSurrender,
-                          boolean available, String feedback, float secondsRemaining, float turnBanner,
+                          boolean available, String feedback, float secondsRemaining, TurnTransition turnTransition,
                           Battle.ChoiceView choice, boolean boardChoice, List<Integer> selected, boolean canConfirm,
                           List<BattleHistory.Entry> history, Map<UUID,String> names, float mouseX,float mouseY,long timeNanos) {
     public BattleFrame {

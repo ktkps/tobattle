@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 
 /**
  * Кастомная мультяшная 3D-кнопка завершения хода в стиле Hearthstone.
@@ -28,16 +27,17 @@ public class EndTurnButton extends AbstractWidget {
     private boolean initialized = false;
 
     private final Runnable onClickAction;
+    private final Runnable clickSound;
 
-    public EndTurnButton(int x, int y, int width, int height, Runnable onClickAction) {
+    public EndTurnButton(int x, int y, int width, int height, Runnable onClickAction,Runnable clickSound) {
         super(x, y, width, height, Component.literal("Конец хода"));
         this.onClickAction = onClickAction;
+        this.clickSound=clickSound;
     }
 
     private long ropeStartTimeMs = 0L;
     private long frameTimeMs;
     private float ropeBaseSeconds = 15.0f;
-    private int lastSoundSecond = -1;
 
     /** Rendering state only; time and turn ownership are confirmed by the server. */
     public void updateState(boolean own,boolean enabled,float remaining,long nowNanos) {
@@ -46,7 +46,6 @@ public class EndTurnButton extends AbstractWidget {
             if (!initialized) { targetRotX = own ? 0 : 180; currentRotX = targetRotX; initialized = true; }
             else targetRotX += 180;
             isPlayerTurn = own;
-            lastSoundSecond = -1;
         }
         boolean rope = remaining >= 0 && remaining <= 15;
         isRopeActive = rope; active = enabled && own;
@@ -54,12 +53,6 @@ public class EndTurnButton extends AbstractWidget {
         ropeStartTimeMs=frameTimeMs;ropeBaseSeconds=Math.max(0,remaining);
         float dt=lastFrameTime==0?1:Math.clamp((frameTimeMs-lastFrameTime)/50f,.02f,2.5f);
         lastFrameTime=frameTimeMs;currentRotX+=(targetRotX-currentRotX)*Math.min(1,dt*.38f);
-        int second=Math.max(1,(int)Math.ceil(ropeBaseSeconds));
-        if(own && rope && second!=lastSoundSecond){
-            lastSoundSecond=second;
-            Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                    SoundEvents.UI_BUTTON_CLICK,1.5f+(15-second)*.035f));
-        }
     }
 
     @Override
@@ -75,12 +68,11 @@ public class EndTurnButton extends AbstractWidget {
         if (active && isPlayerTurn && onClickAction != null) {
             // A click requests a command. Only confirmed ownership changes rotate the button.
             this.active = false;
-            Minecraft.getInstance().getSoundManager().play(
-                    net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.15f)
-            );
             onClickAction.run();
         }
     }
+
+    @Override public void playDownSound(net.minecraft.client.sounds.SoundManager manager) {clickSound.run();}
 
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {

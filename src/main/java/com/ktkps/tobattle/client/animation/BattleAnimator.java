@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.client.animation;
 
 import com.ktkps.tobattle.client.BattleHistory;
+import com.ktkps.tobattle.client.audio.BattleAudio.Cue;
 import com.ktkps.tobattle.client.ClientBattleState;
 import com.ktkps.tobattle.client.table.BattleLayout;
 import com.ktkps.tobattle.client.table.TableMovement;
@@ -47,10 +48,13 @@ public final class BattleAnimator {
     private AnimationPlan.Node tail;
     private UUID battle;
     private long nextOrder, clock;
-    private float turnBanner;
+    private TurnTransition turnTransition;
+    private final java.util.function.Consumer<Cue> audio;
 
-    public BattleAnimator(ClientBattleState model, UUID viewer, TableMovement movement, CardArrangement arrangement) {
+    public BattleAnimator(ClientBattleState model, UUID viewer, TableMovement movement, CardArrangement arrangement,
+                          java.util.function.Consumer<Cue> audio) {
         this.model = model; this.viewer = viewer; this.movement = movement; this.arrangement = arrangement;
+        this.audio=audio;
     }
     public UUID viewer() { return viewer; }
     public Battle.View view() { return model.displayedView(); }
@@ -58,7 +62,7 @@ public final class BattleAnimator {
     public Collection<Card> cards() { return Collections.unmodifiableCollection(cards.values()); }
     public Card card(long id) { return cards.get(id); }
     public boolean busy() { return plan.busy(); }
-    public float turnBanner() { return turnBanner; }
+    public TurnTransition turnTransition() { return turnTransition; }
     public List<BattleHistory.Entry> actionHistory() { return model.history().entries(); }
     public void raise(long id) { var card = cards.get(id); if (card != null) card.stackOrder = ++nextOrder; }
     private Card object(long id) {
@@ -69,14 +73,14 @@ public final class BattleAnimator {
     private void cancelPlan() {
         try { plan.cancel(); }
         finally {
-            tail = null; attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
+            tail = null; turnTransition=null; attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
             for (var card : cards.values()) {
                 movement.endAnimation(card.id); card.burn = card.dissolve = card.flash = card.numberLife = 0;
                 card.inFlight = false;
             }
         }
     }
-    public void clear() { cancelPlan(); cards.clear(); battle = null; clock = 0; turnBanner = 0; }
+    public void clear() { cancelPlan(); cards.clear(); battle = null; clock = 0; }
     public void recover() {
         cancelPlan();
         if (model.view() != null) { battle = model.view().id(); reconcile(model.view()); }
@@ -88,7 +92,9 @@ public final class BattleAnimator {
         boolean interrupt = changes.stream().anyMatch(change -> change.outcome() != null
                 && Set.of("SURRENDER", "DISCONNECT").contains(change.outcome().reason()));
         if (!snapshot.id().equals(battle) || message.baseline() || interrupt || snapshot.stage() == Battle.Stage.FAULTED) {
-            cancelPlan(); battle = snapshot.id(); reconcile(snapshot); return;
+            cancelPlan(); battle = snapshot.id(); reconcile(snapshot);
+            if(interrupt && snapshot.stage()==Battle.Stage.FINISHED && !snapshot.draw())audio.accept(viewer.equals(snapshot.winner())?Cue.VICTORY:Cue.DEFEAT);
+            return;
         }
         if (changes.isEmpty() && !busy()) { reconcile(snapshot); return; }
         // A batch pins every referenced identity until its fence, including nested attack sources.
@@ -211,6 +217,7 @@ public final class BattleAnimator {
                 var source = cards.get(trace.source()); var target = cards.get(trace.target());
                 if (source == null || source.retired) return;
                 if (starting && target != null) {
+                    audio.accept(Cue.ATTACK);
                     var base = source.motion.pose(); var from = source.motion.visualPose(); var to = target.motion.visualPose();
                     motion = new Attack(source.id, from.x() - base.x(), from.y() - base.y(),
                             (to.x() - from.x()) * .52, (to.y() - from.y()) * .52);
@@ -247,7 +254,17 @@ public final class BattleAnimator {
             @Override public void enter() {
                 var previous = view(); long previousTurn = previous == null ? -1 : previous.turn();
                 model.beginDisplay(change);
-                if (view() != null && view().turn() != previousTurn) turnBanner = 1;
+                if (view() != null && view().turn() != previousTurn) {
+                    boolean own=view().activePlayer().equals(viewer);
+                    turnTransition=new TurnTransition(view().turn(),own,0);
+                    audio.accept(own?Cue.OWN_TURN:Cue.ENEMY_TURN);
+                }
+                if(change.outcome()!=null) {
+                    turnTransition=null;
+                    if(!change.outcome().draw())audio.accept(viewer.equals(change.outcome().winner())?Cue.VICTORY:Cue.DEFEAT);
+                }
+                if(change.kind()==BattleChange.Kind.DAMAGE_APPLIED && change.health().amount()>0)audio.accept(Cue.DAMAGE);
+                if(change.kind()==BattleChange.Kind.HEALTH_RESTORED && change.health().amount()>0)audio.accept(Cue.HEAL);
                 if (delta == null) return;
                 card = object(delta.id());
                 card.retired = card.shown() == null || card.shown().zone() == Battle.Zone.VOID && !destroy;
@@ -256,6 +273,10 @@ public final class BattleAnimator {
                     movement.seed(card.id, arrangement.target(card.shown())); movement.animate(card.id); card.dissolve = 1;
                 }
                 if (moved) {
+                    if(burn)audio.accept(Cue.BURN);
+                    else if(destroy)audio.accept(Cue.DESTROY);
+                    else if(destination==Battle.Zone.PLAY_AREA)audio.accept(Cue.PLAY);
+                    else if(destination==Battle.Zone.HAND && delta.before()!=null && delta.before().zone()==Battle.Zone.DRAW)audio.accept(Cue.DRAW);
                     card.inFlight = true; movement.animate(card.id);
                     if (burn) movement.clampForBurn(card.id);
                     from = card.motion.pose();
@@ -292,7 +313,6 @@ public final class BattleAnimator {
     }
     private static double ease(double value) { return 1 - Math.pow(1 - value, 3); }
     private void reconcile(Battle.View snapshot) {
-        if (view() != null && view().turn() != snapshot.turn()) turnBanner = 1;
         model.displayBaseline(snapshot);
         cards.values().forEach(card -> { card.retired = true; card.inFlight = false; });
         for (var incoming : snapshot.cards()) object(incoming.id()).retired = false;
@@ -311,7 +331,10 @@ public final class BattleAnimator {
     public double advance(BattleLayout layout) {
         arrangement.resize(layout); movement.project(layout, arrangement.reversed());
         long now = System.nanoTime(); double dt = clock == 0 ? 0 : Math.max(0, (now - clock) / 1e9); clock = now;
-        turnBanner = Math.max(0, turnBanner - (float)dt);
+        if(turnTransition!=null){
+            float progress=turnTransition.progress()+(float)dt/TurnTransition.DURATION;
+            turnTransition=progress>=1?null:new TurnTransition(turnTransition.number(),turnTransition.own(),progress);
+        }
         for (var card : cards.values()) card.numberLife = Math.max(0, card.numberLife - (float)dt);
         plan.advance(now / 1e9); return dt;
     }

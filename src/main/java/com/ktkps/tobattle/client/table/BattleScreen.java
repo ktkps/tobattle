@@ -2,6 +2,7 @@ package com.ktkps.tobattle.client.table;
 
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.client.render.GuiRenderScope;
+import com.ktkps.tobattle.client.render.TurnTransitionRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -38,7 +39,7 @@ public final class BattleScreen extends Screen {
         session.resize(layout);
         var end=BattleUiTheme.endTurn(layout);
         endTurn = new EndTurnButton((int)end.x(),(int)end.y(),(int)end.width(),(int)end.height(),
-                () -> input.send(Action.END_TURN, 0, null));
+                () -> input.send(Action.END_TURN, 0, null),session::clickSound);
     }
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean shouldCloseOnEsc() { return false; }
@@ -73,7 +74,7 @@ public final class BattleScreen extends Screen {
             try(var hud=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.HUD);
                 resources(g,view.resources(),true);resources(g,view.opponentResources(),false);
-                if(frame.turnBanner()>0 && frame.choice()==null)label(g,view.activePlayer().equals(frame.viewer())?"Ваш ход":"Ход соперника",layout.width/2,layout.height/2-20,0xFFF1D39A);
+                if(frame.choice()==null)TurnTransitionRenderer.render(g,font,frame);
                 endTurn.render(g,(int)mouseX,(int)mouseY,partialTick);
                 if(!frame.feedback().isEmpty())label(g,frame.feedback(),layout.width/2,layout.height-112,0xFFFFB99F);
                 if(!frame.available())label(g,"Восстановление связи…",layout.width/2,70,0xFFFFCF82);
@@ -124,9 +125,10 @@ public final class BattleScreen extends Screen {
             markerBand(g, left, -1, w, 3, 0xFF92999F);
         } else {
             float half = w / 2f;
+            int color=card.shown().controller().equals(frame.viewer())?0xFF72DB8C:0xFFF07170;
             for (int x = left; x < left + w; x++) {
                 int y = Math.round(Math.abs(x + .5f) / half * 5 - 3);
-                g.fill(x, y, x + 1, y + 2, 0xFFFFE6A9);
+                g.fill(x, y, x + 1, y + 2, color);
             }
         }
         g.flush(); }
