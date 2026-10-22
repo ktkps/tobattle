@@ -1,8 +1,8 @@
 package com.ktkps.tobattle.client.render;
 
+import com.ktkps.tobattle.client.animation.BattleAnimator;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.CardDefinition;
-import com.ktkps.tobattle.client.table.BattlePresentation;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -19,7 +19,7 @@ public final class BattleCardRenderer {
     }
     private static final ResourceLocation SHADOW = texture("card_shadow"), BACK = texture("card_back"), NEUTRAL = texture("card_mask_neutral"), ACCENT = texture("card_mask_accent");
     private BattleCardRenderer() {}
-    public static void render(GuiGraphics g, Font font, BattlePresentation.Card visual, boolean highlight, boolean selected, int layer, String participantName, boolean reverseFace) {
+    public static void render(GuiGraphics g, Font font, BattleAnimator.Card visual, boolean highlight, boolean selected, int layer, String participantName, boolean reverseFace) {
         g.flush();
         boolean blended = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND);
         RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc(); RenderSystem.setShaderColor(1, 1, 1, 1);

@@ -163,7 +163,10 @@ public final class ClientBattleState {
         for (var change : changes) {
             if (change.card() != null) ids.add(change.card().id());
             if (change.source() != null) ids.add(change.source().id());
-            if (change.action() != null && change.action().target() > 0) ids.add(change.action().target());
+            if (change.action() != null) {
+                ids.add(change.action().source());
+                if (change.action().target() > 0) ids.add(change.action().target());
+            }
         }
         ids.forEach(id -> retained.merge(id, 1, Integer::sum));
         return () -> ids.forEach(id -> retained.computeIfPresent(id, (key, count) -> count <= 1 ? null : count - 1));

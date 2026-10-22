@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client.table;
 
+import com.ktkps.tobattle.client.animation.BattleAnimator;
 import com.ktkps.tobattle.client.ClientBattleConnection;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol;
@@ -8,8 +9,8 @@ import java.util.*;
 /** Temporary gestures and choices, separate from confirmed cards and animation timing. */
 public final class BattleInteraction {
     private final ClientBattleConnection connection;
-    private final BattlePresentation presentation;
-    private BattlePresentation.Card held;
+    private final BattleAnimator animator;
+    private BattleAnimator.Card held;
     private final TableMovement motion;
     private float startX, startY;
     private boolean moved;
@@ -18,20 +19,29 @@ public final class BattleInteraction {
     private UUID request;
     private long awaiting;
     private String feedback = "";
-    public BattleInteraction(ClientBattleConnection connection, BattlePresentation presentation) {
-        this.connection = connection; this.presentation = presentation;this.motion=presentation.movement();
+    public BattleInteraction(ClientBattleConnection connection, BattleAnimator animator) {
+        this.connection = connection; this.animator = animator;this.motion=animator.movement();
     }
     public long held() { return held != null ? held.id : motion.local()!=0 ? motion.local() : awaiting; }
     public boolean dragging() { return held != null && moved || motion.flying(); }
     public String feedback() { return feedback; }
     public List<Integer> selected() { return List.copyOf(selected); }
-    public Battle.ChoiceView choice() { var view = connection.state().view(); return view == null ? null : view.choice(); }
-    public boolean ready() { return connection.ready() && !presentation.busy() && request == null && !motion.flying(); }
+    public Battle.ChoiceView choice() {
+        var confirmed=connection.state().view(); var displayed=animator.view();
+        if(confirmed==null || displayed==null || confirmed.choice()==null || displayed.choice()==null
+                || !confirmed.choice().token().equals(displayed.choice().token()))return null;
+        return displayed.choice();
+    }
+    public boolean ready() { return connection.ready() && !animator.busy() && request == null && !motion.flying(); }
     public boolean canSurrender() { return connection.ready() && request == null; }
-    public void update() {
+    /** Called after a display barrier as well as before input; selections never migrate to another token. */
+    public void displayed() {
         var current = choice();
         UUID token = current == null ? null : current.token();
         if (!Objects.equals(token, choice)) { choice = token; selected.clear(); }
+    }
+    public void update() {
+        displayed();
         if (request != null) {
             var receipt = connection.takeReceipt(request);
             if (receipt != null) {
@@ -45,16 +55,16 @@ public final class BattleInteraction {
         if (held != null && (held.identity == null || held.identity.confirmed() == null
                 || held.identity.confirmed().zone() != held.shown().zone())) cancelGesture();
         var completed = motion.advance();
-        if (completed != null) resolveDrop(presentation.card(completed.card()), completed.lease());
+        if (completed != null) resolveDrop(animator.card(completed.card()), completed.lease());
     }
 
-    public boolean press(BattlePresentation.Card card, float x, float y) {
+    public boolean press(BattleAnimator.Card card, float x, float y) {
         if (card == null || card.shown() == null || !connection.ready() || request!=null) return false;
         var snapshot = connection.state().view();
-        if (card.shown().zone() == Battle.Zone.HAND && (!card.shown().controller().equals(presentation.viewer())
-                || !snapshot.activePlayer().equals(presentation.viewer()) || snapshot.stage() != Battle.Stage.ACTIVE || choice() != null)) return false;
+        if (card.shown().zone() == Battle.Zone.HAND && (!card.shown().controller().equals(animator.viewer())
+                || !snapshot.activePlayer().equals(animator.viewer()) || snapshot.stage() != Battle.Stage.ACTIVE || choice() != null)) return false;
         if (card.shown().zone() != Battle.Zone.PLAY_AREA && card.shown().zone() != Battle.Zone.HAND) return false;
-        if (card.shown().zone() == Battle.Zone.PLAY_AREA) presentation.raise(card.id);
+        if (card.shown().zone() == Battle.Zone.PLAY_AREA) animator.raise(card.id);
         if(!motion.capture(card.id,x,y))return false;
         held = card; startX = x; startY = y; moved = false;
         return true;
@@ -74,7 +84,7 @@ public final class BattleInteraction {
         if (!wasMoved) { motion.cancel();selectCard(card.id); return; }
         motion.release();
     }
-    private void resolveDrop(BattlePresentation.Card card, com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
+    private void resolveDrop(BattleAnimator.Card card, com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
         if(card==null || !connection.ready() || request!=null){motion.cancel();return;}
         var layout=motionLayout;
         if(card.shown().zone()==Battle.Zone.HAND){
@@ -89,7 +99,7 @@ public final class BattleInteraction {
     }
     private BattleLayout motionLayout=new BattleLayout(640,360);
     public void resize(BattleLayout layout){motionLayout=layout;}
-    private void sendDrop(BattleProtocol.Action action,BattlePresentation.Card card,com.ktkps.tobattle.core.BoardGeometry.Pose pose,com.ktkps.tobattle.network.SceneProtocol.Lease lease){
+    private void sendDrop(BattleProtocol.Action action,BattleAnimator.Card card,com.ktkps.tobattle.core.BoardGeometry.Pose pose,com.ktkps.tobattle.network.SceneProtocol.Lease lease){
         try{
             var sent=connection.send(action,card.id,pose,null,List.of(),false,lease);
             request=sent.request();awaiting=card.id;feedback="";

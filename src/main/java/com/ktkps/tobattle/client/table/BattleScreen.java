@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client.table;
 
+import com.ktkps.tobattle.client.animation.BattleAnimator;
 import com.ktkps.tobattle.client.ClientBattleConnection;
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.core.Battle;
@@ -19,7 +20,7 @@ public final class BattleScreen extends Screen {
     private final HandPresentation hand = new HandPresentation();
     private final ActionHistoryBar history = new ActionHistoryBar();
     private BattleLayout layout;
-    private BattlePresentation.Card hovered;
+    private BattleAnimator.Card hovered;
     private float mouseX, mouseY;
     private int hoverIndex = -1, galleryPage;
     private boolean menu;
@@ -53,14 +54,14 @@ public final class BattleScreen extends Screen {
         renderBackground(g, mx, my, partialTick);
         mouseX = mx / layout.scale; mouseY = my / layout.scale;
         session.input(mouseX, mouseY);
-        UUID choiceToken = input.choice() == null ? null : input.choice().token();
-        if (!Objects.equals(choiceToken, galleryChoice)) { galleryChoice = choiceToken; galleryPage = 0; }
         if (!inspected.isEmpty()) inspected = inspected.stream().map(card -> connection.state().cards().get(card.id()))
                 .filter(Objects::nonNull).map(com.ktkps.tobattle.client.ClientBattleState.CardObject::confirmed)
                 .filter(card -> card != null && card.zone() == Battle.Zone.DISCARD).toList();
         hovered = pick(mouseX, mouseY);
         hoverIndex = hovered == null ? -1 : presentation.hand(true).indexOf(hovered);
         session.advance(hoverIndex);
+        UUID choiceToken = input.choice() == null ? null : input.choice().token();
+        if (!Objects.equals(choiceToken, galleryChoice)) { galleryChoice = choiceToken; galleryPage = 0; }
         g.pose().pushPose(); g.pose().scale(layout.scale, layout.scale, 1);
         var view = presentation.view();
         if (view == null) { label(g, "Ожидание состояния партии…", layout.width / 2, layout.height / 2, 0xFFE6E1D5); g.pose().popPose(); return; }
@@ -106,7 +107,7 @@ public final class BattleScreen extends Screen {
         return info == null ? null : info.participants().stream().filter(member -> member.id().equals(participant))
                 .map(com.ktkps.tobattle.network.BattleProtocol.ParticipantInfo::name).findFirst().orElse(null);
     }
-    private void drawCard(GuiGraphics g, BattlePresentation.Card card, int layer) {
+    private void drawCard(GuiGraphics g, BattleAnimator.Card card, int layer) {
         String name = participantName(card.shown().controller());
         BattleCardRenderer.render(g, font, card, input.candidate(card.id), input.selectedCard(card.id), layer, name, !card.shown().controller().equals(presentation.viewer()));
         attackMarker(g, card, layer + 6);
@@ -119,14 +120,14 @@ public final class BattleScreen extends Screen {
         }
         g.flush(); g.pose().popPose();
     }
-    private List<BattlePresentation.Card> orderedCards() {
+    private List<BattleAnimator.Card> orderedCards() {
         var cards = new ArrayList<>(presentation.visibleCards());
-        cards.sort(Comparator.comparingInt((BattlePresentation.Card card) -> card.shown().zone() != Battle.Zone.HAND ? 1
+        cards.sort(Comparator.comparingInt((BattleAnimator.Card card) -> card.shown().zone() != Battle.Zone.HAND ? 1
                 : card.shown().controller().equals(presentation.viewer()) ? 2 : 0)
                 .thenComparingLong(card -> card.shown().zone() == Battle.Zone.PLAY_AREA ? card.stackOrder : 0));
         return cards;
     }
-    private boolean markerShown(BattlePresentation.Card card) {
+    private boolean markerShown(BattleAnimator.Card card) {
         var stats = card.shown() == null ? null : card.shown().visibleStats();
         if (stats == null || card.shown().zone() != Battle.Zone.PLAY_AREA) return false;
         var view = presentation.view();
@@ -136,11 +137,11 @@ public final class BattleScreen extends Screen {
                 || stats.type() == com.ktkps.tobattle.core.CardDefinition.Type.HERO)
                 && (stats.attackReady() || stats.attackSkipped());
     }
-    private BattleLayout.Point markerPoint(BattlePresentation.Card card) {
+    private BattleLayout.Point markerPoint(BattleAnimator.Card card) {
         double angle = Math.toRadians(card.angle()); float offset = card.height / 2 + 6;
         return new BattleLayout.Point(card.x() + (float)Math.sin(angle) * offset, card.y() - (float)Math.cos(angle) * offset, card.angle());
     }
-    private BattlePresentation.Card markerAt(float x, float y) {
+    private BattleAnimator.Card markerAt(float x, float y) {
         var cards = orderedCards();
         for (int i = cards.size() - 1; i >= 0; i--) {
             var card = cards.get(i); if (!markerShown(card)) continue;
@@ -149,7 +150,7 @@ public final class BattleScreen extends Screen {
         }
         return null;
     }
-    private void attackMarker(GuiGraphics g, BattlePresentation.Card card, int layer) {
+    private void attackMarker(GuiGraphics g, BattleAnimator.Card card, int layer) {
         if (!markerShown(card)) return;
         var point = markerPoint(card); var stats = card.shown().visibleStats();
         g.pose().pushPose(); g.pose().translate(point.x(), point.y(), layer);
@@ -174,7 +175,7 @@ public final class BattleScreen extends Screen {
             g.fill(x + (int)Math.floor(inset), y + row, x + width - (int)Math.floor(inset), y + row + 1, color);
         }
     }
-    private List<BattlePresentation.Card> pileCards(Battle.Zone zone, boolean own) {
+    private List<BattleAnimator.Card> pileCards(Battle.Zone zone, boolean own) {
         return presentation.cards().stream().filter(card -> !card.retired && !card.inFlight && card.shown() != null && card.shown().zone() == zone
                 && card.shown().controller().equals(presentation.viewer()) == own).sorted(Comparator.comparingLong(card -> card.shown().zoneOrder())).toList();
     }
@@ -239,7 +240,7 @@ public final class BattleScreen extends Screen {
             }
         }
     }
-    private BattlePresentation.Card pick(float x, float y) {
+    private BattleAnimator.Card pick(float x, float y) {
         if (input.dragging() || menu || !inspected.isEmpty() || input.choice() != null) hand.clear();
         else {
             var handCard = hand.pick(layout, presentation.hand(true), x, y);
@@ -254,7 +255,7 @@ public final class BattleScreen extends Screen {
         }
         return null;
     }
-    private void dropFeedback(GuiGraphics g, BattlePresentation.Card card) {
+    private void dropFeedback(GuiGraphics g, BattleAnimator.Card card) {
         var drop = layout.drop(card.x(), card.y());
         if (drop == BattleLayout.Drop.SACRIFICE) g.renderOutline(1, 1, (int)layout.width - 2, (int)layout.height - 2, 0xFFDB874C);
         if (drop == BattleLayout.Drop.PLAY) g.renderOutline(85, 38, (int)layout.width - 210, (int)layout.height - 96, 0x4474CDB2);

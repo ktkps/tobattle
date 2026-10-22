@@ -1,16 +1,17 @@
 package com.ktkps.tobattle.client.table;
 
+import com.ktkps.tobattle.client.animation.BattleAnimator;
 import java.util.List;
 
 /** Stable hand picking. Animated card bounds never feed back into the hover decision. */
 public final class HandPresentation {
     private long hovered;
     public void clear() { hovered = 0; }
-    public int index(List<BattlePresentation.Card> hand) {
+    public int index(List<BattleAnimator.Card> hand) {
         for (int i = 0; i < hand.size(); i++) if (hand.get(i).id == hovered) return i;
         return -1;
     }
-    public BattlePresentation.Card pick(BattleLayout layout, List<BattlePresentation.Card> hand, float x, float y) {
+    public BattleAnimator.Card pick(BattleLayout layout, List<BattleAnimator.Card> hand, float x, float y) {
         if (hand.isEmpty()) { clear(); return null; }
         int previous = index(hand);
         // Once raised, the whole reading strip remains interactive while browsing adjacent slots.

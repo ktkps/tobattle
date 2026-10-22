@@ -49,7 +49,9 @@ public final class ClientBattleConnection {
         return pending;
     }
     public void motion(com.ktkps.tobattle.network.SceneProtocol.Command command) {
-        if (Minecraft.getInstance().getConnection()!=null) PacketDistributor.sendToServer(new BattlePayloads.MotionCommand(command));
+        if (Minecraft.getInstance().getConnection()==null) return;
+        try { PacketDistributor.sendToServer(new BattlePayloads.MotionCommand(command)); }
+        catch (RuntimeException failure) { LOGGER.error("Cannot transmit battle motion", failure); needsSync = true; }
     }
     public void retry() {
         if (pending == null) throw new IllegalStateException("Нет ожидающего действия.");

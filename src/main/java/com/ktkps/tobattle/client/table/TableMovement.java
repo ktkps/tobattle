@@ -29,8 +29,9 @@ public final class TableMovement {
         public Owner owner() {return owner;}
         public boolean placed() {return placed;}
         public BoardGeometry.Pose pose() {return state.pose();}
-        private BattleLayout.Point projected() {return layout.board(new BoardGeometry.Pose(
-                Math.clamp(state.pose().x()+offsetX,-512,512),Math.clamp(state.pose().y()+offsetY,-512,512),state.pose().angle()),reversed);}
+        public BoardGeometry.Pose visualPose() {return new BoardGeometry.Pose(
+                Math.clamp(state.pose().x()+offsetX,-512,512),Math.clamp(state.pose().y()+offsetY,-512,512),state.pose().angle());}
+        private BattleLayout.Point projected() {return layout.board(visualPose(),reversed);}
         public float x() {return projected().x();}
         public float y() {return projected().y();}
         public float angle() {return projected().angle();}
@@ -61,9 +62,9 @@ public final class TableMovement {
     public void seed(long id,BattleLayout.Point point) {
         var b=body(id);if(!b.placed){b.state=SceneMotion.State.still(layout.unproject(point.x(),point.y(),point.angle(),reversed));b.placed=true;}
     }
-    public void animatedTarget(long id,BattleLayout.Point point,double dt) {
+    public void animationPose(long id,BoardGeometry.Pose from,BoardGeometry.Pose to,double progress) {
         var b=body(id);if(b.owner!=Owner.ANIMATED)return;
-        b.state=SceneMotion.interpolate(b.state,SceneMotion.State.still(layout.unproject(point.x(),point.y(),point.angle(),reversed)),1-Math.exp(-18*dt));
+        b.state=SceneMotion.interpolate(SceneMotion.State.still(from),SceneMotion.State.still(to),progress);
     }
     /** Mandatory presentation supersedes free movement; only this subsystem writes the pose. */
     public void animate(long id) {
@@ -71,9 +72,9 @@ public final class TableMovement {
         if(b.owner!=Owner.ANIMATED)b.afterAnimation=b.owner==Owner.REMOTE?Owner.REMOTE:null;
         b.owner=Owner.ANIMATED;b.state=SceneMotion.State.still(b.state.pose());
     }
-    public void offset(long id,float x,float y) {
+    public void animationOffset(long id,double x,double y) {
         var b=bodies.get(id);if(b==null || b.owner!=Owner.ANIMATED)return;
-        b.offsetX=x/layout.boardScale;b.offsetY=y/layout.boardScale*(reversed?-1:1);
+        b.offsetX=x;b.offsetY=y;
     }
     public void endAnimation(long id) {
         var b=bodies.get(id);if(b==null)return;b.offsetX=b.offsetY=0;
@@ -259,7 +260,8 @@ public final class TableMovement {
     public void cancel() {
         var b=local;if(b==null)return;
         // CANCEL with generation zero is sent after CLAIM on the same ordered connection.
-        transmit(b,SceneProtocol.Operation.CANCEL);settle(b.id);
+        try {transmit(b,SceneProtocol.Operation.CANCEL);}
+        finally {settle(b.id);}
     }
     public void reset() {cancel();for(var b:bodies.values()){b.owner=Owner.LAYOUT;b.afterAnimation=null;b.samples.clear();b.offsetX=b.offsetY=0;}}
     public void collect(Set<Long> retained) {bodies.entrySet().removeIf(e -> !retained.contains(e.getKey()) && e.getValue().owner==Owner.LAYOUT);}

@@ -1,0 +1,331 @@
+package com.ktkps.tobattle.client.animation;
+
+import com.ktkps.tobattle.client.BattleHistory;
+import com.ktkps.tobattle.client.ClientBattleState;
+import com.ktkps.tobattle.client.table.BattleLayout;
+import com.ktkps.tobattle.client.table.TableMovement;
+import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BattleChange;
+import com.ktkps.tobattle.core.BoardGeometry;
+import com.ktkps.tobattle.network.BattleProtocol;
+import java.util.*;
+
+/** Compiles accepted changes into visual dependencies; never executes rules or constructs CardViews. */
+public final class BattleAnimator {
+    public static final class Card {
+        public final long id;
+        public final ClientBattleState.CardObject identity;
+        public final TableMovement.Body motion;
+        public long stackOrder;
+        public float width = 72, height = 100, burn, dissolve, flash, numberLife;
+        public int healthDelta;
+        public boolean retired, inFlight;
+        private Card(long id, ClientBattleState.CardObject identity, TableMovement.Body motion) {
+            this.id = id; this.identity = Objects.requireNonNull(identity); this.motion = motion;
+        }
+        public Battle.CardView shown() { return identity.displayed(); }
+        public float x() { return motion.x(); }
+        public float y() { return motion.y(); }
+        public float angle() { return motion.angle(); }
+    }
+    private static final class Batch {
+        private Runnable release;
+        Batch(Runnable release) { this.release = release; }
+        void release() { if (release != null) { var action = release; release = null; action.run(); } }
+    }
+    private record Attack(long source, double originX, double originY, double x, double y) {}
+    private record Offset(double x, double y) {}
+    private final ClientBattleState model;
+    private final TableMovement movement;
+    private final CardArrangement arrangement;
+    private final UUID viewer;
+    private final AnimationPlan plan = new AnimationPlan();
+    private final Map<Long, Card> cards = new LinkedHashMap<>();
+    private final Map<Long, Attack> attacks = new HashMap<>();
+    private final Map<Long, Long> plannedAttacks = new HashMap<>();
+    private final Set<Batch> batches = new HashSet<>();
+    private AnimationPlan.Node tail;
+    private UUID battle;
+    private long nextOrder, clock;
+    private float turnBanner;
+
+    public BattleAnimator(ClientBattleState model, UUID viewer, TableMovement movement, CardArrangement arrangement) {
+        this.model = model; this.viewer = viewer; this.movement = movement; this.arrangement = arrangement;
+    }
+    public UUID viewer() { return viewer; }
+    public Battle.View view() { return model.displayedView(); }
+    public TableMovement movement() { return movement; }
+    public Collection<Card> cards() { return Collections.unmodifiableCollection(cards.values()); }
+    public Card card(long id) { return cards.get(id); }
+    public boolean busy() { return plan.busy(); }
+    public float turnBanner() { return turnBanner; }
+    public List<BattleHistory.Entry> actionHistory() { return model.history().entries(); }
+    public void raise(long id) { var card = cards.get(id); if (card != null) card.stackOrder = ++nextOrder; }
+    private Card object(long id) {
+        return cards.computeIfAbsent(id, key -> {
+            var card = new Card(key, model.cards().get(key), movement.body(key)); card.stackOrder = ++nextOrder; return card;
+        });
+    }
+    private void cancelPlan() {
+        try { plan.cancel(); }
+        finally {
+            tail = null; attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
+            for (var card : cards.values()) {
+                movement.endAnimation(card.id); card.burn = card.dissolve = card.flash = card.numberLife = 0;
+                card.inFlight = false;
+            }
+        }
+    }
+    public void clear() { cancelPlan(); cards.clear(); battle = null; clock = 0; turnBanner = 0; }
+    public void recover() {
+        cancelPlan();
+        if (model.view() != null) { battle = model.view().id(); reconcile(model.view()); }
+    }
+    public void accept(BattleProtocol.Message message) {
+        if (message.kind() == BattleProtocol.Kind.CLOSED) { clear(); return; }
+        if (message.snapshot() == null) return;
+        var snapshot = message.snapshot(); var changes = model.lastFacts();
+        boolean interrupt = changes.stream().anyMatch(change -> change.outcome() != null
+                && Set.of("SURRENDER", "DISCONNECT").contains(change.outcome().reason()));
+        if (!snapshot.id().equals(battle) || message.baseline() || interrupt || snapshot.stage() == Battle.Stage.FAULTED) {
+            cancelPlan(); battle = snapshot.id(); reconcile(snapshot); return;
+        }
+        if (changes.isEmpty() && !busy()) { reconcile(snapshot); return; }
+        // A batch pins every referenced identity until its fence, including nested attack sources.
+        var batch = new Batch(model.retain(changes, snapshot)); batches.add(batch);
+        List<AnimationPlan.Node> frontier = tail == null ? List.of() : List.of(tail);
+        var deaths = deathWindows(changes);
+        for (int index = 0; index < changes.size();) {
+            int end = deaths.getOrDefault(index, index);
+            var first = changes.get(index);
+            if (end == index && health(first) && first.group() > 0) {
+                while (end + 1 < changes.size() && health(changes.get(end + 1))
+                        && changes.get(end + 1).group() == first.group()) end++;
+            }
+            if (end == index) {
+                frontier = List.of(add(first, frontier));
+            } else {
+                // Independent identities share the predecessor. Writes to the same identity remain ordered.
+                Map<Long, AnimationPlan.Node> lanes = new LinkedHashMap<>();
+                for (int current = index; current <= end; current++) {
+                    var change = changes.get(current); long id = change.card().id();
+                    var dependencies = lanes.containsKey(id) ? List.of(lanes.get(id)) : frontier;
+                    lanes.put(id, add(change, dependencies));
+                }
+                frontier = List.of(plan.add(Set.copyOf(lanes.keySet()), 0, List.copyOf(lanes.values()), new AnimationPlan.Effect() {}));
+            }
+            index = end + 1;
+        }
+        tail = plan.add(Set.of(), 0, frontier, new AnimationPlan.Effect() {
+            @Override public void finish() {
+                reconcile(snapshot); batch.release(); batches.remove(batch);
+            }
+        });
+    }
+    private static boolean health(BattleChange change) {
+        return change.card() != null && (change.kind() == BattleChange.Kind.DAMAGE_APPLIED
+                || change.kind() == BattleChange.Kind.HEALTH_RESTORED || change.kind() == BattleChange.Kind.CARD_CHANGED);
+    }
+    /** Explicit death-group markers connect their preceding movement; no future faces or inferred deaths. */
+    private static Map<Integer, Integer> deathWindows(List<BattleChange> changes) {
+        Map<Long, Integer> moves = new HashMap<>();
+        Map<Long, List<Integer>> groups = new LinkedHashMap<>();
+        for (int i = 0; i < changes.size(); i++) {
+            var change = changes.get(i);
+            if (change.kind() == BattleChange.Kind.CARD_MOVED) moves.put(change.card().id(), i);
+            if (change.kind() == BattleChange.Kind.CREATURE_DIED && change.group() > 0) {
+                var start = moves.get(change.card().id());
+                if (start != null) { var indices = groups.computeIfAbsent(change.group(), ignored -> new ArrayList<>()); indices.add(start); indices.add(i); }
+            }
+        }
+        Map<Integer, Integer> windows = new LinkedHashMap<>();
+        for (var indices : groups.values()) {
+            int start = Collections.min(indices), end = Collections.max(indices);
+            Set<Long> ids = new HashSet<>();
+            indices.forEach(index -> ids.add(changes.get(index).card().id()));
+            boolean independent = true;
+            for (int i = start; i <= end; i++) {
+                var change = changes.get(i);
+                if (change.card() == null || !ids.contains(change.card().id()) || !switch (change.kind()) {
+                    case CARD_MOVED, CARD_BURNED, CARD_DEPARTED, CREATURE_DIED -> true;
+                    default -> false;
+                }) { independent = false; break; }
+            }
+            if (independent) windows.put(start, end);
+        }
+        return windows;
+    }
+    private AnimationPlan.Node add(BattleChange change, List<AnimationPlan.Node> dependencies) {
+        var trace = change.action();
+        if (trace != null && trace.kind() == BattleChange.ActionKind.ATTACK
+                && (change.kind() == BattleChange.Kind.ACTION_STARTED || change.kind() == BattleChange.Kind.ACTION_FINISHED)) {
+            if (change.kind() == BattleChange.Kind.ACTION_STARTED) plannedAttacks.put(trace.id(), trace.source());
+            else plannedAttacks.remove(trace.id());
+            return plan.add(trace.target() > 0 && trace.target() != trace.source() ? Set.of(trace.source(), trace.target()) : Set.of(trace.source()), .18,
+                    dependencies, attack(change));
+        }
+        if (change.outcome() != null && !plannedAttacks.isEmpty()) {
+            // Lethal resolution may terminate a server action before ACTION_FINISHED is emitted.
+            dependencies = List.of(plan.add(Set.copyOf(plannedAttacks.values()), .18, dependencies, returnAttacks()));
+            plannedAttacks.clear();
+        }
+        double seconds = switch (change.kind()) {
+            case CARD_MOVED -> change.card().after() == null || change.card().after().zone() == Battle.Zone.VOID ? .25
+                    : change.card().after().zone() == Battle.Zone.ASH ? .72 : .28;
+            case DAMAGE_APPLIED, HEALTH_RESTORED, CARD_CHANGED -> .22;
+            case FATIGUE -> .24;
+            case CARD_CREATED -> change.card().before() == null && change.card().after() != null
+                    && (change.card().after().zone() == Battle.Zone.PLAY_AREA || change.card().after().zone() == Battle.Zone.HAND) ? .18 : 0;
+            case WEAPON_WORN, HERO_REPLACED, CARD_REVEALED -> .14;
+            case CARD_RECALCULATED, CARD_UPDATED -> change.card().before() != null && change.card().after() != null
+                    && !Objects.equals(change.card().before().visibleStats(), change.card().after().visibleStats()) ? .12 : 0;
+            default -> 0;
+        };
+        return plan.add(change.card() == null ? Set.of() : Set.of(change.card().id()), seconds, dependencies, change(change, seconds));
+    }
+    private AnimationPlan.Effect returnAttacks() {
+        return new AnimationPlan.Effect() {
+            private final Map<Long, Offset> returning = new LinkedHashMap<>();
+            @Override public void enter() {
+                for (var attack : attacks.values()) {
+                    var source = cards.get(attack.source); if (source == null) continue;
+                    var base = source.motion.pose(); var drawn = source.motion.visualPose();
+                    returning.put(source.id, new Offset(drawn.x() - base.x(), drawn.y() - base.y()));
+                }
+            }
+            @Override public void sample(double progress) {
+                returning.forEach((id, offset) -> movement.animationOffset(id, offset.x() * (1 - ease(progress)), offset.y() * (1 - ease(progress))));
+            }
+            @Override public void finish() {
+                returning.keySet().forEach(movement::endAnimation); attacks.clear();
+            }
+            @Override public void cancel() { returning.keySet().forEach(movement::endAnimation); }
+        };
+    }
+    private AnimationPlan.Effect attack(BattleChange change) {
+        var trace = change.action(); boolean starting = change.kind() == BattleChange.Kind.ACTION_STARTED;
+        return new AnimationPlan.Effect() {
+            private Attack motion;
+            @Override public void enter() {
+                model.beginDisplay(change);
+                var source = cards.get(trace.source()); var target = cards.get(trace.target());
+                if (source == null || source.retired) return;
+                if (starting && target != null) {
+                    var base = source.motion.pose(); var from = source.motion.visualPose(); var to = target.motion.visualPose();
+                    motion = new Attack(source.id, from.x() - base.x(), from.y() - base.y(),
+                            (to.x() - from.x()) * .52, (to.y() - from.y()) * .52);
+                    attacks.put(trace.id(), motion);
+                } else motion = attacks.get(trace.id());
+                if (motion != null) movement.animate(source.id);
+            }
+            @Override public void sample(double progress) {
+                if (motion == null) return;
+                double value = starting ? ease(progress) : 1 - ease(progress);
+                movement.animationOffset(motion.source, motion.originX + motion.x * value, motion.originY + motion.y * value);
+            }
+            @Override public void finish() {
+                model.finishDisplay(change);
+                if (!starting) {
+                    attacks.remove(trace.id());
+                    if (motion != null) movement.animationOffset(motion.source, motion.originX, motion.originY);
+                    if (attacks.values().stream().noneMatch(attack -> attack.source == trace.source())) movement.endAnimation(trace.source());
+                }
+            }
+            @Override public void cancel() { movement.endAnimation(trace.source()); }
+        };
+    }
+    private AnimationPlan.Effect change(BattleChange change, double seconds) {
+        var delta = change.card();
+        boolean moved = change.kind() == BattleChange.Kind.CARD_MOVED;
+        var destination = delta == null || delta.after() == null ? null : delta.after().zone();
+        boolean burn = moved && destination == Battle.Zone.ASH;
+        boolean destroy = moved && (destination == null || destination == Battle.Zone.VOID);
+        boolean appear = change.kind() == BattleChange.Kind.CARD_CREATED && seconds > 0;
+        return new AnimationPlan.Effect() {
+            private Card card;
+            private BoardGeometry.Pose from;
+            @Override public void enter() {
+                var previous = view(); long previousTurn = previous == null ? -1 : previous.turn();
+                model.beginDisplay(change);
+                if (view() != null && view().turn() != previousTurn) turnBanner = 1;
+                if (delta == null) return;
+                card = object(delta.id());
+                card.retired = card.shown() == null || card.shown().zone() == Battle.Zone.VOID && !destroy;
+                if (!card.motion.placed() && delta.before() != null) movement.seed(card.id, arrangement.origin(delta.before()));
+                if (appear) {
+                    movement.seed(card.id, arrangement.target(card.shown())); movement.animate(card.id); card.dissolve = 1;
+                }
+                if (moved) {
+                    card.inFlight = true; movement.animate(card.id);
+                    if (burn) movement.clampForBurn(card.id);
+                    from = card.motion.pose();
+                }
+                if (change.kind() == BattleChange.Kind.CARD_POSITIONED) movement.displayedPosition(card.id);
+                if (health(change)) {
+                    card.healthDelta = change.kind() == BattleChange.Kind.DAMAGE_APPLIED ? -change.health().amount()
+                            : change.kind() == BattleChange.Kind.HEALTH_RESTORED ? change.health().amount()
+                            : change.health().after() - change.health().before();
+                    card.numberLife = .8f;
+                }
+            }
+            @Override public void sample(double progress) {
+                if (card == null) return;
+                if (burn) card.burn = (float)progress;
+                else if (destroy) card.dissolve = (float)progress;
+                else if (appear) card.dissolve = (float)(1 - progress);
+                else if (moved && delta.after() != null) {
+                    movement.animationPose(card.id, from, arrangement.canonical(arrangement.target(delta.after())), ease(progress));
+                } else if (seconds > 0) card.flash = (float)(1 - progress);
+            }
+            @Override public void finish() {
+                model.finishDisplay(change);
+                if (card == null) return;
+                if (moved) { card.inFlight = false; movement.endAnimation(card.id); }
+                if (appear) { card.dissolve = 0; movement.endAnimation(card.id); }
+                if (burn || destroy) { card.retired = true; card.burn = card.dissolve = 0; }
+                card.flash = 0;
+            }
+            @Override public void cancel() {
+                if (card != null && (moved || appear)) movement.endAnimation(card.id);
+            }
+        };
+    }
+    private static double ease(double value) { return 1 - Math.pow(1 - value, 3); }
+    private void reconcile(Battle.View snapshot) {
+        if (view() != null && view().turn() != snapshot.turn()) turnBanner = 1;
+        model.displayBaseline(snapshot);
+        cards.values().forEach(card -> { card.retired = true; card.inFlight = false; });
+        for (var incoming : snapshot.cards()) object(incoming.id()).retired = false;
+    }
+    private void arrange(double dt) {
+        var layout = arrangement.layout();
+        movement.project(layout, arrangement.reversed());
+        for (var card : cards.values()) {
+            card.width = layout.cardWidth; card.height = layout.cardHeight;
+            if (card.shown() == null || card.retired) continue;
+            // Layout is subordinate to capture, inertia, waiting, remote movement and mandatory animation.
+            movement.layout(card.id, arrangement.target(card.shown()), dt,
+                    card.shown().zone() == Battle.Zone.HAND);
+        }
+    }
+    public void frame(BattleLayout layout, int hover) {
+        arrangement.configure(layout, hover); movement.project(layout, arrangement.reversed());
+        long now = System.nanoTime(); double dt = clock == 0 ? 0 : Math.max(0, (now - clock) / 1e9); clock = now;
+        turnBanner = Math.max(0, turnBanner - (float)dt);
+        for (var card : cards.values()) card.numberLife = Math.max(0, card.numberLife - (float)dt);
+        plan.advance(now / 1e9); arrange(dt);
+    }
+    public void collect(long held) {
+        cards.entrySet().removeIf(entry -> entry.getKey() != held && !movement.owns(entry.getKey()) && entry.getValue().retired
+                && entry.getValue().identity.confirmed() == null && !model.retained(entry.getKey()));
+        movement.collect(cards.keySet()); model.collect(cards.keySet());
+    }
+    public List<Card> hand(boolean own) {
+        return cards.values().stream().filter(card -> !card.retired && card.shown() != null && card.shown().zone() == Battle.Zone.HAND
+                && card.shown().controller().equals(viewer) == own).sorted(Comparator.comparingLong(card -> card.shown().zoneOrder())).toList();
+    }
+    public List<Card> visibleCards() {
+        return cards.values().stream().filter(card -> !card.retired && card.shown() != null && (card.inFlight
+                || card.shown().zone() == Battle.Zone.HAND || card.shown().zone() == Battle.Zone.PLAY_AREA)).toList();
+    }
+}
