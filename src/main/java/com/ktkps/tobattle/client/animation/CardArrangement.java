@@ -16,6 +16,7 @@ public final class CardArrangement {
     private int hover = -1;
     public CardArrangement(ClientBattleState model, UUID viewer) { this.model = model; this.viewer = viewer; }
     public void configure(BattleLayout layout, int hover) { this.layout = layout; this.hover = hover; }
+    public void resize(BattleLayout layout) {this.layout=layout;}
     public BattleLayout layout() { return layout; }
     public boolean reversed() { return model.displayedView() != null && model.displayedView().reversed(); }
     public List<Battle.CardView> hand(boolean own) {

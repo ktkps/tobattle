@@ -11,7 +11,10 @@ final class RoundedArtQuad {
     private RoundedArtQuad() {}
     static void draw(GuiGraphics g, int texture, float x, float y, float w, float h, float radius,
                      float u0, float v0, float u1, float v1) {
+        if(w<=0 || h<=0)return;
+        try(var state=GuiRenderScope.state(g)){
         g.flush();
+        RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, texture);
         float r = Math.clamp(radius, 0, Math.min(w, h) / 2);
@@ -35,6 +38,7 @@ final class RoundedArtQuad {
             vertex(mesh, pose, px[i], py[i], x, y, w, h, u0, v0, u1, v1);
         }
         BufferUploader.drawWithShader(mesh.buildOrThrow());
+        }
     }
     private static void vertex(BufferBuilder mesh, Matrix4f pose, float px, float py, float x, float y, float w, float h,
                                float u0, float v0, float u1, float v1) {

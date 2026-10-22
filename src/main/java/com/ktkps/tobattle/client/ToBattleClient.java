@@ -11,7 +11,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.minecraft.client.Minecraft;
 import com.ktkps.tobattle.client.table.BattleScreen;
-import com.ktkps.tobattle.client.render.BattleCardArt;
+import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.network.BattleProtocol;
 
 /** Client-only lifecycle. One presentation consumes the connection's accepted publications. */
@@ -38,14 +38,14 @@ public final class ToBattleClient {
         if (message.kind() == BattleProtocol.Kind.CLOSED) { if (session != null) session.close(); session = null; }
     }
     private static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        if (session != null) session.close(); session = null; CONNECTION.clear(); BattleCardArt.clear();
+        if (session != null) session.close(); session = null; CONNECTION.clear(); BattleCardRenderer.clear();
     }
 
     private static void hideHud(RenderGuiEvent.Pre event) {
         if (Minecraft.getInstance().screen instanceof BattleScreen) event.setCanceled(true);
     }
     private static void reloadListeners(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> BattleCardArt.clear());
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> BattleCardRenderer.clear());
     }
     private static void tick(ClientTickEvent.Post event) {
         CONNECTION.tick();

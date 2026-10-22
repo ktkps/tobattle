@@ -21,7 +21,7 @@ public final class FlatItemArt {
          Minecraft mc = Minecraft.getInstance();
          BakedModel model = mc.getItemRenderer().getModel(stack, null, null, 0);
          if (model != null) {
-            g.pose().pushPose();
+            try(var guiPose1=GuiRenderScope.pose(g)){
             if (rotationDeg != 0.0F) {
                g.pose().translate((float)cx, (float)cy, 0.0F);
                g.pose().mulPose(Axis.ZP.rotationDegrees(rotationDeg));
@@ -30,7 +30,7 @@ public final class FlatItemArt {
 
             if (shadow) drawItemSprites(g, mc, model, stack, cx + 2, cy + 3, size, 0.0F, 0.0F, 0.0F, 0.35F, false);
             drawItemSprites(g, mc, model, stack, cx, cy, size, 1.0F, 1.0F, 1.0F, 1.0F, true);
-            g.pose().popPose();
+            }
          }
       }
    }

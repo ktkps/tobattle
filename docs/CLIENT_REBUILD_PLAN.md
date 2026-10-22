@@ -1,7 +1,7 @@
 # Пересборка клиентской подсистемы ToBattle
 
-Дата: 22.10.2026. Статус: этапы1–3 реализованы и скомпилированы; предстоит этап4.
-Фактические отчёты и ограничения: [CLIENT_STAGE1.md](CLIENT_STAGE1.md), [CLIENT_STAGE2.md](CLIENT_STAGE2.md), [CLIENT_STAGE3.md](CLIENT_STAGE3.md).
+Дата: 22.10.2026. Статус: этапы1–4 реализованы и скомпилированы. Общая приёмка ещё не выполнена.
+Фактические отчёты и ограничения: [CLIENT_STAGE1.md](CLIENT_STAGE1.md), [CLIENT_STAGE2.md](CLIENT_STAGE2.md), [CLIENT_STAGE3.md](CLIENT_STAGE3.md), [CLIENT_STAGE4.md](CLIENT_STAGE4.md).
 Работа разделена на четыре этапа; игровая/автоматическая приёмка по решению пользователя отложена до завершения этапа4.
 
 ## 1. Результат
@@ -16,11 +16,14 @@
 
 ## 2. Основания для замены
 
-Текущий путь:
+Исходный путь до пересборки:
 
 `Connection → ClientBattleState → BattlePresentation → BattleScreen`.
 
-Фактические зависимости, которые нужно устранить:
+После этапа4: `Connection → ClientBattleState → ClientBattleSession → BattleFrame → Screen/виджеты`.
+Сессия координирует отдельные AnimationPlan/BattleAnimator, TableMovement и ввод.
+
+Зависимости исходной реализации, заменённые этапами1–4:
 
 - `BattlePresentation.illustration` ищет изображение в следующих фактах и конечном снимке.
 - `schedule` собирает промежуточный CardView, подставляет зону и позицию.

@@ -1,6 +1,5 @@
 package com.ktkps.tobattle.client.table;
 
-import com.ktkps.tobattle.client.animation.BattleAnimator;
 import com.ktkps.tobattle.client.ClientBattleConnection;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol;
@@ -9,8 +8,10 @@ import java.util.*;
 /** Temporary gestures and choices, separate from confirmed cards and animation timing. */
 public final class BattleInteraction {
     private final ClientBattleConnection connection;
-    private final BattleAnimator animator;
-    private BattleAnimator.Card held;
+    private final UUID viewer;
+    private BattleFrame frame;
+    private boolean animating;
+    private long held;
     private final TableMovement motion;
     private float startX, startY;
     private boolean moved;
@@ -19,20 +20,22 @@ public final class BattleInteraction {
     private UUID request;
     private long awaiting;
     private String feedback = "";
-    public BattleInteraction(ClientBattleConnection connection, BattleAnimator animator) {
-        this.connection = connection; this.animator = animator;this.motion=animator.movement();
+    public BattleInteraction(ClientBattleConnection connection, TableMovement motion, UUID viewer) {
+        this.connection = connection; this.motion = motion; this.viewer = viewer;
     }
-    public long held() { return held != null ? held.id : motion.local()!=0 ? motion.local() : awaiting; }
-    public boolean dragging() { return held != null && moved || motion.flying(); }
+    public void frame(BattleFrame frame) {this.frame=frame;}
+    public void animating(boolean value) {animating=value;}
+    public long held() { return held != 0 ? held : motion.local()!=0 ? motion.local() : awaiting; }
+    public boolean dragging() { return held != 0 && moved || motion.flying(); }
     public String feedback() { return feedback; }
     public List<Integer> selected() { return List.copyOf(selected); }
     public Battle.ChoiceView choice() {
-        var confirmed=connection.state().view(); var displayed=animator.view();
+        var confirmed=connection.state().view(); var displayed=connection.state().displayedView();
         if(confirmed==null || displayed==null || confirmed.choice()==null || displayed.choice()==null
                 || !confirmed.choice().token().equals(displayed.choice().token()))return null;
         return displayed.choice();
     }
-    public boolean ready() { return connection.ready() && !animator.busy() && request == null && !motion.flying(); }
+    public boolean ready() { return connection.ready() && !animating && request == null && !motion.flying(); }
     public boolean canSurrender() { return connection.ready() && request == null; }
     /** Called after a display barrier as well as before input; selections never migrate to another token. */
     public void displayed() {
@@ -51,62 +54,67 @@ public final class BattleInteraction {
             }
             else if (connection.ready()) { if(motion.local()==awaiting)motion.settle(awaiting);request = null; awaiting = 0; feedback = "Состояние восстановлено с сервера."; }
         }
-        if(held!=null && motion.local()!=held.id){held=null;moved=false;}
-        if (held != null && (held.identity == null || held.identity.confirmed() == null
-                || held.identity.confirmed().zone() != held.shown().zone())) cancelGesture();
-        var completed = motion.advance();
-        if (completed != null) resolveDrop(animator.card(completed.card()), completed.lease());
+        if(held!=0 && motion.local()!=held){held=0;moved=false;}
+        if(held!=0){
+            var object=connection.state().cards().get(held);var drawn=frame==null?null:frame.card(held);
+            if(object==null || object.confirmed()==null || drawn==null || object.confirmed().zone()!=drawn.shown().zone())cancelGesture();
+        }
     }
 
-    public boolean press(BattleAnimator.Card card, float x, float y) {
-        if (card == null || card.shown() == null || !connection.ready() || request!=null) return false;
-        var snapshot = connection.state().view();
-        if (card.shown().zone() == Battle.Zone.HAND && (!card.shown().controller().equals(animator.viewer())
-                || !snapshot.activePlayer().equals(animator.viewer()) || snapshot.stage() != Battle.Stage.ACTIVE || choice() != null)) return false;
-        if (card.shown().zone() != Battle.Zone.PLAY_AREA && card.shown().zone() != Battle.Zone.HAND) return false;
-        if (card.shown().zone() == Battle.Zone.PLAY_AREA) animator.raise(card.id);
-        if(!motion.capture(card.id,x,y))return false;
-        held = card; startX = x; startY = y; moved = false;
-        return true;
+    public void advanceMotion() {
+        var completed=motion.advance();
+        if(completed!=null)resolveDrop(completed.card(),completed.lease());
+    }
+    public boolean press(long id,float x,float y) {
+        var card=frame==null?null:frame.card(id);
+        if(card==null || !activeFrame() || frame.layout()!=motionLayout || !connection.ready() || request!=null)return false;
+        var snapshot=connection.state().view();var current=connection.state().cards().get(id);
+        if(current==null || current.confirmed()==null || current.confirmed().zone()!=card.shown().zone())return false;
+        if(card.shown().zone()==Battle.Zone.HAND && (!card.shown().controller().equals(viewer)
+                || !snapshot.activePlayer().equals(viewer) || snapshot.stage()!=Battle.Stage.ACTIVE || choice()!=null))return false;
+        if(card.shown().zone()!=Battle.Zone.PLAY_AREA && card.shown().zone()!=Battle.Zone.HAND)return false;
+        if(!motion.capture(id,x,y,motionLayout.unproject(card.x(),card.y(),card.angle(),snapshot.reversed())))return false;
+        held=id;startX=x;startY=y;moved=false;return true;
     }
     public void move(float x, float y) {
-        if (held == null) return;
+        if (held == 0) return;
         if (Math.hypot(x - startX, y - startY) > 5) moved = true;
         if (moved) {
             motion.drag(x, y);
         }
     }
-    public void rotate(double amount) { if (held != null) { motion.rotate(amount); moved = true; } }
-    public void release(float x, float y, BattleLayout layout) {
-        if (held == null) return;
+    public void rotate(double amount) { if (held != 0) { motion.rotate(amount); moved = true; } }
+    public void release(float x,float y) {
+        if (held == 0) return;
         move(x, y);
-        var card = held; boolean wasMoved = moved; held = null; moved = false;
-        if (!wasMoved) { motion.cancel();selectCard(card.id); return; }
+        var card = held; boolean wasMoved = moved; held = 0; moved = false;
+        if (!wasMoved) { motion.cancel();selectCard(card); return; }
         motion.release();
     }
-    private void resolveDrop(BattleAnimator.Card card, com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
-        if(card==null || !connection.ready() || request!=null){motion.cancel();return;}
-        var layout=motionLayout;
-        if(card.shown().zone()==Battle.Zone.HAND){
-            switch(layout.drop(card.x(),card.y())){
+    private void resolveDrop(long id,com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
+        var object=connection.state().cards().get(id);
+        if(object==null || object.confirmed()==null || !connection.ready() || request!=null){motion.cancel();return;}
+        var body=motion.body(id);
+        if(object.confirmed().zone()==Battle.Zone.HAND){
+            switch(motionLayout.drop(body.x(),body.y())){
                 case CANCEL -> motion.cancel();
-                case SACRIFICE -> sendDrop(BattleProtocol.Action.SACRIFICE,card,card.motion.pose(),lease);
-                case PLAY -> sendDrop(BattleProtocol.Action.PLAY,card,com.ktkps.tobattle.scene.SceneMotion.bound(card.motion.pose()),lease);
+                case SACRIFICE -> sendDrop(BattleProtocol.Action.SACRIFICE,id,body.pose(),lease);
+                case PLAY -> sendDrop(BattleProtocol.Action.PLAY,id,com.ktkps.tobattle.scene.SceneMotion.bound(body.pose()),lease);
             }
-        }else if(card.shown().zone()==Battle.Zone.PLAY_AREA){
-            sendDrop(BattleProtocol.Action.REPOSITION,card,com.ktkps.tobattle.scene.SceneMotion.bound(card.motion.pose()),lease);
+        }else if(object.confirmed().zone()==Battle.Zone.PLAY_AREA){
+            sendDrop(BattleProtocol.Action.REPOSITION,id,com.ktkps.tobattle.scene.SceneMotion.bound(body.pose()),lease);
         }else motion.cancel();
     }
     private BattleLayout motionLayout=new BattleLayout(640,360);
     public void resize(BattleLayout layout){motionLayout=layout;}
-    private void sendDrop(BattleProtocol.Action action,BattleAnimator.Card card,com.ktkps.tobattle.core.BoardGeometry.Pose pose,com.ktkps.tobattle.network.SceneProtocol.Lease lease){
+    private void sendDrop(BattleProtocol.Action action,long card,com.ktkps.tobattle.core.BoardGeometry.Pose pose,com.ktkps.tobattle.network.SceneProtocol.Lease lease){
         try{
-            var sent=connection.send(action,card.id,pose,null,List.of(),false,lease);
-            request=sent.request();awaiting=card.id;feedback="";
+            var sent=connection.send(action,card,pose,null,List.of(),false,lease);
+            request=sent.request();awaiting=card;feedback="";
         }catch(IllegalStateException failure){feedback=failure.getMessage();motion.cancel();}
     }
     public void cancelGesture() {
-        held=null;moved=false;
+        held=0;moved=false;
         if(!motion.awaiting() || motion.local()!=awaiting || awaiting==0)motion.cancel();
     }
     private static String refusal(String reason) {
@@ -123,6 +131,7 @@ public final class BattleInteraction {
         };
     }
     public void send(BattleProtocol.Action action, long card, com.ktkps.tobattle.core.BoardGeometry.Pose pose) {
+        if(!activeFrame())return;
         if (action == BattleProtocol.Action.SURRENDER ? !canSurrender() : !ready()) return;
         if (action == BattleProtocol.Action.SURRENDER) cancelGesture();
         try { var sent = connection.send(action, card, pose); request = sent.request(); awaiting = card; feedback = ""; }
@@ -146,7 +155,7 @@ public final class BattleInteraction {
     }
     public void select(int index) {
         var current = choice();
-        if (!ready() || current == null || index < 0 || index >= current.options().size()) return;
+        if (!ready() || !choiceFrame(current) || index < 0 || index >= current.options().size()) return;
         if (selected.contains(index)) selected.remove(Integer.valueOf(index));
         else {
             if (current.maximum() == 1) selected.clear();
@@ -159,10 +168,17 @@ public final class BattleInteraction {
     }
     public void choose(boolean cancel) {
         var current = choice();
-        if (!ready() || current == null || (cancel ? !current.cancelable() : !canConfirm())) return;
+        if (!ready() || !choiceFrame(current) || (cancel ? !current.cancelable() : !canConfirm())) return;
         try {
             var sent = connection.send(BattleProtocol.Action.CHOOSE, 0, null, current.token(), cancel ? List.of() : List.copyOf(selected), cancel);
             request = sent.request(); feedback = "";
         } catch (IllegalStateException failure) { feedback = failure.getMessage(); }
+    }
+    private boolean activeFrame(){
+        var current=connection.state().view();
+        return frame!=null && frame.view()!=null && current!=null && frame.view().id().equals(current.id());
+    }
+    private boolean choiceFrame(Battle.ChoiceView choice){
+        return activeFrame() && choice!=null && frame.choice()!=null && frame.choice().token().equals(choice.token());
     }
 }

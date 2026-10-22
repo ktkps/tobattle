@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.client.table;
 
-import com.mojang.math.Axis;
+import com.ktkps.tobattle.client.render.GuiRenderScope;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -8,7 +9,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
 
 /**
  * Кастомная мультяшная 3D-кнопка завершения хода в стиле Hearthstone.
@@ -21,7 +21,6 @@ public class EndTurnButton extends AbstractWidget {
     private boolean isPlayerTurn = false;
     private boolean isRopeActive = false;
     private int turnTimeRemainingSeconds = 75;
-    private int maxTurnSeconds = 75;
 
     private float currentRotX = 0.0f;
     private float targetRotX = 0.0f;
@@ -36,11 +35,13 @@ public class EndTurnButton extends AbstractWidget {
     }
 
     private long ropeStartTimeMs = 0L;
+    private long frameTimeMs;
     private float ropeBaseSeconds = 15.0f;
     private int lastSoundSecond = -1;
 
     /** Rendering state only; time and turn ownership are confirmed by the server. */
-    public void updateState(boolean own, boolean enabled, float remaining) {
+    public void updateState(boolean own,boolean enabled,float remaining,long nowNanos) {
+        frameTimeMs=nowNanos/1_000_000L;
         if (!initialized || own != isPlayerTurn) {
             if (!initialized) { targetRotX = own ? 0 : 180; currentRotX = targetRotX; initialized = true; }
             else targetRotX += 180;
@@ -50,7 +51,15 @@ public class EndTurnButton extends AbstractWidget {
         boolean rope = remaining >= 0 && remaining <= 15;
         isRopeActive = rope; active = enabled && own;
         turnTimeRemainingSeconds = (int)Math.ceil(Math.max(0, remaining));
-        ropeStartTimeMs = System.currentTimeMillis(); ropeBaseSeconds = Math.max(0, remaining);
+        ropeStartTimeMs=frameTimeMs;ropeBaseSeconds=Math.max(0,remaining);
+        float dt=lastFrameTime==0?1:Math.clamp((frameTimeMs-lastFrameTime)/50f,.02f,2.5f);
+        lastFrameTime=frameTimeMs;currentRotX+=(targetRotX-currentRotX)*Math.min(1,dt*.38f);
+        int second=Math.max(1,(int)Math.ceil(ropeBaseSeconds));
+        if(own && rope && second!=lastSoundSecond){
+            lastSoundSecond=second;
+            Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                    SoundEvents.UI_BUTTON_CLICK,1.5f+(15-second)*.035f));
+        }
     }
 
     @Override
@@ -75,13 +84,7 @@ public class EndTurnButton extends AbstractWidget {
 
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        long now = System.currentTimeMillis();
-        float dt = (lastFrameTime == 0L) ? 1.0f : (float) (now - lastFrameTime) / 50.0f;
-        lastFrameTime = now;
-        dt = Mth.clamp(dt, 0.02f, 2.5f);
-
-        // Чёткое, энергичное вращение (snappy 3D-флип)
-        currentRotX += (targetRotX - currentRotX) * Math.min(1.0f, dt * 0.38f);
+        long now=frameTimeMs;
 
         int cx = getX() + width / 2;
         int cy = getY() + height / 2;
@@ -93,7 +96,7 @@ public class EndTurnButton extends AbstractWidget {
         float cos = (float) Math.abs(Math.cos(Math.toRadians(angle)));
         float scaleY = Math.max(0.04f, cos);
 
-        g.pose().pushPose();
+        try(var guiPose1=GuiRenderScope.pose(g)){
         g.pose().translate(cx, cy, 0);
         g.pose().scale(1.0f, scaleY, 1.0f);
         g.pose().translate(-cx, -cy, 0);
@@ -107,7 +110,7 @@ public class EndTurnButton extends AbstractWidget {
             renderPlayerSide(g, font, now);
         }
 
-        g.pose().popPose();
+        }
     }
 
     private void renderPlayerSide(GuiGraphics g, Font font, long now) {
@@ -126,16 +129,6 @@ public class EndTurnButton extends AbstractWidget {
             float elapsedSec = (now - ropeStartTimeMs) / 1000.0f;
             float currentRemainingSeconds = Math.max(0.0f, ropeBaseSeconds - elapsedSec);
             int displaySeconds = Math.max(1, (int) Math.ceil(currentRemainingSeconds));
-
-            // Звук тиканья секунды при смене секундного значения
-            if (displaySeconds != lastSoundSecond && displaySeconds <= 15) {
-                lastSoundSecond = displaySeconds;
-                try {
-                    Minecraft.getInstance().getSoundManager().play(
-                            net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.5f + (15 - displaySeconds) * 0.035f)
-                    );
-                } catch (Exception ignored) {}
-            }
 
             // Доля текущей секунды для тактильного упругого пульса
             float subSec = currentRemainingSeconds - (float) Math.floor(currentRemainingSeconds);
@@ -164,7 +157,7 @@ public class EndTurnButton extends AbstractWidget {
 
             int textCol = (tickBounce > 0.08f) ? 0xFFFFFFFF : (displaySeconds <= 5 ? 0xFFFF6644 : 0xFFFFCC33);
 
-            g.pose().pushPose();
+            try(var guiPose2=GuiRenderScope.pose(g)){
             int tcx = textX + textW / 2;
             int tcy = textY + 4;
             g.pose().translate(tcx, tcy, 0);
@@ -174,7 +167,7 @@ public class EndTurnButton extends AbstractWidget {
             g.drawString(font, timerStr, textX + 1, textY + 1, 0xDD000000, false);
             g.drawString(font, timerStr, textX, textY, textCol, false);
 
-            g.pose().popPose();
+            }
 
         } else {
             // ── СТАНДАРТНЫЙ РЕЖИМ (Ход игрока — точная копия референса пользователя) ─

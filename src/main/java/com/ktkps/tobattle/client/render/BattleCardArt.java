@@ -23,12 +23,15 @@ public final class BattleCardArt {
     public static void render(GuiGraphics graphics, Battle.Art art) {
         render(graphics, art, null);
     }
+    public static void prepare() {var current=Minecraft.getInstance().level;if(level!=current){clear();level=current;}}
     public static LivingEntity participant(UUID id) {
+        prepare();
         var mc = Minecraft.getInstance();
         if (mc.level == null) return null;
         for (var entity : mc.level.entitiesForRendering()) if (entity.getUUID().equals(id) && entity instanceof LivingEntity living) return living;
         var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(id);
         if (info == null) return null;
+        if(!PARTICIPANTS.containsKey(id) && PARTICIPANTS.size()>=64)PARTICIPANTS.remove(PARTICIPANTS.keySet().iterator().next());
         return PARTICIPANTS.computeIfAbsent(id, ignored -> new net.minecraft.client.player.RemotePlayer(mc.level, info.getProfile()));
     }
     public static void render(GuiGraphics graphics, Battle.Art art, LivingEntity participant) {
@@ -46,7 +49,7 @@ public final class BattleCardArt {
     }
     private static ResourceLocation background(long seed) {
         Minecraft mc = Minecraft.getInstance();
-        if (level != mc.level) { clear(); level = mc.level; }
+        prepare();
         ResourceLocation background = BACKGROUNDS.get(seed);
         if (background == null) {
             if (BACKGROUNDS.size() >= 256) {
@@ -78,7 +81,12 @@ public final class BattleCardArt {
     }
     public static void clear() {
         var manager = Minecraft.getInstance().getTextureManager();
-        BACKGROUNDS.values().forEach(manager::release); BACKGROUNDS.clear(); ENTITIES.clear(); PARTICIPANTS.clear(); level = null;
-        CreaturePortraitRenderer.clear();
+        RuntimeException failure=null;
+        for(var texture:BACKGROUNDS.values())try{manager.release(texture);}catch(RuntimeException current){
+            if(failure==null)failure=current;else failure.addSuppressed(current);
+        }
+        BACKGROUNDS.clear();ENTITIES.clear();PARTICIPANTS.clear();level=null;
+        try{CreaturePortraitRenderer.clear();}catch(RuntimeException current){if(failure==null)failure=current;else failure.addSuppressed(current);}
+        if(failure!=null)throw failure;
     }
 }

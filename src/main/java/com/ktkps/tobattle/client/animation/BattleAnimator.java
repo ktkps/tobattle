@@ -308,12 +308,15 @@ public final class BattleAnimator {
                     card.shown().zone() == Battle.Zone.HAND);
         }
     }
-    public void frame(BattleLayout layout, int hover) {
-        arrangement.configure(layout, hover); movement.project(layout, arrangement.reversed());
+    public double advance(BattleLayout layout) {
+        arrangement.resize(layout); movement.project(layout, arrangement.reversed());
         long now = System.nanoTime(); double dt = clock == 0 ? 0 : Math.max(0, (now - clock) / 1e9); clock = now;
         turnBanner = Math.max(0, turnBanner - (float)dt);
         for (var card : cards.values()) card.numberLife = Math.max(0, card.numberLife - (float)dt);
-        plan.advance(now / 1e9); arrange(dt);
+        plan.advance(now / 1e9); return dt;
+    }
+    public void arrange(BattleLayout layout,int hover,double dt) {
+        arrangement.configure(layout,hover);arrange(dt);
     }
     public void collect(long held) {
         cards.entrySet().removeIf(entry -> entry.getKey() != held && !movement.owns(entry.getKey()) && entry.getValue().retired

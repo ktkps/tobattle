@@ -87,13 +87,14 @@ public final class TableMovement {
         var b=body(id);var p=b.projected();
         b.state=SceneMotion.State.still(layout.unproject(Math.clamp(p.x(),20,layout.width-20),Math.clamp(p.y(),30,layout.height-30),p.angle(),reversed));
     }
-    public boolean capture(long id,float x,float y) {
+    public boolean capture(long id,float x,float y,BoardGeometry.Pose drawn) {
         var b=body(id);if(b.owner==Owner.ANIMATED || b.owner==Owner.AWAITING_RESULT)return false;
         // Another participant may recapture a released flight, never their active grip.
         if(b.owner==Owner.REMOTE && !b.released)return false;
         cancel();local=b;
         var card=model.cards().get(id);if(card==null || card.confirmed()==null){local=null;return false;}
         b.bounded=card.confirmed().zone()==Battle.Zone.PLAY_AREA;
+        b.state=SceneMotion.State.still(drawn);
         b.owner=Owner.CAPTURED;b.gesture=UUID.randomUUID();b.resultRequest=null;b.generation=b.sequence=0;
         b.began=System.nanoTime();b.released=b.reported=false;b.samples.clear();b.pointers.clear();
         var pointer=layout.unproject(x,y,b.angle(),reversed);

@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.client.table;
 
 import com.ktkps.tobattle.client.render.BattleCardArt;
+import com.ktkps.tobattle.client.render.GuiRenderScope;
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.client.BattleHistory;
@@ -19,16 +20,28 @@ public final class ActionHistoryBar {
         if (hovered == null || hovered.targets().isEmpty()) return false;
         page = Math.max(0, page + (amount < 0 ? 1 : -1)); return true;
     }
-    public void render(GuiGraphics g, Font font, BattlePresentation scene, float width, float height, float mx, float my, Function<UUID, String> names, boolean interactive) {
-        var history = scene.actionHistory();
-        var previous = hovered; hovered = null;
-        int x = (int)width - 32, top = 3, h = (int)height - 6;
-        g.flush(); g.pose().pushPose(); g.pose().translate(0, 0, 2100);
+    public void update(BattleFrame frame,boolean interactive){
+        var previous=hovered;hovered=null;
+        var strip=BattleUiTheme.historyStrip(frame.layout());int h=(int)strip.height();
+        int count=Math.min(frame.history().size(),Math.max(1,(h-12)/28));
+        for(int i=0;i<count;i++){
+            var icon=BattleUiTheme.historyIcon(frame.layout(),i);
+            if(interactive && icon.hit(frame.mouseX(),frame.mouseY())){
+                hovered=frame.history().get(i);hoveredY=(int)icon.y();
+                if(previous==null || previous.id()!=hovered.id())page=0;
+            }
+        }
+        if(hovered!=null){int capacity=Math.max(1,((int)frame.layout().width-130)/82);page=Math.min(page,Math.max(0,(hovered.targets().size()-1)/capacity));}
+    }
+    public void render(GuiGraphics g, Font font, BattleFrame scene,Function<UUID,String> names) {
+        var history=scene.history();float width=scene.layout().width,height=scene.layout().height;
+        var strip=BattleUiTheme.historyStrip(scene.layout());int x=(int)strip.x(),top=(int)strip.y(),h=(int)strip.height();
+        g.flush(); try(var state=GuiRenderScope.state(g);var guiPose1=GuiRenderScope.pose(g);var clip=GuiRenderScope.clipLocal(g,x,top,30,h)){ g.pose().translate(0, 0, (int)BattleUiTheme.HISTORY);
         fillRoundedRect(g, x, top, 30, h, 6, BG);
         drawContainerOutline(g, x, top, 30, h, 6, 0xFF24303E);
         int count = Math.min(history.size(), Math.max(1, (h - 12) / 28));
         for (int i = 0; i < count; i++) {
-            var record = history.get(i); var source = record.source(); int tx = x + 3, ty = top + 6 + i * 28;
+            var record=history.get(i);var source=record.source();var icon=BattleUiTheme.historyIcon(scene.layout(),i);int tx=(int)icon.x(),ty=(int)icon.y();
             fillRoundedRect(g, tx, ty, 24, 24, 4, 0xFF141922);
             g.flush();
             if (source != null && source.face() != null) {
@@ -36,29 +49,28 @@ public final class ActionHistoryBar {
                         ? BattleCardArt.participant(source.controller()) : null;
                 BattleCardArt.thumbnail(g, source.face().art(), participant, tx, ty, 24, 4);
             } else if (source != null) BattleCardRenderer.backThumbnail(g, tx, ty, 24, 4);
-            boolean hover = interactive && mx >= tx && mx <= tx + 24 && my >= ty && my <= ty + 24;
-            if (hover) { hovered = record; hoveredY = ty; if (previous == null || previous.source().id() != record.source().id() || previous != record && !previous.equals(record)) page = 0; }
+            boolean hover=hovered!=null && hovered.id()==record.id();
             int border = hover ? 0xFFFFFFFF : record.actor().equals(scene.viewer()) ? 0xFF2ECC71 : 0xFFE04538;
-            g.flush(); g.pose().pushPose(); g.pose().translate(0, 0, 2);
+            g.flush(); try(var guiPose2=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 2);
             drawContainerOutline(g, tx, ty, 24, 24, 4, border);
-            g.flush(); g.pose().popPose();
+            g.flush(); }
             if (!record.marks().isEmpty()) {
-                g.pose().pushPose(); g.pose().translate(tx + 14, ty + 14, 2); g.pose().scale(.55f, .55f, 1);
-                badge(g, 0, 0, record.marks()); g.flush(); g.pose().popPose();
+                try(var guiPose3=GuiRenderScope.pose(g)){ g.pose().translate(tx + 14, ty + 14, 2); g.pose().scale(.55f, .55f, 1);
+                badge(g, 0, 0, record.marks()); g.flush(); }
             }
         }
-        g.flush(); g.pose().popPose();
+        g.flush(); }
         if (hovered != null) preview(g, font, width, height, names);
     }
     private void preview(GuiGraphics g, Font font, float width, float height, Function<UUID, String> names) {
         int capacity = Math.max(1, ((int)width - 130) / 82);
         int pages = Math.max(1, (hovered.targets().size() + capacity - 1) / capacity);
-        page = Math.min(page, pages - 1);
-        var targets = hovered.targets().subList(Math.min(page * capacity, hovered.targets().size()), Math.min((page + 1) * capacity, hovered.targets().size()));
+        int shownPage=Math.min(page,pages-1);
+        var targets = hovered.targets().subList(Math.min(shownPage * capacity, hovered.targets().size()), Math.min((shownPage + 1) * capacity, hovered.targets().size()));
         int total = 72 + (targets.isEmpty() ? 0 : 18 + targets.size() * 82 - 10);
         int x = (int)width - 44 - total;
         int y = (int)Math.clamp(hoveredY - 38, 14, height - 114);
-        g.flush(); g.pose().pushPose(); g.pose().translate(0, 0, 2200);
+        g.flush(); try(var guiPose4=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, (int)BattleUiTheme.PREVIEW);
         portrait(g, font, hovered.source(), x, y, names);
         healthBadge(g, font, hovered.source(), hovered.sourceHealthDelta(), x, y);
         badge(g, x + 28, y + 92, hovered.marks());
@@ -71,24 +83,24 @@ public final class ActionHistoryBar {
                 badge(g, tx + 28, y + 92, target.marks());
             }
         }
-        g.flush(); g.pose().popPose();
+        g.flush(); }
     }
     private static void healthBadge(GuiGraphics g, Font font, Battle.CardView card, long value, int x, int y) {
         if (card.face() == null || value == 0) return;
-        g.pose().pushPose(); g.pose().translate(0, 0, 12);
+        try(var guiPose5=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 12);
         fillRoundedRect(g, x + 49, y + 78, 26, 18, 4, value < 0 ? 0xF07E2720 : 0xF0236640);
         String text = (value > 0 ? "+" : "") + value;
         g.drawString(font, text, x + 62 - font.width(text) / 2, y + 83, 0xFFFFFFFF, true);
-        g.flush(); g.pose().popPose();
+        g.flush(); }
     }
     private static void portrait(GuiGraphics g, Font font, Battle.CardView card, int x, int y, Function<UUID, String> names) {
-        g.flush(); g.pose().pushPose(); g.pose().translate(x, y, 1); g.pose().scale(.5f, .5f, 1);
+        g.flush(); try(var guiPose6=GuiRenderScope.pose(g)){ g.pose().translate(x, y, 1); g.pose().scale(.5f, .5f, 1);
         BattleCardRenderer.cardFace(g, font, card, names.apply(card.controller()));
-        g.flush(); g.pose().popPose();
+        g.flush(); }
     }
     private static void badge(GuiGraphics g, int x, int y, Set<BattleHistory.Mark> marks) {
         if (marks.isEmpty()) return;
-        g.flush(); g.pose().pushPose(); g.pose().translate(0, 0, 12);
+        g.flush(); try(var guiPose7=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 12);
         var mark = marks.contains(BattleHistory.Mark.SACRIFICE) ? BattleHistory.Mark.SACRIFICE
                 : marks.contains(BattleHistory.Mark.BURN) ? BattleHistory.Mark.BURN : BattleHistory.Mark.DESTROYED;
         int background = switch (mark) { case BURN -> 0xF0801808; case SACRIFICE -> 0xF04A154B; case DESTROYED -> 0xF02A0808; };
@@ -96,7 +108,7 @@ public final class ActionHistoryBar {
         fillRoundedRect(g, x, y, 16, 16, 4, background);
         drawRoundedOutline(g, x, y, 16, 16, 4, border);
         switch (mark) { case BURN -> drawFlameSymbol(g, x + 3, y + 2); case SACRIFICE -> drawSacrificeSymbol(g, x + 3, y + 2); case DESTROYED -> drawSkullSymbol(g, x + 3, y + 2); }
-        g.flush(); g.pose().popPose();
+        g.flush(); }
     }
     private static void drawFlameSymbol(GuiGraphics g, int x, int y) {
         int r = 0xFFEF4444;

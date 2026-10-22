@@ -2,56 +2,76 @@ package com.ktkps.tobattle.client;
 
 import com.ktkps.tobattle.client.animation.BattleAnimator;
 import com.ktkps.tobattle.client.animation.CardArrangement;
-import com.ktkps.tobattle.client.table.BattleInteraction;
-import com.ktkps.tobattle.client.table.BattleLayout;
-import com.ktkps.tobattle.client.table.BattlePresentation;
+import com.ktkps.tobattle.client.table.*;
+import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol;
+import com.ktkps.tobattle.network.SceneProtocol;
 import com.mojang.logging.LogUtils;
+import java.util.Set;
 import java.util.UUID;
 
-/** Owns battle presentation lifetime. The read-only widget adapter is removed in rebuild stage 4. */
+/** One battle lifetime and one frame cycle, independent of the current Minecraft Screen. */
 public final class ClientBattleSession {
     private final UUID battle;
     private final ClientBattleConnection connection;
-    private final com.ktkps.tobattle.client.table.TableMovement movement;
+    private final TableMovement movement;
     private final BattleAnimator animator;
-    private final BattlePresentation presentation;
     private final BattleInteraction interaction;
-    private BattleLayout layout = new BattleLayout(640, 360);
-    public ClientBattleSession(ClientBattleConnection connection, UUID battle, UUID viewer) {
-        this.connection = connection; this.battle = battle;
-        movement=new com.ktkps.tobattle.client.table.TableMovement(battle,viewer,connection.state(),connection::motion);
-        animator = new BattleAnimator(connection.state(),viewer,movement,new CardArrangement(connection.state(),viewer));
-        presentation = new BattlePresentation(animator);
-        interaction = new BattleInteraction(connection, animator);
+    private final BattleFrameBuilder frames = new BattleFrameBuilder();
+    private BattleLayout layout = new BattleLayout(640,360);
+    private BattleFrame currentFrame;
+    public ClientBattleSession(ClientBattleConnection connection,UUID battle,UUID viewer) {
+        this.connection=connection;this.battle=battle;
+        movement=new TableMovement(battle,viewer,connection.state(),connection::motion);
+        animator=new BattleAnimator(connection.state(),viewer,movement,new CardArrangement(connection.state(),viewer));
+        interaction=new BattleInteraction(connection,movement,viewer);
     }
-    public UUID battle() { return battle; }
-    public ClientBattleConnection connection() { return connection; }
-    public BattlePresentation presentation() { return presentation; }
-    public BattleInteraction interaction() { return interaction; }
-    public void resize(BattleLayout layout) { this.layout = layout;interaction.resize(layout);movement.project(layout,connection.state().view()!=null && connection.state().view().reversed()); }
-    public void motion(com.ktkps.tobattle.network.SceneProtocol.Update update){movement.receive(update);}
-    public void accept(BattleProtocol.Message message) {
-        if (message.baseline()) interaction.cancelGesture();
-        boolean interrupt = message.facts().stream().anyMatch(change -> change.outcome()!=null
-                && java.util.Set.of("SURRENDER","DISCONNECT").contains(change.outcome().reason()));
-        if (message.kind() == BattleProtocol.Kind.CLOSED || interrupt || message.snapshot()!=null
-                && message.snapshot().stage()==com.ktkps.tobattle.core.Battle.Stage.FAULTED) {
-            interaction.cancelGesture();movement.reset();
+    public UUID battle(){return battle;}
+    public BattleInteraction interaction(){return interaction;}
+    public boolean press(long id,float x,float y){
+        if(!interaction.press(id,x,y))return false;animator.raise(id);return true;
+    }
+    public void resize(BattleLayout layout){
+        this.layout=layout;interaction.resize(layout);
+        movement.project(layout,connection.state().view()!=null && connection.state().view().reversed());
+        frames.clearHover();
+    }
+    public void motion(SceneProtocol.Update update){
+        try{
+            movement.receive(update);
+            if(update.battle().equals(battle) && update.status()==SceneProtocol.Status.GRANTED)animator.raise(update.card());
+        }catch(RuntimeException failure){recover(failure);}
+    }
+    public void accept(BattleProtocol.Message message){
+        if(message.baseline())interaction.cancelGesture();
+        boolean interrupt=message.facts().stream().anyMatch(change -> change.outcome()!=null
+                && Set.of("SURRENDER","DISCONNECT").contains(change.outcome().reason()));
+        if(message.kind()==BattleProtocol.Kind.CLOSED || interrupt || message.snapshot()!=null && message.snapshot().stage()==Battle.Stage.FAULTED){
+            interaction.cancelGesture();movement.reset();frames.clearHover();
         }
-        movement.publication(message);
-        try { animator.accept(message); interaction.displayed(); }
-        catch (RuntimeException failure) { recover(failure); }
+        try{
+            movement.publication(message);animator.accept(message);
+            interaction.animating(animator.busy());interaction.displayed();
+        }catch(RuntimeException failure){recover(failure);}
     }
-    private void recover(RuntimeException failure) {
-        LogUtils.getLogger().error("Cannot present battle {}; restoring accepted baseline", battle, failure);
-        interaction.cancelGesture();movement.reset(); animator.recover(); interaction.displayed();
+    private void recover(RuntimeException failure){
+        LogUtils.getLogger().error("Cannot present battle {}; restoring accepted baseline",battle,failure);
+        interaction.cancelGesture();movement.reset();animator.recover();frames.clearHover();
+        interaction.animating(false);interaction.displayed();
     }
-    public void input(float x, float y) { interaction.update(); interaction.move(x, y); }
-    public void advance(int hover) {
-        try { animator.frame(layout, hover); interaction.displayed(); animator.collect(interaction.held()); }
-        catch (RuntimeException failure) { recover(failure); }
+    public BattleFrame frame(BattleLayout layout,float mouseX,float mouseY,boolean interactive){
+        this.layout=layout;
+        try{
+            interaction.update();interaction.move(mouseX,mouseY);
+            double dt=animator.advance(layout);
+            interaction.animating(animator.busy());interaction.displayed();
+            int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && !interaction.dragging() && interaction.choice()==null);
+            interaction.advanceMotion();
+            animator.arrange(layout,hover,dt);
+        }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);}
+        currentFrame=frames.capture(connection.state(),animator,interaction,layout,mouseX,mouseY,interactive);
+        interaction.frame(currentFrame);animator.collect(interaction.held());return currentFrame;
     }
-    public void tickWithoutScreen() { interaction.update(); advance(-1); }
-    public void close() { interaction.cancelGesture();animator.clear();movement.clear(); }
+    public void tickWithoutScreen(){frame(layout,0,0,false);}
+    public void close(){interaction.cancelGesture();animator.clear();movement.clear();frames.clearHover();currentFrame=null;interaction.frame(null);}
 }
