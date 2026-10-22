@@ -5,6 +5,7 @@ import com.ktkps.tobattle.client.animation.TurnTransition;
 import com.ktkps.tobattle.client.animation.DamageImpact;
 import com.ktkps.tobattle.client.animation.BurnTrail;
 import com.ktkps.tobattle.client.animation.BattleResult;
+import com.ktkps.tobattle.client.animation.CardStateTransition;
 import com.ktkps.tobattle.core.Battle;
 import java.util.*;
 
@@ -26,8 +27,9 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     public record Geometry(float x,float y,float angle,float width,float height) {
         public boolean hit(float px,float py) {return BattleLayout.hit(px,py,x,y,angle,width,height);}
     }
-    public record Card(long id, Battle.CardView shown, Geometry geometry, float flip,boolean awaitingChoice,float burn,float dissolve,float flash,
-                       float numberLife,int healthDelta,long stackOrder,boolean inFlight,float layer,
+    public record Card(long id, Battle.CardView shown, Battle.CardView presentationBefore,CardStateTransition transition,
+                       Geometry geometry, float flip,boolean awaitingChoice,float burn,float dissolve,
+                       long stackOrder,boolean inFlight,float layer,
                        Geometry marker,boolean candidate,boolean selected,int selectionOrder) {
         public float x(){return geometry.x();}
         public float y(){return geometry.y();}

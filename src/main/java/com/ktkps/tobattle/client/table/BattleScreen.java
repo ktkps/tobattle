@@ -6,6 +6,7 @@ import com.ktkps.tobattle.client.render.TurnTransitionRenderer;
 import com.ktkps.tobattle.client.render.DamageBurstRenderer;
 import com.ktkps.tobattle.client.render.CardBurnRenderer;
 import com.ktkps.tobattle.client.render.BattleResultRenderer;
+import com.ktkps.tobattle.client.render.CardStateEffectRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -111,8 +112,7 @@ public final class BattleScreen extends Screen {
         float detail=BattleUiTheme.OBJECT_SPAN/Math.max(1,frame.objects().size());
         attackMarker(g,card,layer+Math.min(1,detail*.1f));
         try(var guiPose1=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, layer+Math.min(2,detail*.2f));
-        if (card.numberLife() > 0 && card.healthDelta() != 0) label(g, (card.healthDelta() > 0 ? "+" : "") + card.healthDelta(),
-                card.x(), card.y() - 12 - (1 - card.numberLife() / .8f) * 24, card.healthDelta() > 0 ? 0xFF97E2A1 : 0xFFFF9B84);
+        CardStateEffectRenderer.render(g,font,card);
         if(card.selectionOrder()>0)label(g,Integer.toString(card.selectionOrder()),card.x(),card.y(),0xFFFFCF77);
         g.flush(); }
     }

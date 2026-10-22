@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 
 /** Session-owned sound palette, voice lifetime and overlap limits. No rules, animation clock or drawing. */
 public final class BattleAudio {
-    public enum Cue { OWN_TURN, ENEMY_TURN, DRAW, PLAY, RETURN, BURN, DESTROY, ATTACK, DAMAGE, HEAL, VICTORY, DEFEAT, CLICK, TIMER }
+    public enum Cue { OWN_TURN, ENEMY_TURN, DRAW, PLAY, RETURN, BURN, DESTROY, ATTACK, DAMAGE, HEAL, BOOST, WEAKEN, TRANSFORM, HERO_ARRIVAL, VICTORY, DEFEAT, CLICK, TIMER }
     private final EnumMap<Cue,Long> lastPlayed=new EnumMap<>(Cue.class);
     private final List<SoundInstance> voices=new ArrayList<>();
     private int timerSecond=-1;
@@ -33,12 +33,16 @@ public final class BattleAudio {
                 case ATTACK -> SoundEvents.PLAYER_ATTACK_SWEEP;
                 case DAMAGE -> SoundEvents.PLAYER_ATTACK_STRONG;
                 case HEAL -> SoundEvents.EXPERIENCE_ORB_PICKUP;
+                case BOOST -> SoundEvents.AMETHYST_BLOCK_CHIME;
+                case WEAKEN -> SoundEvents.NOTE_BLOCK_BASS.value();
+                case TRANSFORM -> SoundEvents.ENCHANTMENT_TABLE_USE;
+                case HERO_ARRIVAL -> SoundEvents.NOTE_BLOCK_CHIME.value();
                 case VICTORY -> SoundEvents.NOTE_BLOCK_BELL.value();
                 case DEFEAT -> SoundEvents.NOTE_BLOCK_DIDGERIDOO.value();
                 case CLICK, TIMER -> SoundEvents.UI_BUTTON_CLICK.value();
             };
             float pitch=switch(cue){
-                case OWN_TURN, HEAL -> 1.15f;
+                case OWN_TURN, HEAL, BOOST -> 1.15f;
                 case RETURN -> 1.3f;
                 case ENEMY_TURN, BURN, DEFEAT -> .8f;
                 case TIMER -> 1.5f+Math.max(0,15-timerSecond)*.035f;

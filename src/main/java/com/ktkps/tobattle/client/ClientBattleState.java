@@ -17,12 +17,14 @@ public final class ClientBattleState {
     public enum GesturePhase { RESPONSE, CHOICE, RETURN, RETURNING }
     public record HandGesture(java.util.UUID correlation,java.util.UUID actor,GesturePhase phase) {}
     public static final class CardObject {
-        private Battle.CardView confirmed, displayed;
+        private Battle.CardView confirmed, displayed, presentationBefore;
         private HandGesture gesture;
         private CardObject() {}
         /** Null when this identity is no longer present in the current snapshot. */
         public Battle.CardView confirmed() { return confirmed; }
         public Battle.CardView displayed() { return displayed; }
+        /** Previous permitted appearance, only for the active display transition of this identity. */
+        public Battle.CardView presentationBefore() { return presentationBefore; }
         public HandGesture gesture(){return gesture;}
     }
     private final Map<Long, CardObject> cards = new LinkedHashMap<>();
@@ -158,7 +160,10 @@ public final class ClientBattleState {
             // Current visibility revocation is owned here, independently of the animation queue.
             for (var entry : incoming.entrySet()) {
                 var object = object(entry.getKey());
-                if (entry.getValue().face() == null && object.displayed != null) object.displayed = hidden(object.displayed);
+                if (entry.getValue().face() == null) {
+                    if(object.displayed != null)object.displayed=hidden(object.displayed);
+                    if(object.presentationBefore != null)object.presentationBefore=hidden(object.presentationBefore);
+                }
             }
             sessionInfo = message.session(); sessionAt = System.nanoTime();
         }
@@ -184,7 +189,8 @@ public final class ClientBattleState {
     public void beginDisplay(BattleChange change) {
         if (change.card() != null) {
             var delta = change.card(); var after = delta.after();
-            object(delta.id()).displayed = permitted(after != null && after.zone() == Battle.Zone.VOID ? delta.before() : after);
+            object(delta.id()).presentationBefore=permitted(delta.before());
+            object(delta.id()).displayed = permitted(after == null || after.zone() == Battle.Zone.VOID ? delta.before() : after);
         }
         if (displayedView == null || change.turn() == null && change.choice() == null && change.resource() == null
                 && change.outcome() == null && change.kind() != BattleChange.Kind.HERO_REPLACED) return;
@@ -209,10 +215,12 @@ public final class ClientBattleState {
     }
 
     public void finishDisplay(BattleChange change) {
-        if (change.card() != null) object(change.card().id()).displayed = permitted(change.card().after());
+        if (change.card() != null) {
+            var card=object(change.card().id());card.displayed=permitted(change.card().after());card.presentationBefore=null;
+        }
     }
     public void displayBaseline(Battle.View snapshot) {
-        displayedView = snapshot; cards.values().forEach(card -> card.displayed = null);
+        displayedView = snapshot; cards.values().forEach(card -> {card.displayed=null;card.presentationBefore=null;});
         snapshot.cards().forEach(card -> object(card.id()).displayed = permitted(card));
     }
     /** The presentation queue pins identities until its batch fence, not until the end of battle. */

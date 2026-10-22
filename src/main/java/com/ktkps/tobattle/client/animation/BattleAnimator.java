@@ -18,9 +18,9 @@ public final class BattleAnimator {
         public final ClientBattleState.CardObject identity;
         public final TableMovement.Body motion;
         public long stackOrder;
-        public float width = 72, height = 100, burn, dissolve, flash, numberLife;
+        public float width = 72, height = 100, burn, dissolve;
         public float flip=1,scale=1;
-        public int healthDelta;
+        public CardStateTransition transition;
         public boolean retired, inFlight;
         private Card(long id, ClientBattleState.CardObject identity, TableMovement.Body motion) {
             this.id = id; this.identity = Objects.requireNonNull(identity); this.motion = motion;
@@ -85,7 +85,7 @@ public final class BattleAnimator {
         finally {
             tail = null; turnTransition=null;result=null;announceResult=false; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
             for (var card : cards.values()) {
-                movement.endAnimation(card.id); card.burn = card.dissolve = card.flash = card.numberLife = 0;
+                movement.endAnimation(card.id); card.burn = card.dissolve = 0;card.transition=null;
                 card.inFlight = false;
                 card.flip=card.scale=1;
             }
@@ -194,11 +194,11 @@ public final class BattleAnimator {
             case FATIGUE -> .24;
             case CARD_CREATED -> change.card().before() == null && change.card().after() != null
                     && (change.card().after().zone() == Battle.Zone.PLAY_AREA || change.card().after().zone() == Battle.Zone.HAND) ? .18 : 0;
-            case WEAPON_WORN, HERO_REPLACED, CARD_REVEALED -> .14;
-            case CARD_RECALCULATED, CARD_UPDATED -> change.card().before() != null && change.card().after() != null
-                    && !Objects.equals(change.card().before().visibleStats(), change.card().after().visibleStats()) ? .12 : 0;
+            case CARD_REVEALED -> .14;
             default -> 0;
         };
+        var transition=CardStateTransition.start(change);
+        if(transition!=null)seconds=Math.max(seconds,transition.duration());
         return plan.add(change.card() == null ? Set.of() : Set.of(change.card().id()), seconds, dependencies, change(change, seconds));
     }
     private AnimationPlan.Effect returnAttacks() {
@@ -280,6 +280,7 @@ public final class BattleAnimator {
         boolean draw=closedPileDraw(change);
         boolean play=moved && destination==Battle.Zone.PLAY_AREA;
         boolean revealPlay=play && delta.before()!=null && delta.before().face()==null && delta.after().face()!=null;
+        var transition=CardStateTransition.start(change);
         return new AnimationPlan.Effect() {
             private Card card;
             private BoardGeometry.Pose from;
@@ -299,6 +300,13 @@ public final class BattleAnimator {
                 if(change.kind()==BattleChange.Kind.HEALTH_RESTORED && change.health().amount()>0)audio.accept(Cue.HEAL);
                 if (delta == null) return;
                 card = object(delta.id());
+                card.transition=transition;
+                if(transition!=null)switch(transition.kind()){
+                    case STATS -> audio.accept(transition.tone()==CardStateTransition.Tone.WEAKEN?Cue.WEAKEN:Cue.BOOST);
+                    case TRANSFORM -> audio.accept(Cue.TRANSFORM);
+                    case HERO_ARRIVAL -> audio.accept(Cue.HERO_ARRIVAL);
+                    default -> {}
+                }
                 card.retired = card.shown() == null || card.shown().zone() == Battle.Zone.VOID && !destroy;
                 if (!card.motion.placed() && delta.before() != null) movement.seed(card.id, arrangement.origin(delta.before()));
                 if (appear) {
@@ -315,20 +323,15 @@ public final class BattleAnimator {
                     from = card.motion.pose();
                 }
                 if (change.kind() == BattleChange.Kind.CARD_POSITIONED) movement.displayedPosition(card.id);
-                if (health(change)) {
-                    card.healthDelta = change.kind() == BattleChange.Kind.DAMAGE_APPLIED ? -change.health().amount()
-                            : change.kind() == BattleChange.Kind.HEALTH_RESTORED ? change.health().amount()
-                            : change.health().after() - change.health().before();
-                    card.numberLife = change.kind()==BattleChange.Kind.DAMAGE_APPLIED?0:.8f;
-                    if(change.kind()==BattleChange.Kind.DAMAGE_APPLIED && change.health().amount()>0)
-                        impacts.put(change.sequence(),new DamageImpact(change.sequence(),card.id,card.motion.visualPose(),
-                                change.health().amount(),change.health().after()<=0,0));
-                }
+                if(change.kind()==BattleChange.Kind.DAMAGE_APPLIED && change.health().amount()>0)
+                    impacts.put(change.sequence(),new DamageImpact(change.sequence(),card.id,card.motion.visualPose(),
+                            change.health().amount(),change.health().after()<=0,0));
                 if(burn)burns.put(change.sequence(),new BurnTrail(change.sequence(),card.id,card.motion.pose(),
                         !card.shown().controller().equals(viewer),0));
             }
             @Override public void sample(double progress) {
                 if (card == null) return;
+                if(transition!=null)card.transition=transition.sample(progress);
                 if (burn) {
                     card.burn = (float)progress;
                     var trail=burns.get(change.sequence());
@@ -347,7 +350,7 @@ public final class BattleAnimator {
                         double t=Math.clamp((progress-.16)/.64,0,1);card.flip=(float)(t*t*(3-2*t));
                     }
                     if(play)card.scale=1+(float)Math.sin(progress*Math.PI)*.075f;
-                } else if (seconds > 0 && change.kind()!=BattleChange.Kind.DAMAGE_APPLIED) card.flash = (float)(1 - progress);
+                }
             }
             @Override public void finish() {
                 model.finishDisplay(change);
@@ -355,9 +358,10 @@ public final class BattleAnimator {
                 if (moved) { card.inFlight = false;card.flip=card.scale=1; movement.endAnimation(card.id); }
                 if (appear) { card.dissolve = 0; movement.endAnimation(card.id); }
                 if (burn || destroy) { card.retired = true; card.burn = card.dissolve = 0; }
-                card.flash = 0;
+                card.transition=null;
             }
             @Override public void cancel() {
+                if(card!=null)card.transition=null;
                 if (card != null && (moved || appear)){card.flip=card.scale=1;movement.endAnimation(card.id);}
             }
         };
@@ -428,7 +432,6 @@ public final class BattleAnimator {
             turnTransition=progress>=1?null:new TurnTransition(turnTransition.number(),turnTransition.own(),progress);
         }
         if(result!=null)result=new BattleResult(result.kind(),Math.min(60,result.age()+(float)dt));
-        for (var card : cards.values()) card.numberLife = Math.max(0, card.numberLife - (float)dt);
         plan.advance(now / 1e9);
         if(result==null && view()!=null && view().stage()==Battle.Stage.FINISHED && !busy() && impacts.isEmpty() && burns.isEmpty()){
             var kind=view().draw()?BattleResult.Kind.DRAW:viewer.equals(view().winner())?BattleResult.Kind.VICTORY:BattleResult.Kind.DEFEAT;

@@ -2,6 +2,7 @@ package com.ktkps.tobattle.client.table;
 
 import com.ktkps.tobattle.client.ClientBattleState;
 import com.ktkps.tobattle.client.animation.BattleAnimator;
+import com.ktkps.tobattle.client.animation.CardStateTransition;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.CardDefinition;
 import java.util.*;
@@ -27,11 +28,15 @@ public final class BattleFrameBuilder {
                 :card.shown().controller().equals(viewer)?2:0).thenComparingLong(card -> card.shown().zone()==Battle.Zone.PLAY_AREA?card.stackOrder:0));
         for(var card:animator.cards()){
             if(card.retired || card.shown()==null)continue;
-            float life=Math.max(0,1-card.dissolve)*card.scale;
+            float life=Math.max(0,1-.18f*card.dissolve)*card.scale;
             float flipWidth=(float)Math.abs(Math.cos(card.flip*Math.PI));
+            if(card.transition!=null && card.transition.kind()==CardStateTransition.Kind.TRANSFORM)
+                flipWidth*=(float)Math.abs(Math.cos(card.transition.progress()*Math.PI));
             var geometry=new BattleFrame.Geometry(card.x(),card.y(),card.angle(),card.width*life*flipWidth,card.height*life);
             BattleFrame.Geometry marker=null;var stats=card.shown().visibleStats();
-            if(header!=null && stats!=null && life>.01f && card.burn==0 && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(header.activePlayer())
+            boolean changingForm=card.transition!=null && (card.transition.kind()==CardStateTransition.Kind.TRANSFORM
+                    || card.transition.kind()==CardStateTransition.Kind.DEPARTURE);
+            if(header!=null && stats!=null && life>.01f && card.burn==0 && card.dissolve==0 && !changingForm && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(header.activePlayer())
                     && (header.stage()==Battle.Stage.ACTIVE || header.stage()==Battle.Stage.ATTACKS)
                     && (stats.type()==CardDefinition.Type.CREATURE || stats.type()==CardDefinition.Type.HERO) && (stats.attackReady() || stats.attackSkipped())){
                 double rad=Math.toRadians(geometry.angle());float distance=geometry.height()/2+6;
@@ -42,8 +47,8 @@ public final class BattleFrameBuilder {
                 if(option.card()==card.id)order=input.selected().indexOf(option.index())+1;
             var gesture=card.identity.gesture();
             boolean awaitingChoice=gesture!=null && gesture.phase()==ClientBattleState.GesturePhase.CHOICE;
-            copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),geometry,card.flip,awaitingChoice,card.burn,card.dissolve,card.flash,card.numberLife,
-                    card.healthDelta,card.stackOrder,card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
+            copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),card.identity.presentationBefore(),card.transition,geometry,card.flip,awaitingChoice,card.burn,card.dissolve,
+                    card.stackOrder,card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
                     0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
         }
         long hovered=handHover;
@@ -59,7 +64,7 @@ public final class BattleFrameBuilder {
         List<BattleFrame.Card> objects=new ArrayList<>();
         for(int i=0;i<visible.size();i++){
             var old=copied.get(visible.get(i).id);if(old==null)continue;
-            var card=new BattleFrame.Card(old.id(),old.shown(),old.geometry(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.flash(),old.numberLife(),old.healthDelta(),old.stackOrder(),old.inFlight(),
+            var card=new BattleFrame.Card(old.id(),old.shown(),old.presentationBefore(),old.transition(),old.geometry(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.stackOrder(),old.inFlight(),
                     BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,visible.size()),old.marker(),old.candidate(),old.selected(),old.selectionOrder());
             objects.add(card);copied.put(card.id(),card);
         }
