@@ -1,0 +1,267 @@
+package com.ktkps.tobattle.client.table;
+
+import com.ktkps.tobattle.client.ClientBattleState;
+import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BoardGeometry;
+import com.ktkps.tobattle.network.SceneProtocol;
+import com.ktkps.tobattle.scene.SceneMotion;
+import java.util.*;
+import java.util.function.Consumer;
+
+/** Sole owner of live transforms. All state is canonical; projection is a read operation. */
+public final class TableMovement {
+    public enum Owner { LAYOUT, CAPTURED, INERTIA, AWAITING_RESULT, ANIMATED, REMOTE }
+    private record Sample(long time, SceneMotion.State state, boolean released) {}
+    private record Pointer(long time, BoardGeometry.Pose pose) {}
+    public record Rest(long card, SceneProtocol.Lease lease) {}
+    public final class Body {
+        private final long id;
+        private SceneMotion.State state=SceneMotion.State.still(new BoardGeometry.Pose(0,0,0));
+        private Owner owner=Owner.LAYOUT;
+        private Owner afterAnimation;
+        private boolean placed, bounded, released, reported;
+        private UUID gesture, resultRequest;
+        private long generation, sequence, sent, began;
+        private double gripX,gripY,offsetX,offsetY;
+        private final Deque<Sample> samples=new ArrayDeque<>();
+        private final Deque<Pointer> pointers=new ArrayDeque<>();
+        private Body(long id) {this.id=id;}
+        public Owner owner() {return owner;}
+        public boolean placed() {return placed;}
+        public BoardGeometry.Pose pose() {return state.pose();}
+        private BattleLayout.Point projected() {return layout.board(new BoardGeometry.Pose(
+                Math.clamp(state.pose().x()+offsetX,-512,512),Math.clamp(state.pose().y()+offsetY,-512,512),state.pose().angle()),reversed);}
+        public float x() {return projected().x();}
+        public float y() {return projected().y();}
+        public float angle() {return projected().angle();}
+    }
+    private final UUID battle,viewer;
+    private final ClientBattleState model;
+    private final Consumer<SceneProtocol.Command> send;
+    private final Map<Long,Body> bodies=new HashMap<>();
+    private BattleLayout layout=new BattleLayout(640,360);
+    private boolean reversed;
+    private Body local;
+    private long clock;
+    public TableMovement(UUID battle,UUID viewer,ClientBattleState model,Consumer<SceneProtocol.Command> send) {
+        this.battle=battle;this.viewer=viewer;this.model=model;this.send=send;
+    }
+    public Body body(long id) {return bodies.computeIfAbsent(id,Body::new);}
+    public void project(BattleLayout layout,boolean reversed) {this.layout=layout;this.reversed=reversed;}
+    public long local() {return local==null?0:local.id;}
+    public boolean flying() {return local!=null && local.owner==Owner.INERTIA;}
+    public boolean awaiting() {return local!=null && local.owner==Owner.AWAITING_RESULT;}
+    public boolean owns(long id) {var b=bodies.get(id);return b!=null && b.owner!=Owner.LAYOUT;}
+    public void layout(long id,BattleLayout.Point point,double dt,boolean hand) {
+        var b=body(id);if(b.owner!=Owner.LAYOUT)return;
+        var target=layout.unproject(point.x(),point.y(),point.angle(),reversed);
+        if(!b.placed){b.state=SceneMotion.State.still(target);b.placed=true;return;}
+        b.state=SceneMotion.interpolate(b.state,SceneMotion.State.still(target),1-Math.exp(-(hand?24:18)*dt));
+    }
+    public void seed(long id,BattleLayout.Point point) {
+        var b=body(id);if(!b.placed){b.state=SceneMotion.State.still(layout.unproject(point.x(),point.y(),point.angle(),reversed));b.placed=true;}
+    }
+    public void animatedTarget(long id,BattleLayout.Point point,double dt) {
+        var b=body(id);if(b.owner!=Owner.ANIMATED)return;
+        b.state=SceneMotion.interpolate(b.state,SceneMotion.State.still(layout.unproject(point.x(),point.y(),point.angle(),reversed)),1-Math.exp(-18*dt));
+    }
+    /** Mandatory presentation supersedes free movement; only this subsystem writes the pose. */
+    public void animate(long id) {
+        var b=body(id);if(local==b)cancel();
+        if(b.owner!=Owner.ANIMATED)b.afterAnimation=b.owner==Owner.REMOTE?Owner.REMOTE:null;
+        b.owner=Owner.ANIMATED;b.state=SceneMotion.State.still(b.state.pose());
+    }
+    public void offset(long id,float x,float y) {
+        var b=bodies.get(id);if(b==null || b.owner!=Owner.ANIMATED)return;
+        b.offsetX=x/layout.boardScale;b.offsetY=y/layout.boardScale*(reversed?-1:1);
+    }
+    public void endAnimation(long id) {
+        var b=bodies.get(id);if(b==null)return;b.offsetX=b.offsetY=0;
+        if(b.owner==Owner.ANIMATED){
+            b.owner=b.afterAnimation==null?Owner.LAYOUT:b.afterAnimation;b.afterAnimation=null;
+            if(b.owner==Owner.AWAITING_RESULT && !b.samples.isEmpty())b.state=SceneMotion.State.still(b.samples.getLast().state.pose());
+        }
+    }
+    public void clampForBurn(long id) {
+        var b=body(id);var p=b.projected();
+        b.state=SceneMotion.State.still(layout.unproject(Math.clamp(p.x(),20,layout.width-20),Math.clamp(p.y(),30,layout.height-30),p.angle(),reversed));
+    }
+    public boolean capture(long id,float x,float y) {
+        var b=body(id);if(b.owner==Owner.ANIMATED || b.owner==Owner.AWAITING_RESULT)return false;
+        // Another participant may recapture a released flight, never their active grip.
+        if(b.owner==Owner.REMOTE && !b.released)return false;
+        cancel();local=b;
+        var card=model.cards().get(id);if(card==null || card.confirmed()==null){local=null;return false;}
+        b.bounded=card.confirmed().zone()==Battle.Zone.PLAY_AREA;
+        b.owner=Owner.CAPTURED;b.gesture=UUID.randomUUID();b.resultRequest=null;b.generation=b.sequence=0;
+        b.began=System.nanoTime();b.released=b.reported=false;b.samples.clear();b.pointers.clear();
+        var pointer=layout.unproject(x,y,b.angle(),reversed);
+        b.gripX=b.state.pose().x()-pointer.x();b.gripY=b.state.pose().y()-pointer.y();
+        b.state=SceneMotion.State.still(b.state.pose());remember(b,System.nanoTime());
+        transmit(b,SceneProtocol.Operation.CLAIM);return true;
+    }
+    public void drag(float x,float y) {
+        var b=local;if(b==null || b.owner!=Owner.CAPTURED)return;
+        var pointer=layout.unproject(x,y,b.angle(),reversed);
+        var pose=new BoardGeometry.Pose(Math.clamp(pointer.x()+b.gripX,-500,500),Math.clamp(pointer.y()+b.gripY,-500,500),b.state.pose().angle());
+        b.state=SceneMotion.State.still(b.bounded?SceneMotion.bound(pose):pose);remember(b,System.nanoTime());
+    }
+    public void rotate(double amount) {
+        var b=local;if(b==null || b.owner!=Owner.CAPTURED)return;
+        var p=b.state.pose();var pose=new BoardGeometry.Pose(p.x(),p.y(),p.angle()+amount*10*(reversed?-1:1));
+        b.state=SceneMotion.State.still(b.bounded?SceneMotion.bound(pose):pose);remember(b,System.nanoTime());
+    }
+    private void remember(Body b,long now) {
+        b.pointers.addLast(new Pointer(now,b.state.pose()));
+        while(b.pointers.size()>2 && now-b.pointers.getFirst().time>100_000_000L)b.pointers.removeFirst();
+    }
+    public void release() {
+        var b=local;if(b==null || b.owner!=Owner.CAPTURED)return;
+        long now=System.nanoTime();remember(b,now);
+        b.state=pointerVelocity(b,now);
+        b.owner=Owner.INERTIA;b.released=true;
+        if(b.generation>0)transmit(b,SceneProtocol.Operation.RELEASE);
+    }
+    private SceneMotion.State pointerVelocity(Body b,long now) {
+        var first=b.pointers.getFirst();double dt=(now-first.time)/1e9;
+        double vx=dt>.002?(b.state.pose().x()-first.pose.x())/dt:0;
+        double vy=dt>.002?(b.state.pose().y()-first.pose.y())/dt:0;
+        double spin=dt>.002?Math.IEEEremainder(b.state.pose().angle()-first.pose.angle(),360)/dt:0;
+        double speed=Math.hypot(vx,vy),factor=speed>SceneMotion.MAX_SPEED?SceneMotion.MAX_SPEED/speed:1;
+        return new SceneMotion.State(b.state.pose(),vx*factor,vy*factor,Math.clamp(spin,-1440,1440));
+    }
+    private void transmit(Body b,SceneProtocol.Operation operation) {
+        var sample=operation==SceneProtocol.Operation.SAMPLE?pointerVelocity(b,System.nanoTime()):b.state;
+        send.accept(new SceneProtocol.Command(battle,b.id,b.gesture,b.generation,++b.sequence,operation,sample));
+        b.sent=System.nanoTime();
+    }
+    public void receive(SceneProtocol.Update update) {
+        if(!battle.equals(update.battle()))return;
+        var identity=model.cards().get(update.card());if(identity==null || identity.confirmed()==null)return;
+        var b=body(update.card());
+        if(update.status()==SceneProtocol.Status.DENIED) {
+            if(local==b && update.gesture().equals(b.gesture))settle(b.id);return;
+        }
+        boolean mine=update.owner().equals(viewer) && update.gesture().equals(b.gesture) && local==b;
+        // A late grant for an already cancelled local click must never become a remote grip.
+        if(update.owner().equals(viewer) && !mine){
+            if(update.status()==SceneProtocol.Status.GRANTED)
+                send.accept(new SceneProtocol.Command(battle,update.card(),update.gesture(),update.generation(),update.sequence()+1,
+                        SceneProtocol.Operation.CANCEL,update.state()));
+            return;
+        }
+        if(update.status()==SceneProtocol.Status.REVOKED || update.status()==SceneProtocol.Status.ENDED) {
+            if(update.generation()!=b.generation)return;
+            b.resultRequest=update.request();
+            if(b.owner==Owner.ANIMATED){
+                b.afterAnimation=update.status()==SceneProtocol.Status.ENDED?Owner.AWAITING_RESULT:null;
+                b.samples.clear();
+                if(b.afterAnimation!=null)b.samples.addLast(new Sample(System.nanoTime(),update.state(),true));
+                return;
+            }
+            if(update.status()==SceneProtocol.Status.ENDED){
+                // Hold the streamed rest pose until its typed position/zone change reaches the display cursor.
+                b.owner=Owner.AWAITING_RESULT;
+                b.state=SceneMotion.State.still(mine?b.pose():update.state().pose());b.samples.clear();
+                return;
+            }
+            settle(b.id);return;
+        }
+        if(mine){
+            if(update.status()==SceneProtocol.Status.GRANTED){
+                b.generation=update.generation();
+                // Keep optimistic local transform; the grant never rewinds the pointer or flight.
+                transmit(b,b.released?SceneProtocol.Operation.RELEASE:SceneProtocol.Operation.SAMPLE);
+            }
+            return;
+        }
+        if(update.generation()<b.generation || update.generation()==b.generation && update.sequence()<=b.sequence)return;
+        if(update.status()==SceneProtocol.Status.GRANTED){
+            if(local==b)local=null;
+            b.samples.clear();
+            b.samples.addLast(new Sample(System.nanoTime()-SceneMotion.BUFFER_NANOS,b.placed?b.state:update.state(),false));
+        }
+        if(b.owner==Owner.ANIMATED)b.afterAnimation=Owner.REMOTE;
+        else b.owner=Owner.REMOTE;
+        b.generation=update.generation();b.sequence=update.sequence();
+        b.gesture=update.gesture();b.released=update.status()==SceneProtocol.Status.RELEASED;
+        b.bounded=identity.confirmed().zone()==Battle.Zone.PLAY_AREA;
+        b.samples.addLast(new Sample(System.nanoTime(),update.state(),b.released));
+        while(b.samples.size()>16)b.samples.removeFirst();
+    }
+    public Rest advance() {
+        long now=System.nanoTime();double dt=clock==0?0:(now-clock)/1e9;clock=now;
+        for(var b:bodies.values()){
+            if(b.owner==Owner.INERTIA)b.state=SceneMotion.advance(b.state,dt,b.bounded);
+            if(b.owner==Owner.REMOTE){
+                var identity=model.cards().get(b.id);
+                if(identity==null || identity.confirmed()==null
+                        || identity.confirmed().zone()!=Battle.Zone.HAND && identity.confirmed().zone()!=Battle.Zone.PLAY_AREA
+                        || (identity.confirmed().zone()==Battle.Zone.PLAY_AREA)!=b.bounded)settle(b.id);
+                else remote(b,now);
+            }
+        }
+        var b=local;if(b==null)return null;
+        var identity=model.cards().get(b.id);
+        if(identity==null || identity.confirmed()==null || (identity.confirmed().zone()==Battle.Zone.PLAY_AREA)!=b.bounded
+                || b.generation==0 && now-b.began>3_000_000_000L){cancel();return null;}
+        if(b.owner==Owner.CAPTURED && b.generation>0 && now-b.sent>=SceneMotion.SAMPLE_NANOS)transmit(b,SceneProtocol.Operation.SAMPLE);
+        var p=b.projected();
+        boolean outside=!b.bounded && (p.x()+layout.cardWidth/2<0 || p.x()-layout.cardWidth/2>layout.width
+                || p.y()+layout.cardHeight/2<0 || p.y()-layout.cardHeight/2>layout.height);
+        if(b.owner==Owner.INERTIA && !b.reported && b.generation>0 && (b.state.resting() || outside)){
+            b.reported=true;b.owner=Owner.AWAITING_RESULT;b.state=SceneMotion.State.still(b.state.pose());
+            return new Rest(b.id,new SceneProtocol.Lease(b.gesture,b.generation));
+        }
+        return null;
+    }
+    private void remote(Body b,long now) {
+        if(b.samples.isEmpty())return;
+        long time=now-SceneMotion.BUFFER_NANOS;
+        while(b.samples.size()>1 && b.samples.stream().skip(1).findFirst().orElseThrow().time<=time)b.samples.removeFirst();
+        var first=b.samples.getFirst();var second=b.samples.stream().skip(1).findFirst().orElse(null);
+        if(second!=null && time>=first.time){
+            b.state=SceneMotion.interpolate(first.state,second.state,(double)(time-first.time)/Math.max(1,second.time-first.time));
+        }else{
+            double seconds=Math.max(0,(time-first.time)/1e9);
+            b.state=SceneMotion.advance(first.state,first.released?seconds:Math.min(seconds,SceneMotion.MAX_EXTRAPOLATION),b.bounded);
+        }
+        b.placed=true;
+    }
+    public void settle(long id) {
+        var b=bodies.get(id);if(b==null)return;
+        b.owner=Owner.LAYOUT;b.afterAnimation=null;b.state=SceneMotion.State.still(b.pose());b.samples.clear();b.offsetX=b.offsetY=0;
+        if(local==b)local=null;
+    }
+    public void publication(com.ktkps.tobattle.network.BattleProtocol.Message message) {
+        if(message.baseline()){
+            cancel();
+            for(var b:bodies.values())if(b.owner==Owner.AWAITING_RESULT)b.owner=Owner.LAYOUT;
+        }
+        if(message.origin()==null)return;
+        for(var b:bodies.values())if((b.owner==Owner.AWAITING_RESULT || b.afterAnimation==Owner.AWAITING_RESULT) && message.origin().request().equals(b.resultRequest)){
+            boolean transition=message.facts().stream().anyMatch(c -> c.card()!=null && c.card().id()==b.id
+                    && (c.kind()==com.ktkps.tobattle.core.BattleChange.Kind.CARD_POSITIONED
+                    || c.kind()==com.ktkps.tobattle.core.BattleChange.Kind.CARD_MOVED));
+            if(!transition){if(b.owner==Owner.ANIMATED)b.afterAnimation=null;else settle(b.id);}
+        }
+    }
+    public void acknowledged(long id,boolean applied) {
+        if(local==null || local.id!=id || local.owner!=Owner.AWAITING_RESULT)return;
+        if(!applied)settle(id);
+        else local=null;
+    }
+    public void displayedPosition(long id) {
+        var b=bodies.get(id);if(b==null)return;
+        if(b.owner==Owner.AWAITING_RESULT)settle(id);
+        if(b.afterAnimation==Owner.AWAITING_RESULT)b.afterAnimation=null;
+    }
+    public void cancel() {
+        var b=local;if(b==null)return;
+        // CANCEL with generation zero is sent after CLAIM on the same ordered connection.
+        transmit(b,SceneProtocol.Operation.CANCEL);settle(b.id);
+    }
+    public void reset() {cancel();for(var b:bodies.values()){b.owner=Owner.LAYOUT;b.afterAnimation=null;b.samples.clear();b.offsetX=b.offsetY=0;}}
+    public void collect(Set<Long> retained) {bodies.entrySet().removeIf(e -> !retained.contains(e.getKey()) && e.getValue().owner==Owner.LAYOUT);}
+    public void clear() {reset();bodies.clear();clock=0;}
+}

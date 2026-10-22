@@ -47,6 +47,7 @@ public final class BattleSessions {
     }
     private record Cached(Request request, Ack ack) {}
     private static final class Session {
+        final BattleScene scene;
         final BattleTurnClock clock = new BattleTurnClock();
         UUID timedChoice;
         long choiceDeadline;
@@ -54,8 +55,12 @@ public final class BattleSessions {
         final UUID id;
         final List<UUID> members;
         final Map<UUID, LinkedHashMap<UUID, Cached>> requests = new HashMap<>();
-        Session(Battle battle, UUID first, UUID second) {
+        Session(MinecraftServer server, Battle battle, UUID first, UUID second) {
             this.battle = battle; id = battle.view(first).id(); members = List.of(first, second);
+            scene = new BattleScene(battle, members, (member, update) -> {
+                var player = server.getPlayerList().getPlayer(member);
+                if (player != null) PacketDistributor.sendToPlayer(player, new BattlePayloads.MotionUpdate(update));
+            });
             members.forEach(member -> requests.put(member, new LinkedHashMap<>()));
         }
     }
@@ -74,9 +79,13 @@ public final class BattleSessions {
         Store store = store(first.getServer());
         if (store.members.containsKey(first.getUUID()) || store.members.containsKey(second.getUUID())) throw new IllegalStateException("Participant already in battle");
         battle.view(first.getUUID()); battle.view(second.getUUID());
-        Session session = new Session(battle, first.getUUID(), second.getUUID());
+        Session session = new Session(first.getServer(), battle, first.getUUID(), second.getUUID());
         session.members.forEach(member -> store.members.put(member, session));
         publish(first.getServer(), store, session, null, null, List.of());
+    }
+    public static void motion(ServerPlayer player, com.ktkps.tobattle.network.SceneProtocol.Command command) {
+        var session=store(player.getServer()).members.get(player.getUUID());
+        if (session!=null && session.id.equals(command.battle())) session.scene.receive(player.getUUID(),command,player.getServer().getTickCount());
     }
     /** Developer commands and network packets enter exactly the same request path. */
     public static Ack perform(ServerPlayer player, Action action, long card, BoardGeometry.Pose pose) {
@@ -127,6 +136,13 @@ public final class BattleSessions {
             detach(player, store, session, ack);
             return ack;
         }
+        session.scene.refresh(server.getTickCount());
+        boolean spatial = request.action()==Action.PLAY || request.action()==Action.REPOSITION || request.action()==Action.SACRIFICE;
+        if (spatial && (!session.scene.permits(player.getUUID(),request)
+                || request.action()!=Action.SACRIFICE && request.pose()!=null && !request.pose().equals(com.ktkps.tobattle.scene.SceneMotion.bound(request.pose())))) {
+            Ack ack = new Ack(request.request(),current.id(),Result.REFUSED,current.revision(),"stale_gesture");
+            sendState(player,store,session,ack,List.of()); return ack;
+        }
         Battle.Transition transition = switch (request.action()) {
             case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
             case REPOSITION -> session.battle.reposition(player.getUUID(), request.card(), request.revision(), request.pose());
@@ -143,11 +159,13 @@ public final class BattleSessions {
         Ack ack = new Ack(request.request(), current.id(), result, transition.revision(), reason);
         requests.put(request.request(), new Cached(request, ack));
         if (requests.size() > REPLAY_WINDOW) requests.remove(requests.keySet().iterator().next());
+        session.scene.complete(request, server.getTickCount(), result==Result.APPLIED);
         if (transition.revision() != current.revision()) publish(server, store, session, player.getUUID(), ack, transition.events());
         else sendState(player, store, session, ack, List.of());
         return ack;
     }
     private static void publish(MinecraftServer server, Store store, Session session, UUID sender, Ack ack, List<Battle.Event> events) {
+        session.scene.refresh(server.getTickCount());
         for (UUID member : session.members) {
             if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
@@ -162,6 +180,7 @@ public final class BattleSessions {
         sendState(player, store, session, ack, facts, ack == null ? null : new Origin(ack.request(), player.getUUID()));
     }
     private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<BattleChange> facts, Origin origin) {
+        if (ack != null && facts.isEmpty()) session.scene.cancel(player.getUUID(),player.getServer().getTickCount());
         Battle.View snapshot = session.battle.view(player.getUUID());
         var participants = session.members.stream().map(id -> {
             var participant = player.getServer().getPlayerList().getPlayer(id);
@@ -198,6 +217,7 @@ public final class BattleSessions {
     private static void detach(ServerPlayer player, Store store, Session session, Ack ack) {
         if (!store.members.remove(player.getUUID(), session)) return;
         session.requests.remove(player.getUUID());
+        session.scene.cancel(player.getUUID(),player.getServer().getTickCount());
         send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), session.id, Kind.CLOSED, ack, null, List.of()));
     }
     public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -211,6 +231,7 @@ public final class BattleSessions {
                 Battle.Transition transition = session.battle.disconnected(player.getUUID());
                 store.members.remove(player.getUUID(), session);
                 session.requests.remove(player.getUUID());
+        session.scene.cancel(player.getUUID(),player.getServer().getTickCount());
                         if (transition.status() == Battle.Status.APPLIED) publish(player.getServer(), store, session, null, null, transition.events());
             }
             store.sequences.remove(player.getUUID());
@@ -219,6 +240,7 @@ public final class BattleSessions {
     public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         var server = event.getServer(); var store = store(server); long now = server.getTickCount();
         for (var session : java.util.Set.copyOf(store.members.values())) {
+            session.scene.tick(now);
             var clockView = session.battle.view(session.members.getFirst());
             session.clock.update(clockView, now);
             if (session.clock.expired(clockView, now)) {

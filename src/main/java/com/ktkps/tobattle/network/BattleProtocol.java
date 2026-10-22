@@ -9,18 +9,22 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Version 24 transport values. Never contains Lua source or an unfiltered kernel transition. */
+/** Version 25 transport values. Never contains Lua source or an unfiltered kernel transition. */
 public final class BattleProtocol {
     public static final UUID NO_BATTLE = new UUID(0, 0);
     private BattleProtocol() {}
     public enum Action { PLAY, SACRIFICE, END_TURN, SYNC, SURRENDER, ACKNOWLEDGE_RESULT, TOGGLE_ATTACK_SKIP, CHOOSE, REPOSITION }
     public enum Result { APPLIED, REFUSED, FAILED, SYNCED }
     public enum Kind { STATE, RECEIPT, CLOSED, UNAVAILABLE }
-    public record Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose, UUID choice, List<Integer> selected, boolean cancel) {
+    public record Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose, UUID choice, List<Integer> selected, boolean cancel, SceneProtocol.Lease lease) {
         public Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose) {
             this(battle, request, revision, action, card, pose, null, List.of(), false);
         }
+        public Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose, UUID choice, List<Integer> selected, boolean cancel) {
+            this(battle, request, revision, action, card, pose, choice, selected, cancel, null);
+        }
         public Request {
+            if (lease != null && action != Action.PLAY && action != Action.SACRIFICE && action != Action.REPOSITION) throw new IllegalArgumentException("Lease outside gesture result");
             selected = List.copyOf(selected);
             if (selected.size() > 256 || selected.stream().anyMatch(index -> index < 0 || index >= 256)) throw new IllegalArgumentException("Invalid choice indices");
             if (action == Action.CHOOSE ? choice == null : choice != null || !selected.isEmpty() || cancel) throw new IllegalArgumentException("Invalid choice response");
@@ -28,7 +32,7 @@ public final class BattleProtocol {
             if (revision < 0) throw new IllegalArgumentException("Negative revision");
             boolean needsCard = action == Action.PLAY || action == Action.SACRIFICE || action == Action.TOGGLE_ATTACK_SKIP || action == Action.REPOSITION;
             if (needsCard ? card <= 0 : card != 0) throw new IllegalArgumentException("Invalid command card");
-            if (pose != null && action != Action.PLAY && action != Action.REPOSITION || action == Action.REPOSITION && pose == null) throw new IllegalArgumentException("Invalid command pose");
+            if (pose != null && action != Action.PLAY && action != Action.REPOSITION && action != Action.SACRIFICE || action == Action.REPOSITION && pose == null) throw new IllegalArgumentException("Invalid command pose");
         }
     }
     public record Ack(UUID request, UUID battle, Result result, long revision, String reason) {

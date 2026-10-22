@@ -9,22 +9,27 @@ import java.util.*;
 import java.util.function.DoubleConsumer;
 
 /** Stage-1 display bridge. Replaced by the scheduler/frame consumers in rebuild stages 3/4.
- * All card data belongs to ClientBattleState; this bridge retains only visual timing and transforms. */
+ * All card data belongs to ClientBattleState; this bridge retains visual timing and consumes the session movement owner. */
 public final class BattlePresentation {
     public static final class Card {
         public final long id;
         public final ClientBattleState.CardObject identity;
         public long stackOrder;
-        public float x, y, angle, width = 72, height = 100, burn, dissolve, flash, lungeX, lungeY, numberLife;
+        public float width = 72, height = 100, burn, dissolve, flash, numberLife;
+        public final TableMovement.Body motion;
+        public float x() {return motion.x();}
+        public float y() {return motion.y();}
+        public float angle() {return motion.angle();}
         public int healthDelta;
-        public boolean placed, retired, inFlight;
+        public boolean retired, inFlight;
         public Battle.CardView shown() { return identity.displayed(); }
-        Card(long id, ClientBattleState.CardObject identity) { this.id = id; this.identity = Objects.requireNonNull(identity); }
+        Card(long id, ClientBattleState.CardObject identity, TableMovement.Body motion) { this.id = id; this.identity = Objects.requireNonNull(identity);this.motion=motion; }
     }
     private record Step(Runnable enter, double seconds, DoubleConsumer sample, Runnable finish, long group) {
         Step(Runnable enter, double seconds, DoubleConsumer sample, Runnable finish) { this(enter, seconds, sample, finish, 0); }
     }
     private final ClientBattleState model;
+    private final TableMovement movement;
     private final Map<Long, Card> cards = new LinkedHashMap<>();
     private final Deque<Step> steps = new ArrayDeque<>();
     private final Set<Runnable> batches = new HashSet<>();
@@ -37,7 +42,8 @@ public final class BattlePresentation {
     private float turnBanner;
     private long nextOrder;
     public void raise(long id) { var card = cards.get(id); if (card != null) card.stackOrder = ++nextOrder; }
-    public BattlePresentation(ClientBattleState model, UUID viewer) { this.model = model; this.viewer = viewer; }
+    public BattlePresentation(ClientBattleState model, UUID viewer, TableMovement movement) { this.model = model; this.viewer = viewer;this.movement=movement; }
+    public TableMovement movement() {return movement;}
     public UUID viewer() { return viewer; }
     public Battle.View view() { return model.displayedView(); }
     public Collection<Card> cards() { return cards.values(); }
@@ -47,11 +53,11 @@ public final class BattlePresentation {
     public float turnBanner() { return turnBanner; }
     private void discardQueue() {
         steps.clear(); active = null; batches.forEach(Runnable::run); batches.clear();
-        cards.values().forEach(card -> { card.lungeX = card.lungeY = card.burn = card.dissolve = 0; card.inFlight = false; });
+        cards.values().forEach(card -> { movement.endAnimation(card.id);card.burn = card.dissolve = 0; card.inFlight = false; });
     }
     public void clear() { discardQueue(); cards.clear(); battle = null; clock = 0; turnBanner = 0; }
     private Card object(long id) {
-        return cards.computeIfAbsent(id, key -> { var card = new Card(key, model.cards().get(key)); card.stackOrder = ++nextOrder; return card; });
+        return cards.computeIfAbsent(id, key -> { var card = new Card(key, model.cards().get(key),movement.body(key)); card.stackOrder = ++nextOrder; return card; });
     }
     public void recover() {
         discardQueue();
@@ -94,19 +100,18 @@ public final class BattlePresentation {
         if (trace != null && trace.kind() == BattleChange.ActionKind.ATTACK
                 && (change.kind() == BattleChange.Kind.ACTION_STARTED || change.kind() == BattleChange.Kind.ACTION_FINISHED)) {
             boolean starting = change.kind() == BattleChange.Kind.ACTION_STARTED;
-            float[] origin = new float[2];
+            float[] displacement = new float[2];
             steps.add(new Step(() -> {
-                var source = cards.get(trace.source());
-                if (source != null) { origin[0] = source.lungeX; origin[1] = source.lungeY; }
+                var source=cards.get(trace.source());var target=cards.get(trace.target());
+                if(source!=null){
+                    if(starting && target!=null){displacement[0]=(target.x()-source.x())*.52f;displacement[1]=(target.y()-source.y())*.52f;}
+                    else {var base=layout.board(source.motion.pose(),view().reversed());displacement[0]=source.x()-base.x();displacement[1]=source.y()-base.y();}
+                    movement.animate(source.id);
+                }
             }, .18, progress -> {
-                var source = cards.get(trace.source()); var target = cards.get(trace.target());
-                if (source == null) return;
-                if (starting && target != null) {
-                    float t = (float)(1 - Math.pow(1 - progress, 3));
-                    source.lungeX = (target.x - source.x) * .52f * t;
-                    source.lungeY = (target.y - source.y) * .52f * t;
-                } else { source.lungeX = origin[0] * (float)(1 - progress); source.lungeY = origin[1] * (float)(1 - progress); }
-            }, () -> { if (!starting) { var source = cards.get(trace.source()); if (source != null) source.lungeX = source.lungeY = 0; } }));
+                float t=starting?(float)(1-Math.pow(1-progress,3)):(float)(1-progress);
+                movement.offset(trace.source(),displacement[0]*t,displacement[1]*t);
+            }, () -> {if(!starting)movement.endAnimation(trace.source());}));
             return;
         }
         var delta = change.card();
@@ -122,14 +127,14 @@ public final class BattlePresentation {
             var visual = object(delta.id());
             visual.retired = visual.shown() == null || visual.shown().zone() == Battle.Zone.VOID && !destroyed;
             visual.inFlight = moved;
-            if (moved && delta.before() != null && !visual.placed && layout != null) {
+            if (moved && delta.before() != null && !visual.motion.placed() && layout != null) {
                 var zone = delta.before().zone(); boolean own = delta.before().controller().equals(viewer);
                 var origin = zone == Battle.Zone.PLAY_AREA ? layout.board(delta.before().pose(), view().reversed()) : layout.pile(zone, own);
-                visual.x = origin.x(); visual.y = origin.y(); visual.angle = origin.angle(); visual.placed = true;
+                movement.seed(visual.id,origin);
             }
-            if (burn && layout != null) {
-                visual.x = Math.clamp(visual.x, 20, layout.width - 20); visual.y = Math.clamp(visual.y, 30, layout.height - 30);
-            }
+            if(change.kind()==BattleChange.Kind.CARD_POSITIONED)movement.displayedPosition(visual.id);
+            if(moved)movement.animate(visual.id);
+            if (burn && layout != null) movement.clampForBurn(visual.id);
             if (health) {
                 visual.flash = 1;
                 visual.healthDelta = change.kind() == BattleChange.Kind.DAMAGE_APPLIED ? -change.health().amount()
@@ -143,11 +148,13 @@ public final class BattlePresentation {
             model.finishDisplay(change);
             if (delta == null) return;
             var visual = object(delta.id()); visual.inFlight = false;
+            if(moved)movement.endAnimation(visual.id);
             if (burn || destroyed) { visual.retired = true; visual.burn = visual.dissolve = 0; }
         }, health ? change.group() : 0));
     }
     public void update(BattleLayout layout, int hover, long dragged) {
         this.layout = layout;
+        movement.project(layout,view()!=null && view().reversed());
         long now = System.nanoTime();
         double dt = clock == 0 ? 0 : Math.min(.1, (now - clock) / 1e9); clock = now;
         turnBanner = Math.max(0, turnBanner - (float)dt);
@@ -170,7 +177,7 @@ public final class BattlePresentation {
             card.numberLife = Math.max(0, card.numberLife - (float)dt);
             // One physical footprint in every zone, including capture and free flight.
             card.width = layout.cardWidth; card.height = layout.cardHeight;
-            if (card.shown() == null || card.retired || card.id == dragged || card.burn > 0 || card.dissolve > 0) continue;
+            if (card.shown() == null || card.retired || card.burn > 0 || card.dissolve > 0) continue;
             BattleLayout.Point target;
             boolean mine = card.shown().controller().equals(viewer);
             if (card.shown().zone() == Battle.Zone.HAND) {
@@ -179,17 +186,15 @@ public final class BattlePresentation {
             } else if (card.shown().zone() == Battle.Zone.PLAY_AREA && card.shown().pose() != null) {
                 target = layout.board(card.shown().pose(), shown.reversed());
             } else target = layout.pile(card.shown().zone(), mine);
-            if (!card.placed) { card.x = target.x(); card.y = target.y(); card.angle = target.angle(); card.placed = true; }
-            float t = (float)(1 - Math.exp(-dt * (card.shown().zone() == Battle.Zone.HAND ? 24 : 18)));
-            card.x += (target.x() - card.x) * t; card.y += (target.y() - card.y) * t;
-            float angle = (target.angle() - card.angle + 540) % 360 - 180;
-            card.angle += angle * t;
+            if(card.inFlight && card.burn==0 && card.dissolve==0)movement.animatedTarget(card.id,target,dt);
+            else movement.layout(card.id,target,dt,card.shown().zone()==Battle.Zone.HAND);
             card.flash = Math.max(0, card.flash - (float)dt * 3);
         }
     }
     public void collect(long held) {
-        cards.entrySet().removeIf(entry -> entry.getKey() != held && entry.getValue().retired
+        cards.entrySet().removeIf(entry -> entry.getKey() != held && !movement.owns(entry.getKey()) && entry.getValue().retired
                 && entry.getValue().identity.confirmed() == null && !model.retained(entry.getKey()));
+        movement.collect(cards.keySet());
         model.collect(new HashSet<>(cards.keySet()));
     }
     public List<Card> hand(boolean own) {

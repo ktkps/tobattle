@@ -21,13 +21,11 @@ public final class BattleLayout {
                 height / 2 + (float)pose.y() * sign * boardScale, reversed ? 180 - (float)pose.angle() : (float)pose.angle());
     }
     public BoardGeometry.Pose pose(float x, float y, float angle, boolean reversed) {
-        float sign = reversed ? -1 : 1;
-        float marginX = (float)BoardGeometry.WIDTH * boardScale / 2;
-        float marginY = (float)BoardGeometry.HEIGHT * boardScale / 2;
-        x = Math.clamp(x, 90 + marginX, width - 125 - marginX);
-        y = Math.clamp(y, 38 + marginY, height - 42 - marginY);
-        return new BoardGeometry.Pose(Math.clamp((x - width / 2) / boardScale, -150, 150),
-                Math.clamp((y - height / 2) / boardScale * sign, -130, 130), reversed ? 180 - angle : angle);
+        return com.ktkps.tobattle.scene.SceneMotion.bound(unproject(x,y,angle,reversed));
+    }
+    public BoardGeometry.Pose unproject(float x,float y,float angle,boolean reversed) {
+        return new BoardGeometry.Pose(Math.clamp((x-width/2)/boardScale,-500,500),
+                Math.clamp((y-height/2)/boardScale*(reversed?-1:1),-500,500),reversed?180-angle:angle);
     }
     public Point hand(int index, int count, boolean own, int hover) {
         float step = Math.min(cardWidth * (own ? .56f : .48f), width * (own ? .44f : .36f) / Math.max(1, count - 1));

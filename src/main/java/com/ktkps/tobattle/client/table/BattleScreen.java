@@ -112,10 +112,10 @@ public final class BattleScreen extends Screen {
         attackMarker(g, card, layer + 6);
         g.pose().pushPose(); g.pose().translate(0, 0, layer + 8);
         if (card.numberLife > 0 && card.healthDelta != 0) label(g, (card.healthDelta > 0 ? "+" : "") + card.healthDelta,
-                card.x, card.y - 12 - (1 - card.numberLife / .8f) * 24, card.healthDelta > 0 ? 0xFF97E2A1 : 0xFFFF9B84);
+                card.x(), card.y() - 12 - (1 - card.numberLife / .8f) * 24, card.healthDelta > 0 ? 0xFF97E2A1 : 0xFFFF9B84);
         if (input.selectedCard(card.id) && input.choice() != null && input.choice().ordered()) {
             int index = input.choice().options().stream().filter(option -> option.card() == card.id).findFirst().orElseThrow().index();
-            label(g, Integer.toString(input.selected().indexOf(index) + 1), card.x, card.y, 0xFFFFCF77);
+            label(g, Integer.toString(input.selected().indexOf(index) + 1), card.x(), card.y(), 0xFFFFCF77);
         }
         g.flush(); g.pose().popPose();
     }
@@ -137,8 +137,8 @@ public final class BattleScreen extends Screen {
                 && (stats.attackReady() || stats.attackSkipped());
     }
     private BattleLayout.Point markerPoint(BattlePresentation.Card card) {
-        double angle = Math.toRadians(card.angle); float offset = card.height / 2 + 6;
-        return new BattleLayout.Point(card.x + (float)Math.sin(angle) * offset, card.y - (float)Math.cos(angle) * offset, card.angle);
+        double angle = Math.toRadians(card.angle()); float offset = card.height / 2 + 6;
+        return new BattleLayout.Point(card.x() + (float)Math.sin(angle) * offset, card.y() - (float)Math.cos(angle) * offset, card.angle());
     }
     private BattlePresentation.Card markerAt(float x, float y) {
         var cards = orderedCards();
@@ -230,11 +230,11 @@ public final class BattleScreen extends Screen {
         for (var card : presentation.visibleCards()) if (card == hovered && card.shown().visibleStats() != null && card.shown().visibleStats().attackReady() && card.shown().attackTarget() != null && card.shown().zone() == Battle.Zone.PLAY_AREA) {
             var target = presentation.card(card.shown().attackTarget());
             if (target == null || target.retired) continue;
-            float dx = target.x - card.x, dy = target.y - card.y, length = (float)Math.hypot(dx, dy);
+            float dx = target.x() - card.x(), dy = target.y() - card.y(), length = (float)Math.hypot(dx, dy);
             if (length < 1) continue;
             float start = card.height / 2 + 3;
             for (float t = start; t < length - target.height / 2; t += 7) {
-                int x = (int)(card.x + dx / length * t), y = (int)(card.y + dy / length * t);
+                int x = (int)(card.x() + dx / length * t), y = (int)(card.y() + dy / length * t);
                 g.fill(x - 1, y - 1, x + 1, y + 1, 0xAAE5C488);
             }
         }
@@ -250,12 +250,12 @@ public final class BattleScreen extends Screen {
         for (int i = cards.size() - 1; i >= 0; i--) {
             var card = cards.get(i);
             if (card.shown().zone() == Battle.Zone.HAND && card.shown().controller().equals(presentation.viewer())) continue;
-            if (BattleLayout.hit(x, y, card.x, card.y, card.angle, card.width, card.height)) return card;
+            if (BattleLayout.hit(x, y, card.x(), card.y(), card.angle(), card.width, card.height)) return card;
         }
         return null;
     }
     private void dropFeedback(GuiGraphics g, BattlePresentation.Card card) {
-        var drop = layout.drop(card.x, card.y);
+        var drop = layout.drop(card.x(), card.y());
         if (drop == BattleLayout.Drop.SACRIFICE) g.renderOutline(1, 1, (int)layout.width - 2, (int)layout.height - 2, 0xFFDB874C);
         if (drop == BattleLayout.Drop.PLAY) g.renderOutline(85, 38, (int)layout.width - 210, (int)layout.height - 96, 0x4474CDB2);
     }

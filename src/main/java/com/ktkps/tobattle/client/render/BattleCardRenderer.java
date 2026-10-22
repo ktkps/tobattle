@@ -25,8 +25,8 @@ public final class BattleCardRenderer {
         RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc(); RenderSystem.setShaderColor(1, 1, 1, 1);
         g.pose().pushPose();
         g.pose().translate(0, 0, layer);
-        g.pose().translate(visual.x + visual.lungeX, visual.y + visual.lungeY, 0);
-        g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(visual.angle + (reverseFace ? 180 : 0))));
+        g.pose().translate(visual.x(), visual.y(), 0);
+        g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(visual.angle() + (reverseFace ? 180 : 0))));
         float life = 1 - visual.dissolve;
         g.pose().scale(visual.width / 144 * life, visual.height / 200 * life, 1);
         g.pose().translate(-72, -100, 0);

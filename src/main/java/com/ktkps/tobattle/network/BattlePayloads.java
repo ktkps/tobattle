@@ -39,7 +39,9 @@ public final class BattlePayloads {
                 UUID choice = buffer.readBoolean() ? buffer.readUUID() : null;
                 int count = buffer.readVarInt(); if (count < 0 || count > 256) throw new IllegalArgumentException("Choice response too large");
                 List<Integer> selected = new ArrayList<>(); for (int i = 0; i < count; i++) selected.add(buffer.readVarInt());
-                return new Command(new BattleProtocol.Request(battle, request, revision, action, card, pose, choice, selected, buffer.readBoolean()));
+                boolean cancel = buffer.readBoolean();
+                SceneProtocol.Lease lease = buffer.readBoolean() ? new SceneProtocol.Lease(buffer.readUUID(), buffer.readVarLong()) : null;
+                return new Command(new BattleProtocol.Request(battle, request, revision, action, card, pose, choice, selected, cancel, lease));
             }
             @Override public void encode(FriendlyByteBuf buffer, Command payload) {
                 BattleProtocol.Request request = payload.value;
@@ -52,10 +54,41 @@ public final class BattlePayloads {
                 buffer.writeBoolean(request.choice() != null); if (request.choice() != null) buffer.writeUUID(request.choice());
                 buffer.writeVarInt(request.selected().size()); for (int index : request.selected()) buffer.writeVarInt(index);
                 buffer.writeBoolean(request.cancel());
+                buffer.writeBoolean(request.lease() != null);
+                if (request.lease() != null) { buffer.writeUUID(request.lease().gesture()); buffer.writeVarLong(request.lease().generation()); }
             }
         };
         public Command { Objects.requireNonNull(value); }
         @Override public Type<Command> type() { return TYPE; }
+    }
+    private static com.ktkps.tobattle.scene.SceneMotion.State readMotion(FriendlyByteBuf b) {
+        return new com.ktkps.tobattle.scene.SceneMotion.State(new BoardGeometry.Pose(b.readDouble(), b.readDouble(), b.readDouble()), b.readDouble(), b.readDouble(), b.readDouble());
+    }
+    private static void writeMotion(FriendlyByteBuf b, com.ktkps.tobattle.scene.SceneMotion.State s) {
+        b.writeDouble(s.pose().x()); b.writeDouble(s.pose().y()); b.writeDouble(s.pose().angle());
+        b.writeDouble(s.vx()); b.writeDouble(s.vy()); b.writeDouble(s.spin());
+    }
+    public record MotionCommand(SceneProtocol.Command value) implements CustomPacketPayload {
+        public static final Type<MotionCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "motion_command"));
+        public static final StreamCodec<FriendlyByteBuf, MotionCommand> CODEC = new StreamCodec<>() {
+            public MotionCommand decode(FriendlyByteBuf b) { return new MotionCommand(new SceneProtocol.Command(b.readUUID(), b.readVarLong(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Operation.class), readMotion(b))); }
+            public void encode(FriendlyByteBuf b, MotionCommand p) {
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.card()); b.writeUUID(v.gesture()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeEnum(v.operation()); writeMotion(b,v.state());
+            }
+        };
+        public MotionCommand { Objects.requireNonNull(value); }
+        public Type<MotionCommand> type() { return TYPE; }
+    }
+    public record MotionUpdate(SceneProtocol.Update value) implements CustomPacketPayload {
+        public static final Type<MotionUpdate> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "motion_update"));
+        public static final StreamCodec<FriendlyByteBuf, MotionUpdate> CODEC = new StreamCodec<>() {
+            public MotionUpdate decode(FriendlyByteBuf b) { return new MotionUpdate(new SceneProtocol.Update(b.readUUID(), b.readVarLong(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Status.class), b.readBoolean()?b.readUUID():null, readMotion(b))); }
+            public void encode(FriendlyByteBuf b, MotionUpdate p) {
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.card()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state());
+            }
+        };
+        public MotionUpdate { Objects.requireNonNull(value); }
+        public Type<MotionUpdate> type() { return TYPE; }
     }
     public record Part(UUID transfer, int index, int count, byte[] bytes) implements CustomPacketPayload {
         public static final Type<Part> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "state_part"));

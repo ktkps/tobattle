@@ -23,6 +23,7 @@ public final class ToBattleClient {
         CONNECTION.onPublication(ToBattleClient::published);
         modBus.addListener(ToBattleClient::reloadListeners);
         BattleNetwork.installClientReceiver(CONNECTION::receive);
+        BattleNetwork.installMotionReceiver(update -> {if(session!=null)session.motion(update);});
         NeoForge.EVENT_BUS.addListener(ClientDevelopmentCommands::register);
         NeoForge.EVENT_BUS.addListener(ToBattleClient::loggedOut);
         NeoForge.EVENT_BUS.addListener(ToBattleClient::tick);

@@ -37,13 +37,19 @@ public final class ClientBattleConnection {
         return send(action, card, pose, null, java.util.List.of(), false);
     }
     public Request send(Action action, long card, BoardGeometry.Pose pose, UUID choice, java.util.List<Integer> selected, boolean cancel) {
+        return send(action,card,pose,choice,selected,cancel,null);
+    }
+    public Request send(Action action,long card,BoardGeometry.Pose pose,UUID choice,java.util.List<Integer> selected,boolean cancel,com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
         if (action == Action.SYNC) { synchronize(); return sync; }
         if (!state.available() || state.view() == null) throw new IllegalStateException("Нет доступного снимка партии. Выполните sync.");
         if (pending != null || sync != null || assembly != null) throw new IllegalStateException("Ожидается подтверждение сервера.");
         Battle.View view = state.view();
-        pending = new Request(view.id(), UUID.randomUUID(), view.revision(), action, card, pose, choice, selected, cancel);
+        pending = new Request(view.id(), UUID.randomUUID(), view.revision(), action, card, pose, choice, selected, cancel, lease);
         sentAt = System.nanoTime(); retried = false; transmit(pending);
         return pending;
+    }
+    public void motion(com.ktkps.tobattle.network.SceneProtocol.Command command) {
+        if (Minecraft.getInstance().getConnection()!=null) PacketDistributor.sendToServer(new BattlePayloads.MotionCommand(command));
     }
     public void retry() {
         if (pending == null) throw new IllegalStateException("Нет ожидающего действия.");
