@@ -8,11 +8,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Version 20 transport values. Never contains Lua source or an unfiltered kernel transition. */
+/** Version 23 transport values. Never contains Lua source or an unfiltered kernel transition. */
 public final class BattleProtocol {
     public static final UUID NO_BATTLE = new UUID(0, 0);
     private BattleProtocol() {}
-    public enum Action { PLAY, SACRIFICE, END_TURN, SYNC, SURRENDER, ACKNOWLEDGE_RESULT, TOGGLE_ATTACK_SKIP, CHOOSE }
+    public enum Action { PLAY, SACRIFICE, END_TURN, SYNC, SURRENDER, ACKNOWLEDGE_RESULT, TOGGLE_ATTACK_SKIP, CHOOSE, REPOSITION }
     public enum Result { APPLIED, REFUSED, FAILED, SYNCED }
     public enum Kind { STATE, RECEIPT, CLOSED, UNAVAILABLE }
     public record Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose, UUID choice, List<Integer> selected, boolean cancel) {
@@ -25,19 +25,27 @@ public final class BattleProtocol {
             if (action == Action.CHOOSE ? choice == null : choice != null || !selected.isEmpty() || cancel) throw new IllegalArgumentException("Invalid choice response");
             Objects.requireNonNull(battle); Objects.requireNonNull(request); Objects.requireNonNull(action);
             if (revision < 0) throw new IllegalArgumentException("Negative revision");
-            boolean needsCard = action == Action.PLAY || action == Action.SACRIFICE || action == Action.TOGGLE_ATTACK_SKIP;
+            boolean needsCard = action == Action.PLAY || action == Action.SACRIFICE || action == Action.TOGGLE_ATTACK_SKIP || action == Action.REPOSITION;
             if (needsCard ? card <= 0 : card != 0) throw new IllegalArgumentException("Invalid command card");
-            if (pose != null && action != Action.PLAY) throw new IllegalArgumentException("Invalid command pose");
+            if (pose != null && action != Action.PLAY && action != Action.REPOSITION || action == Action.REPOSITION && pose == null) throw new IllegalArgumentException("Invalid command pose");
         }
     }
     public record Ack(UUID request, UUID battle, Result result, long revision, String reason) {
         public Ack { Objects.requireNonNull(request); Objects.requireNonNull(battle); Objects.requireNonNull(result); Objects.requireNonNull(reason); }
     }
-    public record Fact(String name, Map<String, String> values, Battle.CardView card) {
+    public record Fact(String name, Map<String, String> values, Battle.CardView card, Battle.CardView source, long root) {
+        public Fact(String name, Map<String, String> values, Battle.CardView card) { this(name, values, card, null, 0); }
         public Fact { Objects.requireNonNull(name); values = Map.copyOf(values); }
     }
+    public record ParticipantInfo(UUID id, String name) {}
+    public record SessionInfo(int remainingTicks, int durationTicks, boolean paused, List<ParticipantInfo> participants) {
+        public SessionInfo { participants = List.copyOf(participants); }
+    }
     /** Sequence orders publications, revision orders game changes. A sync can have a new sequence with the same revision. */
-    public record Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<Fact> facts) {
+    public record Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<Fact> facts, SessionInfo session) {
+        public Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<Fact> facts) {
+            this(sequence, viewer, battle, kind, ack, snapshot, facts, null);
+        }
         public Message {
             if (sequence <= 0) throw new IllegalArgumentException("Invalid publication sequence");
             Objects.requireNonNull(viewer); Objects.requireNonNull(battle); Objects.requireNonNull(kind);

@@ -17,38 +17,37 @@ A datapack-driven CCG platform for Minecraft 1.21.1 on NeoForge, under developme
 
 ## Current development state — 22 October 2026
 
-`main` contains the current battle platform **without a battle interface**. The eight kernel blocks,
-Lua mechanics, generated external datapack, game commands, recipient-filtered snapshots and stable
-client card identities are retained. No battle screen opens; there is no board renderer, physics,
-custom camera, seating or battle hotkey. Both IDE development clients and the server run remain available.
+`main` now contains a new 2D battle presentation over the retained eight kernel blocks.
+The screen opens automatically for a received battle. Both hands, draw/discard piles, energy,
+custom-token counters, end turn, recent actions, choices, surrender and result acknowledgement
+use the current recipient-filtered state. Legacy supplies card materials and the procedural art
+algorithm; it does not supply gameplay rules or a second input path.
 
-The complete 3D tabletop implementation is preserved in the separate GitHub branch
-[`codex/3d-table`](https://github.com/ktkps/tobattle-1.21.1-neoforge/tree/codex/3d-table),
-commit `bd8c9ff`. It is not merged into `main`. The earlier legacy project remains on
-`lgecy-1.21.1-neoforge`. History was retained; no force push is needed.
+The 3D implementation remains separately preserved in
+[`codex/3d-table`](https://github.com/ktkps/tobattle-1.21.1-neoforge/tree/codex/3d-table), commit `bd8c9ff`.
+The older project remains on `lgecy-1.21.1-neoforge`.
 
-The next step is [the interface concept](docs/UI_CONCEPT.md): a readable 2D battle view with both hands
-in the interface, minimal persistent controls and a deliberate animation sequence. This is a design
-brief; no replacement interface has been implemented.
+See [the approved layout](docs/UI_CONCEPT.md), [client ownership and current scope](docs/CLIENT_TABLE.md),
+[the datapack contract](docs/DATAPACK_RUNTIME.md) and [network protocol 23](docs/NETWORK_PROTOCOL.md).
+The [client rebuild plan](docs/CLIENT_REBUILD_PLAN.md) defines the next four implementation stages;
+it is a design document, not a report of completed changes.
+The author API remains **1**; the standard datapack is **11** (visual appearance metadata).
+Mechanics remain datapack content. Minecraft health/outcome integration, collection and persistence
+remain separate work.
 
-The working code is in `src/main`: a Minecraft-independent battle kernel, JSON content, a bounded Lua
-adapter, authoritative sessions and transport. See [development status](docs/MOD_DEVELOPMENT.md),
-[the datapack contract](docs/DATAPACK_RUNTIME.md) and [network protocol 20](docs/NETWORK_PROTOCOL.md).
-The author API is still **1**, the standard ZIP version is still **9**. Card mechanics remain datapack content.
+Start a development battle: `/tobattle dev start <opponent> [deck]`.
+Drag a hand card into the free field to request play, outside the viewport to request sacrifice,
+or back into the hand/control regions to cancel. Drag board cards and release to publish their
+position; wheel while holding rotates them. Click the /\ attack marker to toggle attack skip. RMB cancels an allowed choice, or toggles an allied
+character's voluntary attack skip. ESC opens the battle menu; T and / open chat. Server authorization
+is required for every gameplay action. Card throws use local inertia with friction; token counters do not yet have shared physical gestures.
+Opponents receive confirmed positions at rest, not a live drag stream.
 
-Diagnostic entry points are `/tobattle dev validate`, `/tobattle dev start <opponent> [deck]` and
-`/tobattle dev reset`. Client diagnostics remain under `/tobattle_client`: `state`, `play`, `sacrifice`,
-`end`, `sync` and `retry`. They do not open a GUI. The new interface will supply normal player input;
-command diagnostics do not constitute a playable end-user interface.
-
-A clean compilation of main and the existing diagnostic source sets, and JAR creation, succeeded after
-presentation removal. No test tasks or game clients were run for this change. The historical
-[120 platform scenarios and 4 server GameTests](docs/ACCEPTANCE_RESULTS.md) describe the 20 October
-baseline; they are not a new regression result. Test tasks remain available for an explicitly requested run.
-
-The [rules](docs/СПЕЦИФИКАЦИЯ_ПРАВИЛ_И_ДВИЖКА.md), [planned decks](docs/колоды.md) and
-[deck coverage](docs/CARD_COVERAGE.md) remain the content references. The old GUI notes are historical.
-Collection, persistence and Minecraft health/outcome integration remain separate work.
+Compilation of main and existing diagnostic sources, and JAR creation, succeeded for this change.
+No tests or Minecraft clients were run. The historical
+[120 platform scenarios and 4 server GameTests](docs/ACCEPTANCE_RESULTS.md) are the 20 October baseline,
+not a regression result for this interface. Readability, animation timing and two-client interaction
+still need an in-game review.
 
 ## Historical Lua experiment
 
@@ -71,3 +70,6 @@ See [the prototype notes](docs/LUA_PROTOTYPE.md) for its scope and limitations. 
 [State reservations](docs/LUA_DAMAGE_RESERVATIONS.md) let transformations propose schema-checked changes to their own program state. One draft per owner accounts for shared charges and limits across the group, then commits with health before reactions.
 
 [Action replacements](docs/LUA_ACTION_REPLACEMENTS.md) extend the same executor to healing, damage conversion and redirection. Calculated amounts and used registrations survive type changes; facts describe only the committed results. Simultaneously competing replacements are explicitly unsupported pending an ordering policy.
+
+Visual corrections now follow the newer local legacy UI (not only its older remote branch).
+See docs/CLIENT_TABLE.md for source, rendering/layering changes, server timer and outstanding limits.

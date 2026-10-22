@@ -10,5 +10,11 @@
   "departure": "default",
   "programs": {
     "continuous": "tobattle:double_weapon"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:diamond_sword"
+    }
   }
 }

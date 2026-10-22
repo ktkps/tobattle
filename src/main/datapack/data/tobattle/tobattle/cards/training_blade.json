@@ -8,5 +8,11 @@
   "max_health": 0,
   "durability": 2,
   "departure": "default",
-  "attack_mode": "melee"
+  "attack_mode": "melee",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:iron_sword"
+    }
+  }
 }

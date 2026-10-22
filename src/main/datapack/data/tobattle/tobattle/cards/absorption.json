@@ -10,5 +10,11 @@
   "departure": "default",
   "programs": {
     "play": "tobattle:absorption"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:shield"
+    }
   }
 }

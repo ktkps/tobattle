@@ -1,6 +1,21 @@
 {
-  "schema": 1, "type": "creature", "name": "Знаменосец",
+  "schema": 1,
+  "type": "creature",
+  "name": "Знаменосец",
   "description": "Остальные союзные существа получают +1/+1, пока Знаменосец на столе.",
-  "cost": 1, "attack": 1, "max_health": 4, "durability": 0, "departure": "default",
-  "attack_mode": "melee", "programs": { "continuous": "tobattle:standard_bearer" }
+  "cost": 1,
+  "attack": 1,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "attack_mode": "melee",
+  "programs": {
+    "continuous": "tobattle:standard_bearer"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:pillager"
+    }
+  }
 }

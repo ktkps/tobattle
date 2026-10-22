@@ -10,5 +10,11 @@
   "departure": "default",
   "programs": {
     "play": "tobattle:draw_and_discount"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:feather"
+    }
   }
 }

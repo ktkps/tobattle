@@ -1,6 +1,21 @@
 {
-  "schema": 1, "type": "spell", "name": "Прицельный удар",
+  "schema": 1,
+  "type": "spell",
+  "name": "Прицельный удар",
   "description": "Нанесите 3 урона выбранному вражескому существу или герою.",
-  "cost": 1, "attack": 0, "max_health": 0, "durability": 0, "departure": "default",
-  "programs": { "play_targets": "tobattle:enemy_characters", "play": "tobattle:arcane_bolt" }
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_targets": "tobattle:enemy_characters",
+    "play": "tobattle:arcane_bolt"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:amethyst_shard"
+    }
+  }
 }

@@ -8,5 +8,13 @@
   "max_health": 0,
   "durability": 0,
   "departure": "ash",
-  "programs": { "play": "tobattle:basic_energy" }
+  "programs": {
+    "play": "tobattle:basic_energy"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:emerald"
+    }
+  }
 }

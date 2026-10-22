@@ -10,5 +10,11 @@
   "departure": "default",
   "programs": {
     "play": "tobattle:discover_creature"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:egg"
+    }
   }
 }

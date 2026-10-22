@@ -1,6 +1,21 @@
 {
-  "schema": 1, "type": "spell", "name": "Исцеление",
+  "schema": 1,
+  "type": "spell",
+  "name": "Исцеление",
   "description": "Восстановите 3 здоровья выбранному раненому союзному существу или герою.",
-  "cost": 1, "attack": 0, "max_health": 0, "durability": 0, "departure": "default",
-  "programs": { "play_targets": "tobattle:allied_wounded", "play": "tobattle:healing_touch" }
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_targets": "tobattle:allied_wounded",
+    "play": "tobattle:healing_touch"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:golden_apple"
+    }
+  }
 }

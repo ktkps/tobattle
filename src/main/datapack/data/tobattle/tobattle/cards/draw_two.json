@@ -8,5 +8,13 @@
   "max_health": 0,
   "durability": 0,
   "departure": "default",
-  "programs": { "play": "tobattle:draw_two" }
+  "programs": {
+    "play": "tobattle:draw_two"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:book"
+    }
+  }
 }

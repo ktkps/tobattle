@@ -43,19 +43,28 @@ final class BattleExecution {
     boolean finished() { return state.stage == Battle.Stage.FINISHED || state.stage == Battle.Stage.FAULTED; }
     void event(String name, Map<String, String> values) { events.add(new Battle.Event(++state.sequence, name, values, Set.of())); }
     void publicEvent(String name, Map<String, String> values) {
-        events.add(new Battle.Event(++state.sequence, name, values, state.players.keySet()));
+        publicEvent(name, values, source());
+    }
+    void publicEvent(String name, Map<String, String> values, long source) {
+        events.add(new Battle.Event(++state.sequence, name, values, state.players.keySet(), null,
+                snapshots(state.cards.get(source)), state.programs.root));
     }
     private void privateEvent(UUID viewer, String name, Map<String, String> values) {
         events.add(new Battle.Event(++state.sequence, name, values, Set.of(viewer)));
     }
     void cardEvent(Card card, String name, Map<String, String> values) {
+        cardEvent(card, name, values, source());
+    }
+    void cardEvent(Card card, String name, Map<String, String> values, long source) {
         // Visibility is captured at the effect boundary, before subsequent effects can move the card.
         Set<UUID> viewers = state.players.keySet().stream().filter(card::faceVisibleTo).collect(Collectors.toSet());
-        events.add(new Battle.Event(++state.sequence, name, values, viewers, Battle.cardView(state, card, card.controller)));
+        events.add(new Battle.Event(++state.sequence, name, values, viewers, Battle.cardView(state, card, card.controller),
+                snapshots(state.cards.get(source)), state.programs.root));
     }
     void projectCard(Card card) {
         for (UUID viewer : state.players.keySet()) events.add(new Battle.Event(++state.sequence, "card_view_changed",
-                Map.of("card", Long.toString(card.id)), Set.of(viewer), Battle.cardView(state, card, viewer)));
+                Map.of("card", Long.toString(card.id)), Set.of(viewer), Battle.cardView(state, card, viewer),
+                snapshots(state.cards.get(source())), state.programs.root));
     }
     void stage(Battle.Stage stage) {
         if (!finished()) {
@@ -83,7 +92,7 @@ final class BattleExecution {
         Card hero = state.cards.get(state.players.get(owner).hero);
         // Provisional placement can overlap; increasing the creature limit must not exceed coordinate bounds.
         int slot = (int) (Battle.creatureCount(state, owner) % 4);
-        return new BoardGeometry.Pose(-90 + 60 * slot, hero.pose.y() > 0 ? 60 : -60, hero.pose.angle());
+        return new BoardGeometry.Pose(-45 + 30 * slot, hero.pose.y() > 0 ? 20 : -20, hero.pose.angle());
     }
     void hook(Card source, Hook hook, Long sacrificed) {
         hook(source, hook, sacrificed, null);
@@ -411,7 +420,7 @@ final class BattleExecution {
         var definition = card.definition; long form = card.form; UUID actor = card.controller; long playedId = card.id;
         long intent = actions.pending(actions.seed("play", target == null ? 0 : target, 0, playedId, actor, Map.of("origin", "play", "from", origin.name().toLowerCase(java.util.Locale.ROOT), "paid", price, "payment", free ? "free" : "normal",
                 "targets", targets.stream().map(candidate -> candidate.reference()).toList())));
-        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", actor.toString(), "paid", Integer.toString(price)));
+        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", actor.toString(), "paid", Integer.toString(price)), card.id);
         schedule(execution -> execution.playBody(playedId, definition, form, actor, intent, targets));
         cards.placeOnBoard(card, pose);
         var accepted = fact(BattleSignal.Kind.CARD_PLAYED.key(), card, origin, Battle.Zone.PLAY_AREA, "PLAY", 0,
@@ -689,13 +698,15 @@ final class BattleExecution {
             var resultReceived = List.copyOf(nextReceived); var resultOverflow = List.copyOf(nextOverflow);
             schedule(execution -> execution.drawNext(actor, count - 1, from, null, resultReceived, resultOverflow, complete));
             card.controller = actor;
+            var overflowViews = full ? snapshots(card) : Map.<UUID, Battle.CardView>of();
+            var overflowSources = full ? snapshots(state.cards.get(source())) : Map.<UUID, Battle.CardView>of();
             var moved = move(card, Battle.Zone.HAND, "DRAW");
             publicEvent("card_drawn", Map.of("participant", actor.toString(), "card", Long.toString(card.id)));
             if (!full) cardEvent(card, "card_view_changed", Map.of("card", Long.toString(card.id)));
             List<BattleTriggers.Delivery> facts = new ArrayList<>(); facts.add(attempted); facts.add(moved.getFirst());
             facts.add(fact(BattleSignal.Kind.CARD_DRAWN.key(), card, from, card.zone, full ? "HAND_OVERFLOW" : "DRAW", 0, Map.of()));
             if (full) {
-                publicEvent("card_departed", Map.of("card", Long.toString(card.id), "from", from.name(), "to", "VOID", "cause", "HAND_OVERFLOW"));
+                departureEvent(card, from, Battle.Zone.VOID, "HAND_OVERFLOW", overflowViews, overflowSources);
                 facts.addAll(moved.subList(1, moved.size()));
             }
             publish(facts.toArray(BattleTriggers.Delivery[]::new)); settle();
@@ -867,8 +878,8 @@ final class BattleExecution {
                         Map.of("before", result.before(), "after", result.after()), state.players.keySet(), snapshots(victim), intent.source(), intent.actor()));
             }
             if (intent.kind().equals("damage")) cardEvent(victim, "damage_applied", Map.of("card", Long.toString(victim.id), "amount", Integer.toString(result.amount()),
-                    "before", Integer.toString(result.before()), "after", Integer.toString(result.after()), "group", Long.toString(group)));
-            else cardEvent(victim, "health_restored", Map.of("card", Long.toString(victim.id), "amount", Integer.toString(result.amount()), "after", Integer.toString(result.after())));
+                    "before", Integer.toString(result.before()), "after", Integer.toString(result.after()), "group", Long.toString(group)), intent.source());
+            else cardEvent(victim, "health_restored", Map.of("card", Long.toString(victim.id), "amount", Integer.toString(result.amount()), "after", Integer.toString(result.after()), "group", Long.toString(group)), intent.source());
             facts.add(fact((intent.kind().equals("damage") ? BattleSignal.Kind.DAMAGE_RESOLVED : BattleSignal.Kind.HEALING_RESOLVED).key(), victim, null, null, cause, group,
                     Map.of("amount", result.amount(), "requested", result.requested(), "resolved", intent.amount(), "before", result.before(), "after", result.after(),
                             "intent", new ProgramData.Reference(id, ProgramData.Kind.INTENT, Long.toString(intent.id())), "data", intent.data()),
@@ -893,13 +904,22 @@ final class BattleExecution {
     }
     void depart(Card card, Battle.Zone destination, String cause) {
         Battle.Zone from = card.zone;
+        var beforeViews = snapshots(card);
+        long source = cause.equals("DEATH") ? card.healthSource : source();
+        var sources = snapshots(state.cards.get(source));
         List<String> extra = new ArrayList<>();
         if (destination == Battle.Zone.ASH) extra.add(BattleSignal.Kind.CARD_BURNED.key());
         if (destination == Battle.Zone.VOID && (cause.equals("HAND_LIMIT") || cause.equals("HAND_OVERFLOW")
                 || cause.equals("DESTROY") || card.departure == CardDefinition.Departure.VOID)) extra.add(BattleSignal.Kind.CARD_DESTROYED.key());
         var moved = move(card, destination, cause, extra.toArray(String[]::new));
-        publicEvent("card_departed", Map.of("card", Long.toString(card.id), "from", from.name(), "to", destination.name(), "cause", cause));
+        departureEvent(card, from, destination, cause, beforeViews, sources);
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
+    }
+    private void departureEvent(Card card, Battle.Zone from, Battle.Zone destination, String cause,
+                                Map<UUID, Battle.CardView> beforeViews, Map<UUID, Battle.CardView> sources) {
+        for (UUID viewer : state.players.keySet()) events.add(new Battle.Event(++state.sequence, "card_departed",
+                Map.of("card", Long.toString(card.id), "from", from.name(), "to", destination.name(), "cause", cause),
+                Set.of(viewer), beforeViews.get(viewer), sources, state.programs.root));
     }
 
     void settle() {

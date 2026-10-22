@@ -7,5 +7,11 @@
   "attack": 0,
   "max_health": 1,
   "durability": 0,
-  "departure": "default"
+  "departure": "default",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:vex"
+    }
+  }
 }

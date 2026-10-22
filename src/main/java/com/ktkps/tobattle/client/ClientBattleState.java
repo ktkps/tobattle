@@ -23,6 +23,13 @@ public final class ClientBattleState {
     private long sequence;
     private boolean available;
     private Message publication;
+    private BattleProtocol.SessionInfo sessionInfo;
+    private long sessionAt;
+    public BattleProtocol.SessionInfo sessionInfo() { return sessionInfo; }
+    public float secondsRemaining() {
+        return sessionInfo == null ? -1 : Math.max(0, sessionInfo.remainingTicks() / 20f
+                - (sessionInfo.paused() ? 0 : (System.nanoTime() - sessionAt) / 1_000_000_000f));
+    }
     public Battle.View view() { return view; }
     public boolean available() { return available; }
     public BattleProtocol.Ack lastAck() { return lastAck; }
@@ -66,10 +73,11 @@ public final class ClientBattleState {
             incoming.values().forEach(card -> object(card.id()).confirmed = card);
             for (var fact : message.facts()) if (fact.card() != null) object(fact.card().id());
             view = message.snapshot(); available = true; lastFacts = message.facts();
+            sessionInfo = message.session(); sessionAt = System.nanoTime();
         }
         return true;
     }
     void unavailable() { available = false; lastFacts = List.of(); }
-    private void clearBattle() { view = null; cards.clear(); lastFacts = List.of(); available = false; }
+    private void clearBattle() { view = null; cards.clear(); lastFacts = List.of(); available = false; sessionInfo = null; }
     void clear() { clearBattle(); lastAck = null; publication = null; sequence = 0; }
 }

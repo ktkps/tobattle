@@ -11,5 +11,11 @@
   "attack_mode": "melee",
   "programs": {
     "enter_board": "tobattle:entry_attack"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:pig"
+    }
   }
 }

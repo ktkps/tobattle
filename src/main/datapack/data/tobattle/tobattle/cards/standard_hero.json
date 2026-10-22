@@ -8,5 +8,13 @@
   "max_health": 30,
   "durability": 0,
   "departure": "default",
-  "programs": { "sacrifice": "tobattle:standard_sacrifice" }
+  "programs": {
+    "sacrifice": "tobattle:standard_sacrifice"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:iron_helmet"
+    }
+  }
 }

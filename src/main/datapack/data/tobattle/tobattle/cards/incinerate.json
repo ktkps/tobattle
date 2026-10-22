@@ -1,6 +1,21 @@
 {
-  "schema": 1, "type": "spell", "name": "Испепеление",
+  "schema": 1,
+  "type": "spell",
+  "name": "Испепеление",
   "description": "Сожгите выбранное вражеское существо.",
-  "cost": 1, "attack": 0, "max_health": 0, "durability": 0, "departure": "default",
-  "programs": { "play_targets": "tobattle:enemy_creatures", "play": "tobattle:incinerate" }
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_targets": "tobattle:enemy_creatures",
+    "play": "tobattle:incinerate"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:fire_charge"
+    }
+  }
 }

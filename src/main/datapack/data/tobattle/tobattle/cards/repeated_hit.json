@@ -11,5 +11,11 @@
   "programs": {
     "play_targets": "tobattle:enemy_characters",
     "play": "tobattle:repeated_hit"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:arrow"
+    }
   }
 }

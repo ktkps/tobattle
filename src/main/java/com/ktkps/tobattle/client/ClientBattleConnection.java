@@ -26,6 +26,9 @@ public final class ClientBattleConnection {
     private int nextPart, partCount;
     private ByteArrayOutputStream assembly;
     private final LinkedHashMap<UUID, Ack> receipts = new LinkedHashMap<>();
+    private java.util.function.Consumer<Message> publicationListener = ignored -> {};
+    /** Receives every accepted publication on the client thread, after transport bookkeeping. */
+    public void onPublication(java.util.function.Consumer<Message> listener) { publicationListener = java.util.Objects.requireNonNull(listener); }
     public ClientBattleState state() { return state; }
     public boolean ready() { return state.available() && state.view() != null && pending == null && sync == null && assembly == null; }
     public Ack takeReceipt(UUID request) { return receipts.remove(request); }
@@ -59,6 +62,7 @@ public final class ClientBattleConnection {
         PacketDistributor.sendToServer(new BattlePayloads.Command(request));
     }
     public void receive(BattlePayloads.Part part) {
+        Message accepted = null;
         try {
             if (part.index() == 0) {
                 if (assembly != null) throw new IllegalArgumentException("Interrupted snapshot transfer");
@@ -92,9 +96,15 @@ public final class ClientBattleConnection {
                     && (message.ack().reason().equals("rate_limited") || state.view() == null || message.ack().revision() > state.view().revision())) {
                 state.unavailable(); needsSync = true;
             }
+            accepted = message;
         } catch (RuntimeException failure) {
             LOGGER.error("Cannot apply ToBattle publication", failure);
             clearAssembly(); state.unavailable(); needsSync = true;
+        }
+        // Presentation failures must never invalidate a correctly assembled server snapshot.
+        if (accepted != null) {
+            try { publicationListener.accept(accepted); }
+            catch (RuntimeException failure) { LOGGER.error("Cannot present accepted ToBattle publication", failure); }
         }
     }
     public void tick() {

@@ -14,5 +14,11 @@
   },
   "listeners": {
     "turn_step": "tobattle:combat_resource"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:iron_helmet"
+    }
   }
 }

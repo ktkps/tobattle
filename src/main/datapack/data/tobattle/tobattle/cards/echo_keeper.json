@@ -3,6 +3,18 @@
   "type": "creature",
   "name": "Эхоносец",
   "description": "Ваши чары, направленные на это существо, исполняют свой эффект ещё раз без повторной оплаты.",
-  "cost": 1, "attack": 1, "max_health": 5, "durability": 0, "departure": "default",
-  "listeners": { "play_finished": "tobattle:echo_target" }
+  "cost": 1,
+  "attack": 1,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "default",
+  "listeners": {
+    "play_finished": "tobattle:echo_target"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:allay"
+    }
+  }
 }

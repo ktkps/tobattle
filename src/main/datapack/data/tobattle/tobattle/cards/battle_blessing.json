@@ -1,6 +1,21 @@
 {
-  "schema": 1, "type": "spell", "name": "Боевое благословение",
+  "schema": 1,
+  "type": "spell",
+  "name": "Боевое благословение",
   "description": "Выбранное союзное существо получает +2/+2.",
-  "cost": 1, "attack": 0, "max_health": 0, "durability": 0, "departure": "default",
-  "programs": { "play_targets": "tobattle:allied_creatures", "play": "tobattle:battle_blessing" }
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_targets": "tobattle:allied_creatures",
+    "play": "tobattle:battle_blessing"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:enchanted_book"
+    }
+  }
 }

@@ -11,5 +11,11 @@
   "programs": {
     "play_targets": "tobattle:allied_creatures",
     "play": "tobattle:force_attack"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:iron_sword"
+    }
   }
 }

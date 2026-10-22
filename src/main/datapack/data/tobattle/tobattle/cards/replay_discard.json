@@ -10,5 +10,11 @@
   "departure": "default",
   "programs": {
     "play": "tobattle:replay_discard"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:recovery_compass"
+    }
   }
 }

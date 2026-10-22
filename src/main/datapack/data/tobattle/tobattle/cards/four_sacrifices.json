@@ -10,5 +10,11 @@
   "departure": "default",
   "programs": {
     "play": "tobattle:four_sacrifices"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:soul_lantern"
+    }
   }
 }

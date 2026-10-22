@@ -10,5 +10,11 @@
   "departure": "default",
   "listeners": {
     "sacrifice_effect_finished": "tobattle:service_growth"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:iron_golem"
+    }
   }
 }

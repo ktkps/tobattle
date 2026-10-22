@@ -77,12 +77,12 @@ final class BattleChoices {
                 boolean face = spec.reveal() || card.faceVisibleTo(viewer);
                 // Existing cards keep their model identity; only the choice-scoped face may be revealed.
                 options.add(new Battle.ChoiceOption(index, card.zone == Battle.Zone.VOID ? 0 : card.id,
-                        face ? new Battle.Face(card.definition.name(), card.definition.description(), card.cost) : null,
+                        face ? Battle.face(card.definition, card.cost) : null,
                         face ? Battle.cardView(state, card, viewer, true).visibleStats() : null));
             } else {
                 var definition = content.card(ref.identity());
                 options.add(new Battle.ChoiceOption(index, 0,
-                        spec.reveal() ? new Battle.Face(definition.name(), definition.description(), definition.cost()) : null,
+                        spec.reveal() ? Battle.face(definition, definition.cost()) : null,
                         spec.reveal() ? new Battle.Stats(definition.type(), definition.attack(), definition.maxHealth(), definition.maxHealth(), definition.durability(),
                                 true, false, 0, false, false) : null));
             }

@@ -11,5 +11,11 @@
   "programs": {
     "play": "tobattle:two_strikes",
     "play_targets": "tobattle:two_targets"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:crossbow"
+    }
   }
 }

@@ -11,5 +11,11 @@
   "listeners": {
     "card_played": "tobattle:second_play",
     "turn_step": "tobattle:second_play"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:echo_shard"
+    }
   }
 }

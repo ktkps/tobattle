@@ -46,6 +46,7 @@ public final class BattleSessions {
     }
     private record Cached(Request request, Ack ack) {}
     private static final class Session {
+        final BattleTurnClock clock = new BattleTurnClock();
         UUID timedChoice;
         long choiceDeadline;
         final Battle battle;
@@ -127,6 +128,7 @@ public final class BattleSessions {
         }
         Battle.Transition transition = switch (request.action()) {
             case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
+            case REPOSITION -> session.battle.reposition(player.getUUID(), request.card(), request.revision(), request.pose());
             case CHOOSE -> session.battle.choose(player.getUUID(), request.choice(), request.revision(), request.selected(), request.cancel());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
@@ -150,13 +152,18 @@ public final class BattleSessions {
             ServerPlayer player = server.getPlayerList().getPlayer(member);
             if (player == null) continue;
             List<Fact> visible = events.stream().filter(event -> event.viewers().contains(member))
-                    .map(event -> new Fact(event.name(), event.values(), event.card())).toList();
+                    .map(event -> new Fact(event.name(), event.values(), event.card(), event.sources().get(member), event.root())).toList();
             sendState(player, store, session, member.equals(sender) ? ack : null, visible);
         }
     }
     private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<Fact> facts) {
         Battle.View snapshot = session.battle.view(player.getUUID());
-        send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), snapshot.id(), Kind.STATE, ack, snapshot, facts));
+        var participants = session.members.stream().map(id -> {
+            var participant = player.getServer().getPlayerList().getPlayer(id);
+            return new ParticipantInfo(id, participant == null ? "Игрок" : participant.getDisplayName().getString());
+        }).toList();
+        var info = session.clock.project(snapshot, player.getServer().getTickCount(), participants);
+        send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), snapshot.id(), Kind.STATE, ack, snapshot, facts, info));
     }
     private static void send(ServerPlayer player, Message message) {
         List<BattlePayloads.Part> parts;
@@ -207,6 +214,14 @@ public final class BattleSessions {
     public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         var server = event.getServer(); var store = store(server); long now = server.getTickCount();
         for (var session : java.util.Set.copyOf(store.members.values())) {
+            var clockView = session.battle.view(session.members.getFirst());
+            session.clock.update(clockView, now);
+            if (session.clock.expired(clockView, now)) {
+                var transition = session.battle.endTurn(clockView.activePlayer(), clockView.revision());
+                if (transition.status() != Battle.Status.REFUSED) publish(server, store, session, null, null, transition.events());
+            } else if (clockView.stage() == Battle.Stage.ACTIVE && now % 20 == 0) {
+                publish(server, store, session, null, null, List.of());
+            }
             var pending = session.battle.pending(); int duration = session.battle.choiceTimeoutTicks();
             UUID token = pending == null || duration == 0 ? null : pending.token();
             if (!java.util.Objects.equals(token, session.timedChoice)) {

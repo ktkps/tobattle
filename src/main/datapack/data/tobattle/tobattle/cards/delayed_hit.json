@@ -11,5 +11,11 @@
   "programs": {
     "play_targets": "tobattle:enemy_creatures",
     "play": "tobattle:delayed_hit"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:clock"
+    }
   }
 }
