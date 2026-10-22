@@ -29,11 +29,12 @@ public final class BattleHistory {
     }
     private final Deque<Record> records = new ArrayDeque<>();
     private final Map<Long, Record> actions = new HashMap<>();
-    public void clear() { records.clear(); actions.clear(); }
+    private final Map<Long,Record> plays=new HashMap<>();
+    public void clear() { records.clear(); actions.clear();plays.clear(); }
     public List<Entry> entries() { return records.stream().map(Record::snapshot).toList(); }
     private Record add(long id, long parent, UUID actor, String kind, Battle.CardView source) {
         var record = new Record(id, parent, actor, kind, source); records.addFirst(record); actions.put(id, record);
-        while (records.size() > 64) { var old = records.removeLast(); actions.remove(old.action, old); }
+        while (records.size() > 64) { var old = records.removeLast(); actions.remove(old.action, old);plays.values().removeIf(play -> play==old); }
         return record;
     }
     public void accept(BattleChange change) {
@@ -41,7 +42,10 @@ public final class BattleHistory {
         long action = trace == null ? -change.sequence() : trace.id();
         var record = actions.get(action);
         if (change.kind() == BattleChange.Kind.ACTION_STARTED) {
-            if (trace.kind() != BattleChange.ActionKind.EFFECT && change.source() != null) add(action, trace.parent(), trace.actor(), trace.kind().name(), change.source());
+            if (trace.kind() != BattleChange.ActionKind.EFFECT && change.source() != null) {
+                var added=add(action, trace.parent(), trace.actor(), trace.kind().name(), change.source());
+                if(trace.kind()==BattleChange.ActionKind.PLAY)plays.put(change.source().id(),added);
+            }
             return;
         }
         if (change.card() == null) return;
@@ -54,6 +58,15 @@ public final class BattleHistory {
         boolean health = change.kind() == BattleChange.Kind.DAMAGE_APPLIED || change.kind() == BattleChange.Kind.HEALTH_RESTORED || change.kind() == BattleChange.Kind.CARD_CHANGED;
         Mark mark = moved && after.zone() == Battle.Zone.ASH ? change.cause().equals("SACRIFICE") ? Mark.SACRIFICE : Mark.BURN
                 : moved && after.zone() == Battle.Zone.VOID ? Mark.DESTROYED : null;
+        if(moved && before.zone()==Battle.Zone.PLAY_AREA && after.zone()!=Battle.Zone.PLAY_AREA){
+            var played=plays.remove(card.id());
+            // Automatic end-of-life enriches this play's entry; another card's action keeps its own entry.
+            if(played!=null && change.cause().equals("TURN_CLEANUP")){
+                if(mark!=null)played.source.marks.add(mark);
+                if(card.face()!=null)played.source.card=card;
+                return;
+            }
+        }
         if (record != null && record.source.card.id() == card.id() && after != null && after.face() != null) record.source.card = after;
         if (!stats && !health && !moved && change.kind() != BattleChange.Kind.CARD_CREATED) return;
         if (record == null) {

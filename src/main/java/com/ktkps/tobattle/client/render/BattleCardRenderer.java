@@ -37,7 +37,11 @@ public final class BattleCardRenderer {
             if(visual.burn()>0)CardBurnRenderer.shadow(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),visual.id(),visual.burn());
             else {g.blit(SHADOW,-4,-3,0,0,156,212,156,212);g.flush();}
             BattleCardArt.prepare();
-            int texture=FACE_SURFACE.render(g,CARD_WIDTH,CARD_HEIGHT,local -> cardFace(local,font,visual.shown(),participantName));
+            boolean closedDiscard=visual.shown().zone()==Battle.Zone.DISCARD && !visual.inFlight();
+            int texture=FACE_SURFACE.render(g,CARD_WIDTH,CARD_HEIGHT,local -> {
+                if(closedDiscard){local.blit(BACK,0,0,0,0,144,200,144,200);local.flush();}
+                else cardFace(local,font,visual.shown(),participantName);
+            });
             // Crop a flat face in card-local UVs. Rotation never turns a screen scissor into a false burn mask.
             float edge=Math.clamp(200*(1-visual.burn()),0,200);
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();

@@ -5,6 +5,7 @@ import com.ktkps.tobattle.client.render.GuiRenderScope;
 import com.ktkps.tobattle.client.render.TurnTransitionRenderer;
 import com.ktkps.tobattle.client.render.DamageBurstRenderer;
 import com.ktkps.tobattle.client.render.CardBurnRenderer;
+import com.ktkps.tobattle.client.render.BattleResultRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -28,8 +29,6 @@ public final class BattleScreen extends Screen {
     private boolean menu;
     private UUID galleryChoice;
     private EndTurnButton endTurn;
-    private List<Battle.CardView> inspected = List.of();
-    private String inspectedTitle = "";
     public BattleScreen(com.ktkps.tobattle.client.ClientBattleSession session) {
         super(Component.literal("ToBattle")); this.session = session;
         input = session.interaction();
@@ -45,7 +44,10 @@ public final class BattleScreen extends Screen {
     }
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean shouldCloseOnEsc() { return false; }
-    @Override public void onClose() { menu = !menu; input.cancelGesture(); }
+    @Override public void onClose() {
+        if(frame!=null && frame.view()!=null && frame.view().stage()==Battle.Stage.FINISHED)return;
+        menu = !menu; input.cancelGesture();
+    }
     @Override public void removed() { input.cancelGesture(); }
     @Override public void renderBackground(GuiGraphics g, int x, int y, float partialTick) {
         g.fillGradient(0, 0, width, height, 0x89141C23, 0xBA101B20);
@@ -55,16 +57,15 @@ public final class BattleScreen extends Screen {
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partialTick){
         mouseX=mx/layout.scale;mouseY=my/layout.scale;
-        frame=session.frame(layout,mouseX,mouseY,!menu && inspected.isEmpty());
-        if(!inspected.isEmpty())inspected=inspected.stream().map(card -> frame.card(card.id())).filter(Objects::nonNull)
-                .map(BattleFrame.Card::shown).filter(card -> card.zone()==Battle.Zone.DISCARD).toList();
+        frame=session.frame(layout,mouseX,mouseY,!menu);
+        if(frame.result()!=null)menu=false;
         hovered=frame.card(frame.hovered());
         UUID choiceToken=frame.choice()==null?null:frame.choice().token();
         if(!Objects.equals(choiceToken,galleryChoice)){galleryChoice=choiceToken;galleryPage=0;}
         var view=frame.view();
         endTurn.updateState(view!=null && view.activePlayer().equals(frame.viewer()),frame.ready() && view!=null && view.stage()==Battle.Stage.ACTIVE,
                 frame.secondsRemaining(),frame.timeNanos());
-        history.update(frame,!menu && inspected.isEmpty() && frame.choice()==null && !frame.dragging());
+        history.update(frame,!menu && frame.choice()==null && !frame.dragging());
         try(var state=GuiRenderScope.state(g);var root=GuiRenderScope.pose(g)){
             renderBackground(g,mx,my,partialTick);
             g.pose().scale(layout.scale,layout.scale,1);
@@ -87,15 +88,14 @@ public final class BattleScreen extends Screen {
                 CardBurnRenderer.particles(g,frame);DamageBurstRenderer.impacts(g,font,frame);
             }
             history.render(g,font,frame,this::participantName);
-            if(!menu && inspected.isEmpty() && frame.choice()==null && !frame.dragging())pileTooltip(g);
+            if(!menu && frame.choice()==null && !frame.dragging())pileTooltip(g);
             try(var choiceLayer=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.CHOICE);
-                if(!menu && inspected.isEmpty())choices(g);
-                if(!inspected.isEmpty())inspect(g);
+                if(!menu)choices(g);
             }
             try(var outcomeLayer=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.OUTCOME);
-                if(view.stage()==Battle.Stage.FINISHED && !frame.busy())outcome(g,view);
+                if(frame.result()!=null)BattleResultRenderer.render(g,font,frame);
                 if(view.stage()==Battle.Stage.FAULTED){
                     label(g,"Бой остановлен из-за ошибки",layout.width/2,layout.height/2,0xFFFFB99F);
                     button(g,"Завершить",layout.width/2-70,layout.height/2+24,140,24,frame.ready());
@@ -237,24 +237,6 @@ public final class BattleScreen extends Screen {
         button(g, "Подтвердить " + frame.selected().size() + "/" + choice.maximum(), layout.width / 2 - 90, layout.height - 122, 180, 24, frame.canConfirm());
         if (choice.cancelable()) button(g, "Отмена · ПКМ", layout.width / 2 - 70, layout.height - 96, 140, 20, frame.ready());
     }
-    private void inspect(GuiGraphics g) {
-        g.fill(110, 70, (int)layout.width - 120, (int)layout.height - 85, 0xF0141C22);
-        label(g, inspectedTitle, layout.width / 2, 80, 0xFFE6D7B6);
-        int first = galleryPage * GALLERY_SIZE;
-        for (int i = first; i < Math.min(first + GALLERY_SIZE, inspected.size()); i++) {
-            var card = inspected.get(i); float x = galleryX(i, inspected.size());
-            try(var guiPose5=GuiRenderScope.pose(g)){ g.pose().translate(x - 36, layout.height / 2 - 76, 200); g.pose().scale(.5f, .5f, 1);
-            BattleCardRenderer.face(g, font, card.face(), card.visibleStats()); }
-        }
-        button(g, "Закрыть", layout.width / 2 - 60, layout.height - 120, 120, 20, true);
-        button(g, "‹", layout.width / 2 - 245, layout.height / 2 - 30, 30, 30, galleryPage > 0);
-        button(g, "›", layout.width / 2 + 215, layout.height / 2 - 30, 30, 30, first + GALLERY_SIZE < inspected.size());
-    }
-    private void outcome(GuiGraphics g, Battle.View view) {
-        g.fill(0, 0, (int)layout.width, (int)layout.height, 0xAA0C1319);
-        label(g, view.draw() ? "Ничья" : frame.viewer().equals(view.winner()) ? "Победа" : "Поражение", layout.width / 2, layout.height / 2 - 20, 0xFFFFD99A);
-        button(g, "Подтвердить", layout.width / 2 - 90, layout.height / 2 + 14, 180, 30, frame.ready());
-    }
     private void settings(GuiGraphics g) {
         g.fill(0, 0, (int)layout.width, (int)layout.height, 0x88000000);
         int x = (int)layout.width / 2 - 110, y = (int)layout.height / 2 - 45;
@@ -285,11 +267,13 @@ public final class BattleScreen extends Screen {
             return true;
         }
         if (view.stage() == Battle.Stage.FINISHED || view.stage() == Battle.Stage.FAULTED) {
-            if (!frame.busy() && button == 0) input.send(Action.ACKNOWLEDGE_RESULT, 0, null);
+            if (button==0 && frame.ready() && (view.stage()==Battle.Stage.FAULTED && !frame.busy()
+                    || frame.result()!=null && frame.result().canConfirm())) {
+                session.clickSound();input.send(Action.ACKNOWLEDGE_RESULT, 0, null);
+            }
             return true;
         }
         if (button == 1) {
-            if (!inspected.isEmpty()) { inspected = List.of(); return true; }
             if (frame.dragging()) { input.cancelGesture(); return true; }
             if (frame.choice() != null) { input.choose(true); return true; }
             var card = pick(mx, my);
@@ -299,11 +283,6 @@ public final class BattleScreen extends Screen {
             return true;
         }
         if (button != 0) return true;
-        if (!inspected.isEmpty()) {
-            if (inside(mx, my, layout.width / 2 - 60, layout.height - 120, 120, 20)) inspected = List.of();
-            else pageClick(mx, my, inspected.size());
-            return true;
-        }
         if (endTurn.mouseClicked(mx, my, button)) return true;
         if (frame.choice() == null) {
             var marker = markerAt(mx, my);
@@ -324,14 +303,6 @@ public final class BattleScreen extends Screen {
         }
         var card = pick(mx, my);
         if (card!=null && session.press(card.id(), mx, my)) return true;
-        if (choice == null) for (boolean own : List.of(true, false)) {
-            var point = layout.pile(Battle.Zone.DISCARD, own);
-            if (!pileCards(Battle.Zone.DISCARD, own).isEmpty() && BattleLayout.hit(mx, my, point.x(), point.y(), point.angle(), layout.cardWidth, layout.cardHeight)) {
-                inspected = frame.cards().values().stream().map(BattleFrame.Card::shown).filter(candidate -> candidate.zone() == Battle.Zone.DISCARD
-                        && candidate.controller().equals(frame.viewer()) == own).toList();
-                inspectedTitle = own ? "Ваш сброс" : "Сброс соперника"; galleryPage = 0;
-            }
-        }
         return true;
     }
     private void pageClick(float x, float y, int count) {
@@ -352,8 +323,7 @@ public final class BattleScreen extends Screen {
             input.cancelGesture(); minecraft.setScreen(new net.minecraft.client.gui.screens.ChatScreen(key == GLFW.GLFW_KEY_SLASH ? "/" : "")); return true;
         }
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            if (!inspected.isEmpty()) inspected = List.of();
-            else if (frame.dragging()) input.cancelGesture();
+            if (frame.dragging()) input.cancelGesture();
             else if (frame.choice() != null && frame.choice().cancelable()) input.choose(true);
             else onClose();
             return true;

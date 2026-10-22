@@ -51,6 +51,8 @@ public final class BattleAnimator {
     private UUID battle;
     private long nextOrder, clock;
     private TurnTransition turnTransition;
+    private BattleResult result;
+    private boolean announceResult;
     private final java.util.function.Consumer<Cue> audio;
 
     public BattleAnimator(ClientBattleState model, UUID viewer, TableMovement movement, CardArrangement arrangement,
@@ -69,6 +71,7 @@ public final class BattleAnimator {
     public List<DamageImpact> impacts() {return List.copyOf(impacts.values());}
     public List<BurnTrail> burns() {return List.copyOf(burns.values());}
     public TurnTransition turnTransition() { return turnTransition; }
+    public BattleResult result(){return result;}
     public List<BattleHistory.Entry> actionHistory() { return model.history().entries(); }
     public void raise(long id) { var card = cards.get(id); if (card != null) card.stackOrder = ++nextOrder; }
     private Card object(long id) {
@@ -79,7 +82,7 @@ public final class BattleAnimator {
     private void cancelPlan() {
         try { plan.cancel(); }
         finally {
-            tail = null; turnTransition=null; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
+            tail = null; turnTransition=null;result=null;announceResult=false; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
             for (var card : cards.values()) {
                 movement.endAnimation(card.id); card.burn = card.dissolve = card.flash = card.numberLife = 0;
                 card.inFlight = false;
@@ -99,7 +102,7 @@ public final class BattleAnimator {
                 && Set.of("SURRENDER", "DISCONNECT").contains(change.outcome().reason()));
         if (!snapshot.id().equals(battle) || message.baseline() || interrupt || snapshot.stage() == Battle.Stage.FAULTED) {
             cancelPlan(); battle = snapshot.id(); reconcile(snapshot);
-            if(interrupt && snapshot.stage()==Battle.Stage.FINISHED && !snapshot.draw())audio.accept(viewer.equals(snapshot.winner())?Cue.VICTORY:Cue.DEFEAT);
+            if(interrupt && snapshot.stage()==Battle.Stage.FINISHED)announceResult=true;
             return;
         }
         if (changes.isEmpty() && !busy()) { reconcile(snapshot); return; }
@@ -284,7 +287,7 @@ public final class BattleAnimator {
                 }
                 if(change.outcome()!=null) {
                     turnTransition=null;
-                    if(!change.outcome().draw())audio.accept(viewer.equals(change.outcome().winner())?Cue.VICTORY:Cue.DEFEAT);
+                    announceResult=true;
                 }
                 if(change.kind()==BattleChange.Kind.DAMAGE_APPLIED && change.health().amount()>0)audio.accept(Cue.DAMAGE);
                 if(change.kind()==BattleChange.Kind.HEALTH_RESTORED && change.health().amount()>0)audio.accept(Cue.HEAL);
@@ -372,8 +375,16 @@ public final class BattleAnimator {
             float progress=turnTransition.progress()+(float)dt/TurnTransition.DURATION;
             turnTransition=progress>=1?null:new TurnTransition(turnTransition.number(),turnTransition.own(),progress);
         }
+        if(result!=null)result=new BattleResult(result.kind(),Math.min(60,result.age()+(float)dt));
         for (var card : cards.values()) card.numberLife = Math.max(0, card.numberLife - (float)dt);
-        plan.advance(now / 1e9); return dt;
+        plan.advance(now / 1e9);
+        if(result==null && view()!=null && view().stage()==Battle.Stage.FINISHED && !busy() && impacts.isEmpty() && burns.isEmpty()){
+            var kind=view().draw()?BattleResult.Kind.DRAW:viewer.equals(view().winner())?BattleResult.Kind.VICTORY:BattleResult.Kind.DEFEAT;
+            result=new BattleResult(kind,0);
+            if(announceResult && kind!=BattleResult.Kind.DRAW)audio.accept(kind==BattleResult.Kind.VICTORY?Cue.VICTORY:Cue.DEFEAT);
+            announceResult=false;
+        }
+        return dt;
     }
     public void arrange(BattleLayout layout,int hover,double dt) {
         arrangement.configure(layout,hover);arrange(dt);

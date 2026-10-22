@@ -11,7 +11,8 @@ public final class BattleLayout {
     public BattleLayout(int width, int height) {
         scale = Math.min(width / 640f, height / 360f);
         this.width = width / scale; this.height = height / scale;
-        boardScale = Math.min((this.width - 200) / 180, (this.height - 100) / 100);
+        boardScale = Math.min(this.width/(float)(2*com.ktkps.tobattle.scene.SceneMotion.HALF_WIDTH),
+                (this.height-12)/(float)(2*com.ktkps.tobattle.scene.SceneMotion.HALF_HEIGHT));
         cardWidth = (float)BoardGeometry.WIDTH * boardScale;
         cardHeight = (float)BoardGeometry.HEIGHT * boardScale;
     }
