@@ -4,7 +4,7 @@ package com.ktkps.tobattle.client.table;
 public final class BattleUiTheme {
     private BattleUiTheme() {}
     public static final float PILES = 20, OBJECTS = 100, OBJECT_SPAN = 700;
-    public static final float HUD = 1000, HISTORY = 1100, PREVIEW = 1200, CHOICE = 1400, OUTCOME = 1700, MENU = 1900;
+    public static final float HUD = 1000, EFFECTS = 1050, HISTORY = 1100, PREVIEW = 1200, CHOICE = 1400, OUTCOME = 1700, MENU = 1900;
     public static final int CARD_WIDTH = 144, CARD_HEIGHT = 200, GALLERY_SIZE = 5;
     public static BattleFrame.Rect endTurn(BattleLayout layout) { return new BattleFrame.Rect(layout.width-118,layout.height/2-12,82,24); }
     public static BattleFrame.Rect historyStrip(BattleLayout layout) {return new BattleFrame.Rect(layout.width-32,3,30,layout.height-6);}

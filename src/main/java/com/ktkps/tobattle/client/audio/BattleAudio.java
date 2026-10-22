@@ -28,7 +28,7 @@ public final class BattleAudio {
                 case OWN_TURN -> SoundEvents.NOTE_BLOCK_CHIME.value();
                 case ENEMY_TURN -> SoundEvents.NOTE_BLOCK_BASS.value();
                 case DRAW, PLAY -> SoundEvents.BOOK_PAGE_TURN;
-                case BURN -> SoundEvents.FIRE_EXTINGUISH;
+                case BURN -> SoundEvents.FIRECHARGE_USE;
                 case DESTROY -> SoundEvents.ITEM_BREAK;
                 case ATTACK -> SoundEvents.PLAYER_ATTACK_SWEEP;
                 case DAMAGE -> SoundEvents.PLAYER_ATTACK_STRONG;

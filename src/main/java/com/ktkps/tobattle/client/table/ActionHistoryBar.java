@@ -3,6 +3,7 @@ package com.ktkps.tobattle.client.table;
 import com.ktkps.tobattle.client.render.BattleCardArt;
 import com.ktkps.tobattle.client.render.GuiRenderScope;
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
+import com.ktkps.tobattle.client.render.DamageBurstRenderer;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.client.BattleHistory;
 import net.minecraft.client.gui.Font;
@@ -54,6 +55,11 @@ public final class ActionHistoryBar {
             g.flush(); try(var guiPose2=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 2);
             drawContainerOutline(g, tx, ty, 24, 24, 4, border);
             g.flush(); }
+            long damage=Math.max(0,-record.sourceHealthDelta());
+            for(var target:record.targets())damage+=Math.max(0,-target.healthDelta());
+            if(damage>0)try(var impact=GuiRenderScope.pose(g)){
+                g.pose().translate(0,0,3);DamageBurstRenderer.draw(g,font,tx+18,ty+7,damage,.27f,1,false,0);
+            }
             if (!record.marks().isEmpty()) {
                 try(var guiPose3=GuiRenderScope.pose(g)){ g.pose().translate(tx + 14, ty + 14, 2); g.pose().scale(.55f, .55f, 1);
                 badge(g, 0, 0, record.marks()); g.flush(); }
@@ -86,9 +92,10 @@ public final class ActionHistoryBar {
         g.flush(); }
     }
     private static void healthBadge(GuiGraphics g, Font font, Battle.CardView card, long value, int x, int y) {
-        if (card.face() == null || value == 0) return;
+        if (card==null || card.face() == null || value == 0) return;
         try(var guiPose5=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 12);
-        fillRoundedRect(g, x + 49, y + 78, 26, 18, 4, value < 0 ? 0xF07E2720 : 0xF0236640);
+        if(value<0){DamageBurstRenderer.draw(g,font,x+52,y+73,-value,.58f,1,false,0);return;}
+        fillRoundedRect(g, x + 49, y + 78, 26, 18, 4, 0xF0236640);
         String text = (value > 0 ? "+" : "") + value;
         g.drawString(font, text, x + 62 - font.width(text) / 2, y + 83, 0xFFFFFFFF, true);
         g.flush(); }

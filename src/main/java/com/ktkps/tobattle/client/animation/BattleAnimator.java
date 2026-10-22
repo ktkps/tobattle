@@ -34,7 +34,7 @@ public final class BattleAnimator {
         Batch(Runnable release) { this.release = release; }
         void release() { if (release != null) { var action = release; release = null; action.run(); } }
     }
-    private record Attack(long source, double originX, double originY, double x, double y) {}
+    private record Attack(long source, long target, double originX, double originY, double x, double y) {}
     private record Offset(double x, double y) {}
     private final ClientBattleState model;
     private final TableMovement movement;
@@ -45,6 +45,8 @@ public final class BattleAnimator {
     private final Map<Long, Attack> attacks = new HashMap<>();
     private final Map<Long, Long> plannedAttacks = new HashMap<>();
     private final Set<Batch> batches = new HashSet<>();
+    private final Map<Long,DamageImpact> impacts=new LinkedHashMap<>();
+    private final Map<Long,BurnTrail> burns=new LinkedHashMap<>();
     private AnimationPlan.Node tail;
     private UUID battle;
     private long nextOrder, clock;
@@ -62,6 +64,10 @@ public final class BattleAnimator {
     public Collection<Card> cards() { return Collections.unmodifiableCollection(cards.values()); }
     public Card card(long id) { return cards.get(id); }
     public boolean busy() { return plan.busy(); }
+    public boolean locked(long id) {return plan.active(id) || attacks.values().stream().anyMatch(attack -> attack.source==id || attack.target==id)
+            || impacts.values().stream().anyMatch(impact -> impact.card()==id);}
+    public List<DamageImpact> impacts() {return List.copyOf(impacts.values());}
+    public List<BurnTrail> burns() {return List.copyOf(burns.values());}
     public TurnTransition turnTransition() { return turnTransition; }
     public List<BattleHistory.Entry> actionHistory() { return model.history().entries(); }
     public void raise(long id) { var card = cards.get(id); if (card != null) card.stackOrder = ++nextOrder; }
@@ -73,7 +79,7 @@ public final class BattleAnimator {
     private void cancelPlan() {
         try { plan.cancel(); }
         finally {
-            tail = null; turnTransition=null; attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
+            tail = null; turnTransition=null; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
             for (var card : cards.values()) {
                 movement.endAnimation(card.id); card.burn = card.dissolve = card.flash = card.numberLife = 0;
                 card.inFlight = false;
@@ -167,17 +173,17 @@ public final class BattleAnimator {
                 && (change.kind() == BattleChange.Kind.ACTION_STARTED || change.kind() == BattleChange.Kind.ACTION_FINISHED)) {
             if (change.kind() == BattleChange.Kind.ACTION_STARTED) plannedAttacks.put(trace.id(), trace.source());
             else plannedAttacks.remove(trace.id());
-            return plan.add(trace.target() > 0 && trace.target() != trace.source() ? Set.of(trace.source(), trace.target()) : Set.of(trace.source()), .18,
+            return plan.add(trace.target() > 0 && trace.target() != trace.source() ? Set.of(trace.source(), trace.target()) : Set.of(trace.source()), .26,
                     dependencies, attack(change));
         }
         if (change.outcome() != null && !plannedAttacks.isEmpty()) {
             // Lethal resolution may terminate a server action before ACTION_FINISHED is emitted.
-            dependencies = List.of(plan.add(Set.copyOf(plannedAttacks.values()), .18, dependencies, returnAttacks()));
+            dependencies = List.of(plan.add(Set.copyOf(plannedAttacks.values()), .26, dependencies, returnAttacks()));
             plannedAttacks.clear();
         }
         double seconds = switch (change.kind()) {
             case CARD_MOVED -> change.card().after() == null || change.card().after().zone() == Battle.Zone.VOID ? .25
-                    : change.card().after().zone() == Battle.Zone.ASH ? .72 : .28;
+                    : change.card().after().zone() == Battle.Zone.ASH ? BurnTrail.DURATION : .28;
             case DAMAGE_APPLIED, HEALTH_RESTORED, CARD_CHANGED -> .22;
             case FATIGUE -> .24;
             case CARD_CREATED -> change.card().before() == null && change.card().after() != null
@@ -203,7 +209,9 @@ public final class BattleAnimator {
                 returning.forEach((id, offset) -> movement.animationOffset(id, offset.x() * (1 - ease(progress)), offset.y() * (1 - ease(progress))));
             }
             @Override public void finish() {
-                returning.keySet().forEach(movement::endAnimation); attacks.clear();
+                var participants=new HashSet<Long>();
+                attacks.values().forEach(attack -> {participants.add(attack.source);participants.add(attack.target);});
+                attacks.clear();participants.forEach(movement::endAnimation);
             }
             @Override public void cancel() { returning.keySet().forEach(movement::endAnimation); }
         };
@@ -215,19 +223,31 @@ public final class BattleAnimator {
             @Override public void enter() {
                 model.beginDisplay(change);
                 var source = cards.get(trace.source()); var target = cards.get(trace.target());
+                // Counter-damage may retire the attacker before ACTION_FINISHED. Its target still needs releasing.
+                if(!starting){
+                    motion=attacks.get(trace.id());
+                    if(motion!=null && source!=null && !source.retired)movement.animate(source.id);
+                    return;
+                }
                 if (source == null || source.retired) return;
-                if (starting && target != null) {
+                if (target != null && !target.retired) {
                     audio.accept(Cue.ATTACK);
                     var base = source.motion.pose(); var from = source.motion.visualPose(); var to = target.motion.visualPose();
-                    motion = new Attack(source.id, from.x() - base.x(), from.y() - base.y(),
-                            (to.x() - from.x()) * .52, (to.y() - from.y()) * .52);
+                    double dx=to.x()-from.x(),dy=to.y()-from.y(),length=Math.hypot(dx,dy);
+                    // Reach the target's edge, leaving only a small overlap for a readable impact.
+                    double travel=length>.001?Math.max(0,length-8)/length:0;
+                    motion = new Attack(source.id,target.id,from.x() - base.x(), from.y() - base.y(),dx*travel,dy*travel);
                     attacks.put(trace.id(), motion);
-                } else motion = attacks.get(trace.id());
+                    movement.animate(target.id);
+                    raise(source.id);
+                }
                 if (motion != null) movement.animate(source.id);
             }
             @Override public void sample(double progress) {
                 if (motion == null) return;
-                double value = starting ? ease(progress) : 1 - ease(progress);
+                // A short anticipation, a fast strike, then a softer separate return after damage.
+                double value=starting?(progress<.28?-.075*ease(progress/.28):-.075+1.075*ease((progress-.28)/.72))
+                        :1-(progress*progress*(3-2*progress));
                 movement.animationOffset(motion.source, motion.originX + motion.x * value, motion.originY + motion.y * value);
             }
             @Override public void finish() {
@@ -235,10 +255,13 @@ public final class BattleAnimator {
                 if (!starting) {
                     attacks.remove(trace.id());
                     if (motion != null) movement.animationOffset(motion.source, motion.originX, motion.originY);
-                    if (attacks.values().stream().noneMatch(attack -> attack.source == trace.source())) movement.endAnimation(trace.source());
+                    if(motion!=null)for(long id:new long[]{motion.source,motion.target})
+                        if(attacks.values().stream().noneMatch(attack -> attack.source==id || attack.target==id))movement.endAnimation(id);
                 }
             }
-            @Override public void cancel() { movement.endAnimation(trace.source()); }
+            @Override public void cancel() {
+                movement.endAnimation(trace.source());if(trace.target()>0)movement.endAnimation(trace.target());
+            }
         };
     }
     private AnimationPlan.Effect change(BattleChange change, double seconds) {
@@ -286,17 +309,27 @@ public final class BattleAnimator {
                     card.healthDelta = change.kind() == BattleChange.Kind.DAMAGE_APPLIED ? -change.health().amount()
                             : change.kind() == BattleChange.Kind.HEALTH_RESTORED ? change.health().amount()
                             : change.health().after() - change.health().before();
-                    card.numberLife = .8f;
+                    card.numberLife = change.kind()==BattleChange.Kind.DAMAGE_APPLIED?0:.8f;
+                    if(change.kind()==BattleChange.Kind.DAMAGE_APPLIED && change.health().amount()>0)
+                        impacts.put(change.sequence(),new DamageImpact(change.sequence(),card.id,card.motion.visualPose(),
+                                change.health().amount(),change.health().after()<=0,0));
                 }
+                if(burn)burns.put(change.sequence(),new BurnTrail(change.sequence(),card.id,card.motion.pose(),
+                        !card.shown().controller().equals(viewer),0));
             }
             @Override public void sample(double progress) {
                 if (card == null) return;
-                if (burn) card.burn = (float)progress;
+                if (burn) {
+                    card.burn = (float)progress;
+                    var trail=burns.get(change.sequence());
+                    if(trail!=null)burns.put(change.sequence(),new BurnTrail(trail.sequence(),trail.card(),trail.pose(),trail.reverseFace(),
+                            Math.max(trail.age(),(float)progress*BurnTrail.DURATION)));
+                }
                 else if (destroy) card.dissolve = (float)progress;
                 else if (appear) card.dissolve = (float)(1 - progress);
                 else if (moved && delta.after() != null) {
                     movement.animationPose(card.id, from, arrangement.canonical(arrangement.target(delta.after())), ease(progress));
-                } else if (seconds > 0) card.flash = (float)(1 - progress);
+                } else if (seconds > 0 && change.kind()!=BattleChange.Kind.DAMAGE_APPLIED) card.flash = (float)(1 - progress);
             }
             @Override public void finish() {
                 model.finishDisplay(change);
@@ -331,6 +364,10 @@ public final class BattleAnimator {
     public double advance(BattleLayout layout) {
         arrangement.resize(layout); movement.project(layout, arrangement.reversed());
         long now = System.nanoTime(); double dt = clock == 0 ? 0 : Math.max(0, (now - clock) / 1e9); clock = now;
+        impacts.replaceAll((id,impact) -> new DamageImpact(impact.sequence(),impact.card(),impact.pose(),impact.amount(),impact.fatal(),impact.age()+(float)dt));
+        impacts.values().removeIf(impact -> impact.age()>=DamageImpact.DURATION);
+        burns.replaceAll((id,trail) -> new BurnTrail(trail.sequence(),trail.card(),trail.pose(),trail.reverseFace(),trail.age()+(float)dt));
+        burns.values().removeIf(trail -> trail.age()>=BurnTrail.DURATION+BurnTrail.TAIL);
         if(turnTransition!=null){
             float progress=turnTransition.progress()+(float)dt/TurnTransition.DURATION;
             turnTransition=progress>=1?null:new TurnTransition(turnTransition.number(),turnTransition.own(),progress);

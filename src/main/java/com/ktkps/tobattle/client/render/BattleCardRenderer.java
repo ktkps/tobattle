@@ -33,24 +33,19 @@ public final class BattleCardRenderer {
             if(highlight || selected){
                 int color=selected?0xFFFFCC66:0xFF77DDC6;g.renderOutline(-3,-3,150,206,color);g.renderOutline(-4,-4,152,208,color);
             }
-            RenderSystem.depthMask(false);g.blit(SHADOW,-4,-3,0,0,156,212,156,212);g.flush();
+            RenderSystem.depthMask(false);
+            if(visual.burn()>0)CardBurnRenderer.shadow(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),visual.id(),visual.burn());
+            else {g.blit(SHADOW,-4,-3,0,0,156,212,156,212);g.flush();}
             BattleCardArt.prepare();
             int texture=FACE_SURFACE.render(g,CARD_WIDTH,CARD_HEIGHT,local -> cardFace(local,font,visual.shown(),participantName));
             // Crop a flat face in card-local UVs. Rotation never turns a screen scissor into a false burn mask.
             float edge=Math.clamp(200*(1-visual.burn()),0,200);
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
             RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            if(edge>0)RoundedArtQuad.draw(g,texture,0,0,144,edge,0,0,1,1,1-edge/200);
+            if(visual.burn()>0)CardBurnRenderer.face(g,texture,visual.id(),visual.burn());
+            else if(edge>0)RoundedArtQuad.draw(g,texture,0,0,144,edge,0,0,1,1,1-edge/200);
             RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
             if(visual.flash()>0)g.renderOutline(0,0,144,200,((int)(visual.flash()*255)<<24)|0xFFFFFF);
-            if(visual.burn()>0){
-                int line=Math.round(edge);g.fill(1,line-2,143,line+1,0xFFFFB34E);
-                for(int i=0;i<28;i++){
-                    float age=(visual.burn()*3+i*.137f)%1;
-                    int x=(int)((i*47+visual.id()*13)%140)+2+(int)(Math.sin(i+age*5)*5),y=line-(int)(age*46);
-                    int alpha=(int)((1-age)*200);g.fill(x,y,x+2,y+2,(alpha<<24)|(i%3==0?0xFFBC65:0xB9B6AF));
-                }
-            }
         }
     }
     /** A permitted historical snapshot, rendered without creating another live card object. */

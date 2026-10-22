@@ -32,7 +32,7 @@ public final class ClientBattleSession {
     public BattleInteraction interaction(){return interaction;}
     public void clickSound(){audio.play(BattleAudio.Cue.CLICK);}
     public boolean press(long id,float x,float y){
-        if(!interaction.press(id,x,y))return false;animator.raise(id);return true;
+        if(animator.locked(id) || !interaction.press(id,x,y))return false;animator.raise(id);return true;
     }
     public void resize(BattleLayout layout){
         this.layout=layout;interaction.resize(layout);
@@ -67,6 +67,7 @@ public final class ClientBattleSession {
         try{
             interaction.update();interaction.move(mouseX,mouseY);
             double dt=animator.advance(layout);
+            if(interaction.held()!=0 && animator.locked(interaction.held()))interaction.cancelGesture();
             interaction.animating(animator.busy());interaction.displayed();
             int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && !interaction.dragging() && interaction.choice()==null);
             interaction.advanceMotion();

@@ -36,6 +36,7 @@ final class AnimationPlan {
         pending.add(node); return node;
     }
     boolean busy() { return !pending.isEmpty(); }
+    boolean active(long object) { return pending.stream().anyMatch(node -> node.started && !node.finished && node.objects.contains(object)); }
 
     void advance(double now) {
         // Nodes are appended topologically. Parallel nodes share predecessors; each samples its own duration.

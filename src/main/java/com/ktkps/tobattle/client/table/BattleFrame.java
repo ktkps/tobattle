@@ -2,6 +2,8 @@ package com.ktkps.tobattle.client.table;
 
 import com.ktkps.tobattle.client.BattleHistory;
 import com.ktkps.tobattle.client.animation.TurnTransition;
+import com.ktkps.tobattle.client.animation.DamageImpact;
+import com.ktkps.tobattle.client.animation.BurnTrail;
 import com.ktkps.tobattle.core.Battle;
 import java.util.*;
 
@@ -11,10 +13,11 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
                           long held, boolean dragging, boolean busy, boolean ready, boolean canSurrender,
                           boolean available, String feedback, float secondsRemaining, TurnTransition turnTransition,
                           Battle.ChoiceView choice, boolean boardChoice, List<Integer> selected, boolean canConfirm,
-                          List<BattleHistory.Entry> history, Map<UUID,String> names, float mouseX,float mouseY,long timeNanos) {
+                          List<BattleHistory.Entry> history,List<DamageImpact> impacts,List<BurnTrail> burns,
+                          Map<UUID,String> names, float mouseX,float mouseY,long timeNanos) {
     public BattleFrame {
         cards=Map.copyOf(cards); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
-        selected=List.copyOf(selected); history=List.copyOf(history); names=Map.copyOf(names);
+        selected=List.copyOf(selected); history=List.copyOf(history);impacts=List.copyOf(impacts);burns=List.copyOf(burns);names=Map.copyOf(names);
     }
     public record Rect(float x,float y,float width,float height) {
         public boolean hit(float px,float py) {return px>=x && px<=x+width && py>=y && py<=y+height;}

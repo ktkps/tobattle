@@ -3,6 +3,8 @@ package com.ktkps.tobattle.client.table;
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.client.render.GuiRenderScope;
 import com.ktkps.tobattle.client.render.TurnTransitionRenderer;
+import com.ktkps.tobattle.client.render.DamageBurstRenderer;
+import com.ktkps.tobattle.client.render.CardBurnRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -79,6 +81,10 @@ public final class BattleScreen extends Screen {
                 if(!frame.feedback().isEmpty())label(g,frame.feedback(),layout.width/2,layout.height-112,0xFFFFB99F);
                 if(!frame.available())label(g,"Восстановление связи…",layout.width/2,70,0xFFFFCF82);
                 if(frame.dragging() && held!=null && held.shown().zone()==Battle.Zone.HAND)dropFeedback(g,held);
+            }
+            try(var effects=GuiRenderScope.pose(g)){
+                g.pose().translate(0,0,BattleUiTheme.EFFECTS);
+                CardBurnRenderer.particles(g,frame);DamageBurstRenderer.impacts(g,font,frame);
             }
             history.render(g,font,frame,this::participantName);
             if(!menu && inspected.isEmpty() && frame.choice()==null && !frame.dragging())pileTooltip(g);
