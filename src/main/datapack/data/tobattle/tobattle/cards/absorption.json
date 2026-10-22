@@ -14,7 +14,13 @@
   "data": {
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:shield"
+      "item": "minecraft:shield",
+      "keywords": [
+        {
+          "title": "Поглощение",
+          "description": "Предотвращает указанное количество входящего урона. Неиспользованный остаток сохраняется между ходами."
+        }
+      ]
     }
   }
 }

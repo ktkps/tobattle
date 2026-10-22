@@ -39,15 +39,34 @@ public final class Battle {
             return value != null && value.length() <= 128 && value.matches("[a-z0-9_.-]+:[a-z0-9_/.-]+") ? value : "";
         }
     }
-    public record Face(String name, String description, int cost, Art art) {
+    /** Display-only definitions authored by the datapack; they never enable a mechanic. */
+    public record Keyword(String title,String description) {
+        public Keyword {
+            Objects.requireNonNull(title);Objects.requireNonNull(description);
+            if(title.isBlank() || title.length()>64 || description.isBlank() || description.length()>1024)
+                throw new IllegalArgumentException("Invalid keyword text");
+        }
+    }
+    public record Face(String name, String description, int cost, Art art,List<Keyword> keywords) {
+        public Face {keywords=List.copyOf(keywords);if(keywords.size()>12)throw new IllegalArgumentException("Too many keyword definitions");}
+        public Face(String name,String description,int cost,Art art){this(name,description,cost,art,List.of());}
         public Face(String name, String description, int cost) { this(name, description, cost, new Art("", "", "common", 0)); }
     }
     static Face face(CardDefinition definition, int cost) {
         Object raw = definition.data().get("tobattle:appearance");
         Map<?, ?> data = raw instanceof Map<?, ?> map ? map : Map.of();
+        List<Keyword> keywords=new ArrayList<>();
+        if(data.containsKey("keywords")) {
+            if(!(data.get("keywords") instanceof List<?> entries) || entries.size()>12)throw new IllegalArgumentException("Invalid appearance keywords");
+            for(var entry:entries){
+                if(!(entry instanceof Map<?,?> fields) || !(fields.get("title") instanceof String title)
+                        || !(fields.get("description") instanceof String description))throw new IllegalArgumentException("Invalid keyword definition");
+                keywords.add(new Keyword(title,description));
+            }
+        }
         return new Face(definition.name(), definition.description(), cost,
                 new Art(data.get("item") instanceof String item ? item : "", data.get("entity") instanceof String entity ? entity : "",
-                        data.get("frame") instanceof String frame ? frame : "common", definition.id().hashCode()));
+                        data.get("frame") instanceof String frame ? frame : "common", definition.id().hashCode()),keywords);
     }
     public record ChoiceOption(int index, long card, Face face, Stats stats) {}
     public record ChoiceView(UUID token, String prompt, int minimum, int maximum, boolean ordered,

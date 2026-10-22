@@ -14,7 +14,13 @@
   "data": {
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:emerald"
+      "item": "minecraft:emerald",
+      "keywords": [
+        {
+          "title": "Сжигается",
+          "description": "В конце жизненного цикла карта уходит в общий пепел вместо обычной зоны назначения."
+        }
+      ]
     }
   }
 }

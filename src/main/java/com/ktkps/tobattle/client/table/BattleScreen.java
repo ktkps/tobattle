@@ -7,6 +7,7 @@ import com.ktkps.tobattle.client.render.DamageBurstRenderer;
 import com.ktkps.tobattle.client.render.CardBurnRenderer;
 import com.ktkps.tobattle.client.render.BattleResultRenderer;
 import com.ktkps.tobattle.client.render.CardStateEffectRenderer;
+import com.ktkps.tobattle.client.render.CardInspectionRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -23,6 +24,7 @@ public final class BattleScreen extends Screen {
     private BattleFrame frame;
     private final BattleInteraction input;
     private final ActionHistoryBar history = new ActionHistoryBar();
+    private final CardInspection inspection=new CardInspection();
     private BattleLayout layout;
     private BattleFrame.Card hovered;
     private float mouseX, mouseY;
@@ -46,10 +48,11 @@ public final class BattleScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean shouldCloseOnEsc() { return false; }
     @Override public void onClose() {
+        if(inspection.active()){inspection.dismiss();return;}
         if(frame!=null && frame.view()!=null && frame.view().stage()==Battle.Stage.FINISHED)return;
         menu = !menu; input.cancelGesture();
     }
-    @Override public void removed() { input.cancelGesture(); }
+    @Override public void removed() { inspection.dismiss();input.cancelGesture(); }
     @Override public void renderBackground(GuiGraphics g, int x, int y, float partialTick) {
         g.fillGradient(0, 0, width, height, 0x89141C23, 0xBA101B20);
     }
@@ -61,6 +64,9 @@ public final class BattleScreen extends Screen {
         frame=session.frame(layout,mouseX,mouseY,!menu);
         if(frame.result()!=null)menu=false;
         hovered=frame.card(frame.hovered());
+        inspection.update(frame,hasAltDown(),!menu && !frame.dragging() && frame.result()==null
+                && frame.view()!=null && frame.view().stage()!=Battle.Stage.FINISHED && frame.view().stage()!=Battle.Stage.FAULTED
+                && (frame.choice()==null || frame.boardChoice()));
         UUID choiceToken=frame.choice()==null?null:frame.choice().token();
         if(!Objects.equals(choiceToken,galleryChoice)){galleryChoice=choiceToken;galleryPage=0;}
         var view=frame.view();
@@ -104,6 +110,9 @@ public final class BattleScreen extends Screen {
             }
             if(menu)try(var menuLayer=GuiRenderScope.pose(g)){g.pose().translate(0,0,BattleUiTheme.MENU);settings(g);}
         }
+        var inspected=inspection.card(frame);
+        if(inspected!=null)CardInspectionRenderer.render(g,font,inspected.shown(),participantName(inspected.shown().controller()),
+                width,height,inspection.scroll(),partialTick);
     }
     private String participantName(UUID participant) {return frame.participantName(participant);}
     private void drawCard(GuiGraphics g, BattleFrame.Card card, float layer) {
@@ -257,6 +266,7 @@ public final class BattleScreen extends Screen {
         label(g, text, x + w / 2, y + h / 2 - 4, !enabled ? 0xFF78827F : hover ? 0xFFFFD392 : 0xFFE4DED1);
     }
     @Override public boolean mouseClicked(double x, double y, int button) {
+        if(inspection.active())return true;
         if(frame==null)return true;
         float mx=(float)x/frame.layout().scale,my=(float)y/frame.layout().scale;
         var view = frame.view(); if (view == null) return true;
@@ -311,14 +321,20 @@ public final class BattleScreen extends Screen {
     }
     private float galleryX(int index,int count) {return BattleUiTheme.galleryX(layout,index,count,galleryPage);}
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if(inspection.active())return true;
         if (button == 0) input.move((float)x / layout.scale, (float)y / layout.scale); return true;
     }
     @Override public boolean mouseReleased(double x, double y, int button) {
+        if(inspection.active())return true;
         if (button == 0) input.release((float)x/layout.scale,(float)y/layout.scale); return true;
     }
-    @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) { if (!history.scroll(vertical)) input.rotate(vertical); return true; }
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if(inspection.active()){inspection.scroll(vertical);return true;}
+        if (!history.scroll(vertical)) input.rotate(vertical); return true;
+    }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if(frame==null)return super.keyPressed(key,scan,modifiers);
+        if(inspection.active() && key==GLFW.GLFW_KEY_ESCAPE){inspection.dismiss();return true;}
         if (key == GLFW.GLFW_KEY_T || key == GLFW.GLFW_KEY_SLASH) {
             input.cancelGesture(); minecraft.setScreen(new net.minecraft.client.gui.screens.ChatScreen(key == GLFW.GLFW_KEY_SLASH ? "/" : "")); return true;
         }

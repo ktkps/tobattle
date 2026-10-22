@@ -21,6 +21,8 @@ public record BattleContent(Map<String, CardDefinition> cards, Map<String, Progr
         });
         for (var card : cards.entrySet()) {
             if (!card.getKey().equals(card.getValue().id())) throw new IllegalArgumentException("Card ID mismatch");
+            // Validate display-only declarations at content load, before any battle can expose the face.
+            Battle.face(card.getValue(),card.getValue().cost());
             for (String program : card.getValue().programs().values()) {
                 if (!programs.containsKey(program)) throw new IllegalArgumentException("Missing program: " + program);
             }
