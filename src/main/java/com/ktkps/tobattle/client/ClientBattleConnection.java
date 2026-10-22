@@ -31,6 +31,8 @@ public final class ClientBattleConnection {
     public void onPublication(java.util.function.Consumer<Message> listener) { publicationListener = java.util.Objects.requireNonNull(listener); }
     public ClientBattleState state() { return state; }
     public boolean ready() { return state.available() && state.view() != null && pending == null && sync == null && assembly == null; }
+    /** Motion leases are independent of the one-at-a-time gameplay command channel. */
+    public boolean movementReady() { return state.available() && state.view()!=null && sync==null; }
     public Ack takeReceipt(UUID request) { return receipts.remove(request); }
 
     public Request send(Action action, long card, BoardGeometry.Pose pose) {

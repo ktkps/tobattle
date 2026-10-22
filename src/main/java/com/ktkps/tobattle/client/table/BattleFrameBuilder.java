@@ -9,10 +9,12 @@ import java.util.*;
 /** Takes one value snapshot after animation and motion; owns only stable hand hover continuity. */
 public final class BattleFrameBuilder {
     private long handHover;
-    private BattleFrame.HandRegion handRegion=BattleFrame.HandRegion.create(new BattleLayout(640,360),List.of(),0,false);
+    private BattleFrame.HandRegion handRegion=BattleFrame.HandRegion.create(new BattleLayout(640,360),List.of(),0,false,Set.of());
     public int hover(BattleAnimator animator,BattleLayout layout,float x,float y,boolean enabled){
         var ids=animator.hand(true).stream().map(card -> card.id).toList();
-        handRegion=BattleFrame.HandRegion.create(layout,ids,handHover,enabled);
+        var moving=new HashSet<Long>();
+        animator.hand(true).stream().filter(card -> card.motion.owner()!=TableMovement.Owner.LAYOUT).forEach(card -> moving.add(card.id));
+        handRegion=BattleFrame.HandRegion.create(layout,ids,handHover,enabled,moving);
         handHover=handRegion.pick(x,y);return ids.indexOf(handHover);
     }
     public void clearHover(){handHover=0;}
@@ -38,13 +40,14 @@ public final class BattleFrameBuilder {
             if(input.choice()!=null && input.choice().ordered())for(var option:input.choice().options())
                 if(option.card()==card.id)order=input.selected().indexOf(option.index())+1;
             copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),geometry,card.burn,card.dissolve,card.flash,card.numberLife,
-                    card.healthDelta,card.stackOrder,card.inFlight,0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
+                    card.healthDelta,card.stackOrder,card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
+                    0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
         }
         long hovered=handHover;
         if(hovered==0 && interactive){
             for(int i=visible.size()-1;i>=0;i--){
                 var card=copied.get(visible.get(i).id);if(card==null)continue;
-                if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && card.id()!=input.held())continue;
+                if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && !card.inFlight() && card.id()!=input.held())continue;
                 if(card.marker()!=null && card.marker().hit(mouseX,mouseY) || card.hit(mouseX,mouseY,viewer)){hovered=card.id();break;}
             }
         }

@@ -48,11 +48,15 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
             if(old>=0 && Math.abs(chosen-old)==1 && Math.abs(x-(centers.get(chosen)+centers.get(old))/2)<3)chosen=old;
             return ids.get(chosen);
         }
-        public static HandRegion create(BattleLayout layout,List<Long> ids,long previous,boolean enabled) {
+        public static HandRegion create(BattleLayout layout,List<Long> ids,long previous,boolean enabled,Set<Long> moving) {
             if(!enabled || ids.isEmpty())return new HandRegion(List.of(),List.of(),0,0,0,0,0);
-            var centers=new ArrayList<Float>();for(int i=0;i<ids.size();i++)centers.add(layout.hand(i,ids.size(),true,-1).x());
-            float top=ids.contains(previous)?layout.height-layout.cardHeight-16:layout.height-layout.cardHeight/2;
-            return new HandRegion(ids,centers,centers.getFirst()-layout.cardWidth/2,centers.getLast()+layout.cardWidth/2,
+            var resting=new ArrayList<Long>();var centers=new ArrayList<Float>();
+            for(int i=0;i<ids.size();i++)if(!moving.contains(ids.get(i))){
+                resting.add(ids.get(i));centers.add(layout.hand(i,ids.size(),true,-1).x());
+            }
+            if(resting.isEmpty())return new HandRegion(List.of(),List.of(),0,0,0,0,0);
+            float top=resting.contains(previous)?layout.height-layout.cardHeight-16:layout.height-layout.cardHeight/2;
+            return new HandRegion(resting,centers,centers.getFirst()-layout.cardWidth/2,centers.getLast()+layout.cardWidth/2,
                     top,layout.height+2,previous);
         }
     }
@@ -76,7 +80,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
         long hand=handRegion.pick(x,y);if(hand!=0)return card(hand);
         for(int i=objects.size()-1;i>=0;i--){
             var card=objects.get(i);
-            if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && card.id()!=held)continue;
+            if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && !card.inFlight() && card.id()!=held)continue;
             if(card.marker()!=null && card.marker().hit(x,y) || card.hit(x,y,viewer))return card;
         }
         return null;

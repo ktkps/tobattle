@@ -141,11 +141,13 @@ public final class BattleSessions {
         if (spatial && (!session.scene.permits(player.getUUID(),request)
                 || request.action()!=Action.SACRIFICE && request.pose()!=null && !request.pose().equals(com.ktkps.tobattle.scene.SceneMotion.bound(request.pose())))) {
             Ack ack = new Ack(request.request(),current.id(),Result.REFUSED,current.revision(),"stale_gesture");
-            sendState(player,store,session,ack,List.of()); return ack;
+            send(player,new Message(store.sequence(player.getUUID()),player.getUUID(),current.id(),Kind.RECEIPT,ack,null,List.of())); return ack;
         }
         Battle.Transition transition = switch (request.action()) {
             case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
-            case REPOSITION -> session.battle.reposition(player.getUUID(), request.card(), request.revision(), request.pose());
+            // A verified lease protects this object. Unrelated objects may have advanced the revision.
+            case REPOSITION -> session.battle.reposition(player.getUUID(), request.card(),
+                    request.lease()==null?request.revision():current.revision(), request.pose());
             case CHOOSE -> session.battle.choose(player.getUUID(), request.choice(), request.revision(), request.selected(), request.cancel());
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
@@ -161,7 +163,7 @@ public final class BattleSessions {
         if (requests.size() > REPLAY_WINDOW) requests.remove(requests.keySet().iterator().next());
         session.scene.complete(request, server.getTickCount(), result==Result.APPLIED);
         if (transition.revision() != current.revision()) publish(server, store, session, player.getUUID(), ack, transition.events());
-        else sendState(player, store, session, ack, List.of());
+        else send(player,new Message(store.sequence(player.getUUID()),player.getUUID(),current.id(),Kind.RECEIPT,ack,null,List.of()));
         return ack;
     }
     private static void publish(MinecraftServer server, Store store, Session session, UUID sender, Ack ack, List<Battle.Event> events) {

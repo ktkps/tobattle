@@ -19,14 +19,15 @@ public final class BattleInteraction {
     private final List<Integer> selected = new ArrayList<>();
     private UUID request;
     private long awaiting;
+    private final Deque<TableMovement.Rest> drops = new ArrayDeque<>();
     private String feedback = "";
     public BattleInteraction(ClientBattleConnection connection, TableMovement motion, UUID viewer) {
         this.connection = connection; this.motion = motion; this.viewer = viewer;
     }
     public void frame(BattleFrame frame) {this.frame=frame;}
     public void animating(boolean value) {animating=value;}
-    public long held() { return held != 0 ? held : motion.local()!=0 ? motion.local() : awaiting; }
-    public boolean dragging() { return held != 0 && moved || motion.flying(); }
+    public long held() { return held; }
+    public boolean dragging() { return held != 0; }
     public String feedback() { return feedback; }
     public List<Integer> selected() { return List.copyOf(selected); }
     public Battle.ChoiceView choice() {
@@ -35,7 +36,7 @@ public final class BattleInteraction {
                 || !confirmed.choice().token().equals(displayed.choice().token()))return null;
         return displayed.choice();
     }
-    public boolean ready() { return connection.ready() && !animating && request == null && !motion.flying(); }
+    public boolean ready() { return connection.ready() && !animating && request == null && drops.isEmpty(); }
     public boolean canSurrender() { return connection.ready() && request == null; }
     /** Called after a display barrier as well as before input; selections never migrate to another token. */
     public void displayed() {
@@ -52,9 +53,9 @@ public final class BattleInteraction {
                 else feedback = "";
                 motion.acknowledged(awaiting,receipt.result()==BattleProtocol.Result.APPLIED);request = null; awaiting = 0;
             }
-            else if (connection.ready()) { if(motion.local()==awaiting)motion.settle(awaiting);request = null; awaiting = 0; feedback = "Состояние восстановлено с сервера."; }
+            else if (connection.ready()) { motion.acknowledged(awaiting,false);request = null; awaiting = 0; feedback = "Состояние восстановлено с сервера."; }
         }
-        if(held!=0 && motion.local()!=held){held=0;moved=false;}
+        if(held!=0 && motion.captured()!=held){held=0;moved=false;}
         if(held!=0){
             var object=connection.state().cards().get(held);var drawn=frame==null?null:frame.card(held);
             if(object==null || object.confirmed()==null || drawn==null || object.confirmed().zone()!=drawn.shown().zone())cancelGesture();
@@ -62,12 +63,17 @@ public final class BattleInteraction {
     }
 
     public void advanceMotion() {
-        var completed=motion.advance();
-        if(completed!=null)resolveDrop(completed.card(),completed.lease());
+        drops.addAll(motion.advance());
+        drops.removeIf(drop -> !motion.pending(drop));
+        // Build each command from the latest confirmed revision, after the preceding ACK.
+        // Waiting for that ACK never owns the pointer or stops another card's flight.
+        while(connection.ready() && request==null && !drops.isEmpty()) {
+            var drop=drops.removeFirst();resolveDrop(drop.card(),drop.lease());
+        }
     }
     public boolean press(long id,float x,float y) {
         var card=frame==null?null:frame.card(id);
-        if(card==null || !activeFrame() || frame.layout()!=motionLayout || !connection.ready() || request!=null)return false;
+        if(held!=0 || card==null || !activeFrame() || frame.layout()!=motionLayout || !connection.movementReady())return false;
         var snapshot=connection.state().view();var current=connection.state().cards().get(id);
         if(current==null || current.confirmed()==null || current.confirmed().zone()!=card.shown().zone())return false;
         if(card.shown().zone()==Battle.Zone.HAND && (!card.shown().controller().equals(viewer)
@@ -79,9 +85,7 @@ public final class BattleInteraction {
     public void move(float x, float y) {
         if (held == 0) return;
         if (Math.hypot(x - startX, y - startY) > 5) moved = true;
-        if (moved) {
-            motion.drag(x, y);
-        }
+        motion.drag(x, y);
     }
     public void rotate(double amount) { if (held != 0) { motion.rotate(amount); moved = true; } }
     public void release(float x,float y) {
@@ -93,17 +97,17 @@ public final class BattleInteraction {
     }
     private void resolveDrop(long id,com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
         var object=connection.state().cards().get(id);
-        if(object==null || object.confirmed()==null || !connection.ready() || request!=null){motion.cancel();return;}
+        if(object==null || object.confirmed()==null){motion.cancel(id);return;}
         var body=motion.body(id);
         if(object.confirmed().zone()==Battle.Zone.HAND){
             switch(motionLayout.drop(body.x(),body.y())){
-                case CANCEL -> motion.cancel();
+                case CANCEL -> motion.cancel(id);
                 case SACRIFICE -> sendDrop(BattleProtocol.Action.SACRIFICE,id,body.pose(),lease);
                 case PLAY -> sendDrop(BattleProtocol.Action.PLAY,id,com.ktkps.tobattle.scene.SceneMotion.bound(body.pose()),lease);
             }
         }else if(object.confirmed().zone()==Battle.Zone.PLAY_AREA){
             sendDrop(BattleProtocol.Action.REPOSITION,id,com.ktkps.tobattle.scene.SceneMotion.bound(body.pose()),lease);
-        }else motion.cancel();
+        }else motion.cancel(id);
     }
     private BattleLayout motionLayout=new BattleLayout(640,360);
     public void resize(BattleLayout layout){motionLayout=layout;}
@@ -111,11 +115,11 @@ public final class BattleInteraction {
         try{
             var sent=connection.send(action,card,pose,null,List.of(),false,lease);
             request=sent.request();awaiting=card;feedback="";
-        }catch(IllegalStateException failure){feedback=failure.getMessage();motion.cancel();}
+        }catch(IllegalStateException failure){feedback=failure.getMessage();motion.cancel(card);}
     }
     public void cancelGesture() {
         held=0;moved=false;
-        if(!motion.awaiting() || motion.local()!=awaiting || awaiting==0)motion.cancel();
+        motion.cancel();
     }
     private static String refusal(String reason) {
         return switch (reason) {

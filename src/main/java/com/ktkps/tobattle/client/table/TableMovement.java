@@ -19,10 +19,10 @@ public final class TableMovement {
         private SceneMotion.State state=SceneMotion.State.still(new BoardGeometry.Pose(0,0,0));
         private Owner owner=Owner.LAYOUT;
         private Owner afterAnimation;
-        private boolean placed, bounded, released, reported;
+        private boolean placed, bounded, released, reported, locallyOwned;
         private UUID gesture, resultRequest;
         private long generation, sequence, sent, began;
-        private double gripX,gripY,offsetX,offsetY;
+        private double gripX,gripY,pointerX,pointerY,offsetX,offsetY;
         private final Deque<Sample> samples=new ArrayDeque<>();
         private final Deque<Pointer> pointers=new ArrayDeque<>();
         private Body(long id) {this.id=id;}
@@ -42,16 +42,19 @@ public final class TableMovement {
     private final Map<Long,Body> bodies=new HashMap<>();
     private BattleLayout layout=new BattleLayout(640,360);
     private boolean reversed;
-    private Body local;
+    private Body captured;
     private long clock;
     public TableMovement(UUID battle,UUID viewer,ClientBattleState model,Consumer<SceneProtocol.Command> send) {
         this.battle=battle;this.viewer=viewer;this.model=model;this.send=send;
     }
     public Body body(long id) {return bodies.computeIfAbsent(id,Body::new);}
     public void project(BattleLayout layout,boolean reversed) {this.layout=layout;this.reversed=reversed;}
-    public long local() {return local==null?0:local.id;}
-    public boolean flying() {return local!=null && local.owner==Owner.INERTIA;}
-    public boolean awaiting() {return local!=null && local.owner==Owner.AWAITING_RESULT;}
+    public long captured() {return captured==null?0:captured.id;}
+    public boolean pending(Rest rest) {
+        var b=bodies.get(rest.card());
+        return b!=null && b.locallyOwned && b.owner==Owner.AWAITING_RESULT
+                && Objects.equals(b.gesture,rest.lease().gesture()) && b.generation==rest.lease().generation();
+    }
     public boolean owns(long id) {var b=bodies.get(id);return b!=null && b.owner!=Owner.LAYOUT;}
     public void layout(long id,BattleLayout.Point point,double dt,boolean hand) {
         var b=body(id);if(b.owner!=Owner.LAYOUT)return;
@@ -68,7 +71,9 @@ public final class TableMovement {
     }
     /** Mandatory presentation supersedes free movement; only this subsystem writes the pose. */
     public void animate(long id) {
-        var b=body(id);if(local==b)cancel();
+        var b=body(id);
+        if(b.locallyOwned && !b.reported)cancel(id);
+        b.locallyOwned=false;
         if(b.owner!=Owner.ANIMATED)b.afterAnimation=b.owner==Owner.REMOTE?Owner.REMOTE:null;
         b.owner=Owner.ANIMATED;b.state=SceneMotion.State.still(b.state.pose());
     }
@@ -91,26 +96,42 @@ public final class TableMovement {
         var b=body(id);if(b.owner==Owner.ANIMATED || b.owner==Owner.AWAITING_RESULT)return false;
         // Another participant may recapture a released flight, never their active grip.
         if(b.owner==Owner.REMOTE && !b.released)return false;
-        cancel();local=b;
-        var card=model.cards().get(id);if(card==null || card.confirmed()==null){local=null;return false;}
+        if(captured!=null)return false;
+        if(b.locallyOwned)cancel(id);
+        captured=b;
+        var card=model.cards().get(id);if(card==null || card.confirmed()==null){captured=null;return false;}
         b.bounded=card.confirmed().zone()==Battle.Zone.PLAY_AREA;
         b.state=SceneMotion.State.still(drawn);
         b.owner=Owner.CAPTURED;b.gesture=UUID.randomUUID();b.resultRequest=null;b.generation=b.sequence=0;
-        b.began=System.nanoTime();b.released=b.reported=false;b.samples.clear();b.pointers.clear();
+        b.began=System.nanoTime();b.locallyOwned=true;b.released=b.reported=false;b.samples.clear();b.pointers.clear();
         var pointer=layout.unproject(x,y,b.angle(),reversed);
-        b.gripX=b.state.pose().x()-pointer.x();b.gripY=b.state.pose().y()-pointer.y();
+        double rad=Math.toRadians(b.pose().angle()),c=Math.cos(rad),s=Math.sin(rad);
+        double dx=pointer.x()-b.pose().x(),dy=pointer.y()-b.pose().y();
+        b.gripX=dx*c+dy*s;b.gripY=-dx*s+dy*c;
+        b.pointerX=pointer.x();b.pointerY=pointer.y();
         b.state=SceneMotion.State.still(b.state.pose());remember(b,System.nanoTime());
         transmit(b,SceneProtocol.Operation.CLAIM);return true;
     }
     public void drag(float x,float y) {
-        var b=local;if(b==null || b.owner!=Owner.CAPTURED)return;
+        var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         var pointer=layout.unproject(x,y,b.angle(),reversed);
-        var pose=new BoardGeometry.Pose(Math.clamp(pointer.x()+b.gripX,-500,500),Math.clamp(pointer.y()+b.gripY,-500,500),b.state.pose().angle());
-        b.state=SceneMotion.State.still(b.bounded?SceneMotion.bound(pose):pose);remember(b,System.nanoTime());
+        double rad=Math.toRadians(b.pose().angle()),c=Math.cos(rad),s=Math.sin(rad);
+        double rx=b.gripX*c-b.gripY*s,ry=b.gripX*s+b.gripY*c;
+        double dx=pointer.x()-b.pointerX,dy=pointer.y()-b.pointerY;
+        // An off-centre grip turns with travel. The centre follows immediately, without a spring.
+        double inertia=(BoardGeometry.WIDTH*BoardGeometry.WIDTH+BoardGeometry.HEIGHT*BoardGeometry.HEIGHT)/12;
+        double turn=.45*(rx*dy-ry*dx)/(inertia+rx*rx+ry*ry);
+        placeGrip(b,pointer.x(),pointer.y(),b.pose().angle()+Math.toDegrees(turn));
     }
     public void rotate(double amount) {
-        var b=local;if(b==null || b.owner!=Owner.CAPTURED)return;
-        var p=b.state.pose();var pose=new BoardGeometry.Pose(p.x(),p.y(),p.angle()+amount*10*(reversed?-1:1));
+        var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
+        placeGrip(b,b.pointerX,b.pointerY,b.pose().angle()+amount*10*(reversed?-1:1));
+    }
+    private void placeGrip(Body b,double x,double y,double angle) {
+        double rad=Math.toRadians(angle),c=Math.cos(rad),s=Math.sin(rad);
+        var pose=new BoardGeometry.Pose(Math.clamp(x-b.gripX*c+b.gripY*s,-500,500),
+                Math.clamp(y-b.gripX*s-b.gripY*c,-500,500),angle);
+        b.pointerX=x;b.pointerY=y;
         b.state=SceneMotion.State.still(b.bounded?SceneMotion.bound(pose):pose);remember(b,System.nanoTime());
     }
     private void remember(Body b,long now) {
@@ -118,11 +139,12 @@ public final class TableMovement {
         while(b.pointers.size()>2 && now-b.pointers.getFirst().time>100_000_000L)b.pointers.removeFirst();
     }
     public void release() {
-        var b=local;if(b==null || b.owner!=Owner.CAPTURED)return;
+        var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         long now=System.nanoTime();remember(b,now);
         b.state=pointerVelocity(b,now);
         b.owner=Owner.INERTIA;b.released=true;
         if(b.generation>0)transmit(b,SceneProtocol.Operation.RELEASE);
+        captured=null;
     }
     private SceneMotion.State pointerVelocity(Body b,long now) {
         var first=b.pointers.getFirst();double dt=(now-first.time)/1e9;
@@ -142,9 +164,9 @@ public final class TableMovement {
         var identity=model.cards().get(update.card());if(identity==null || identity.confirmed()==null)return;
         var b=body(update.card());
         if(update.status()==SceneProtocol.Status.DENIED) {
-            if(local==b && update.gesture().equals(b.gesture))settle(b.id);return;
+            if(b.locallyOwned && update.gesture().equals(b.gesture))settle(b.id);return;
         }
-        boolean mine=update.owner().equals(viewer) && update.gesture().equals(b.gesture) && local==b;
+        boolean mine=update.owner().equals(viewer) && update.gesture().equals(b.gesture) && b.locallyOwned;
         // A late grant for an already cancelled local click must never become a remote grip.
         if(update.owner().equals(viewer) && !mine){
             if(update.status()==SceneProtocol.Status.GRANTED)
@@ -179,7 +201,8 @@ public final class TableMovement {
         }
         if(update.generation()<b.generation || update.generation()==b.generation && update.sequence()<=b.sequence)return;
         if(update.status()==SceneProtocol.Status.GRANTED){
-            if(local==b)local=null;
+            if(captured==b)captured=null;
+            b.locallyOwned=false;
             b.samples.clear();
             b.samples.addLast(new Sample(System.nanoTime()-SceneMotion.BUFFER_NANOS,b.placed?b.state:update.state(),false));
         }
@@ -191,8 +214,9 @@ public final class TableMovement {
         b.samples.addLast(new Sample(System.nanoTime(),update.state(),b.released));
         while(b.samples.size()>16)b.samples.removeFirst();
     }
-    public Rest advance() {
+    public List<Rest> advance() {
         long now=System.nanoTime();double dt=clock==0?0:(now-clock)/1e9;clock=now;
+        var completed=new ArrayList<Rest>();
         for(var b:bodies.values()){
             if(b.owner==Owner.INERTIA)b.state=SceneMotion.advance(b.state,dt,b.bounded);
             if(b.owner==Owner.REMOTE){
@@ -202,20 +226,22 @@ public final class TableMovement {
                         || (identity.confirmed().zone()==Battle.Zone.PLAY_AREA)!=b.bounded)settle(b.id);
                 else remote(b,now);
             }
+            if(!b.locallyOwned)continue;
+            var identity=model.cards().get(b.id);
+            if(identity==null || identity.confirmed()==null || (identity.confirmed().zone()==Battle.Zone.PLAY_AREA)!=b.bounded
+                    || identity.confirmed().zone()!=Battle.Zone.PLAY_AREA && identity.confirmed().zone()!=Battle.Zone.HAND
+                    || b.generation==0 && now-b.began>3_000_000_000L){cancel(b.id);continue;}
+            if(b.owner==Owner.CAPTURED && b.generation>0 && now-b.sent>=SceneMotion.SAMPLE_NANOS)transmit(b,SceneProtocol.Operation.SAMPLE);
+            var p=b.projected();
+            boolean outside=!b.bounded && (p.x()+layout.cardWidth/2<0 || p.x()-layout.cardWidth/2>layout.width
+                    || p.y()+layout.cardHeight/2<0 || p.y()-layout.cardHeight/2>layout.height);
+            if(b.owner==Owner.INERTIA && !b.reported && b.generation>0 && (b.state.resting() || outside)){
+                b.reported=true;b.owner=Owner.AWAITING_RESULT;b.state=SceneMotion.State.still(b.state.pose());
+                completed.add(new Rest(b.id,new SceneProtocol.Lease(b.gesture,b.generation)));
+            }
         }
-        var b=local;if(b==null)return null;
-        var identity=model.cards().get(b.id);
-        if(identity==null || identity.confirmed()==null || (identity.confirmed().zone()==Battle.Zone.PLAY_AREA)!=b.bounded
-                || b.generation==0 && now-b.began>3_000_000_000L){cancel();return null;}
-        if(b.owner==Owner.CAPTURED && b.generation>0 && now-b.sent>=SceneMotion.SAMPLE_NANOS)transmit(b,SceneProtocol.Operation.SAMPLE);
-        var p=b.projected();
-        boolean outside=!b.bounded && (p.x()+layout.cardWidth/2<0 || p.x()-layout.cardWidth/2>layout.width
-                || p.y()+layout.cardHeight/2<0 || p.y()-layout.cardHeight/2>layout.height);
-        if(b.owner==Owner.INERTIA && !b.reported && b.generation>0 && (b.state.resting() || outside)){
-            b.reported=true;b.owner=Owner.AWAITING_RESULT;b.state=SceneMotion.State.still(b.state.pose());
-            return new Rest(b.id,new SceneProtocol.Lease(b.gesture,b.generation));
-        }
-        return null;
+        completed.sort(Comparator.comparingLong(rest -> bodies.get(rest.card()).began));
+        return List.copyOf(completed);
     }
     private void remote(Body b,long now) {
         if(b.samples.isEmpty())return;
@@ -232,12 +258,12 @@ public final class TableMovement {
     }
     public void settle(long id) {
         var b=bodies.get(id);if(b==null)return;
-        b.owner=Owner.LAYOUT;b.afterAnimation=null;b.state=SceneMotion.State.still(b.pose());b.samples.clear();b.offsetX=b.offsetY=0;
-        if(local==b)local=null;
+        b.owner=Owner.LAYOUT;b.locallyOwned=false;b.afterAnimation=null;b.state=SceneMotion.State.still(b.pose());b.samples.clear();b.offsetX=b.offsetY=0;
+        if(captured==b)captured=null;
     }
     public void publication(com.ktkps.tobattle.network.BattleProtocol.Message message) {
         if(message.baseline()){
-            cancel();
+            for(var b:bodies.values())if(b.locallyOwned)cancel(b.id);
             for(var b:bodies.values())if(b.owner==Owner.AWAITING_RESULT)b.owner=Owner.LAYOUT;
         }
         if(message.origin()==null)return;
@@ -249,9 +275,9 @@ public final class TableMovement {
         }
     }
     public void acknowledged(long id,boolean applied) {
-        if(local==null || local.id!=id || local.owner!=Owner.AWAITING_RESULT)return;
-        if(!applied)settle(id);
-        else local=null;
+        var b=bodies.get(id);if(b==null || !b.locallyOwned || b.owner!=Owner.AWAITING_RESULT)return;
+        if(!applied)cancel(id);
+        else b.locallyOwned=false; // Keep the rest pose until the display cursor reaches the accepted change.
     }
     public void displayedPosition(long id) {
         var b=bodies.get(id);if(b==null)return;
@@ -259,12 +285,19 @@ public final class TableMovement {
         if(b.afterAnimation==Owner.AWAITING_RESULT)b.afterAnimation=null;
     }
     public void cancel() {
-        var b=local;if(b==null)return;
+        var b=captured;if(b==null)return;
+        cancel(b.id);
+    }
+    public void cancel(long id) {
+        var b=bodies.get(id);if(b==null || !b.locallyOwned)return;
         // CANCEL with generation zero is sent after CLAIM on the same ordered connection.
         try {transmit(b,SceneProtocol.Operation.CANCEL);}
         finally {settle(b.id);}
     }
-    public void reset() {cancel();for(var b:bodies.values()){b.owner=Owner.LAYOUT;b.afterAnimation=null;b.samples.clear();b.offsetX=b.offsetY=0;}}
+    public void reset() {
+        for(var b:bodies.values())if(b.locallyOwned)cancel(b.id);
+        for(var b:bodies.values())settle(b.id);
+    }
     public void collect(Set<Long> retained) {bodies.entrySet().removeIf(e -> !retained.contains(e.getKey()) && e.getValue().owner==Owner.LAYOUT);}
     public void clear() {reset();bodies.clear();clock=0;}
 }
