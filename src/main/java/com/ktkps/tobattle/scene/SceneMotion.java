@@ -6,6 +6,7 @@ import com.ktkps.tobattle.core.BoardGeometry;
 public final class SceneMotion {
     public static final double HALF_WIDTH = 100, HALF_HEIGHT = 50;
     public static final double DRAG = 3, REST_SPEED = 4, REST_SPIN = 3, MAX_SPEED = 1400;
+    public static final double SPIN_DRAG = 12, SPIN_MIN_SPEED = 20;
     public static final long SAMPLE_NANOS = 50_000_000L, BUFFER_NANOS = 100_000_000L;
     public static final double MAX_EXTRAPOLATION = .15;
     private SceneMotion() {}
@@ -29,10 +30,15 @@ public final class SceneMotion {
         double decay = Math.exp(-DRAG * Math.max(0, seconds)), distance = (1 - decay) / DRAG;
         double x = Math.clamp(state.pose.x() + state.vx * distance, -500, 500);
         double y = Math.clamp(state.pose.y() + state.vy * distance, -500, 500);
-        var pose = new BoardGeometry.Pose(x, y, state.pose.angle() + state.spin * distance);
+        // Rotation dies sooner than sliding and cannot keep a slowly placed card spinning.
+        double speed=Math.hypot(state.vx,state.vy);
+        double spinLifetime=speed>SPIN_MIN_SPEED?Math.log(speed/SPIN_MIN_SPEED)/DRAG:0;
+        double spinTime=Math.min(Math.max(0,seconds),spinLifetime);
+        double spinDecay=Math.exp(-SPIN_DRAG*spinTime);
+        var pose = new BoardGeometry.Pose(x, y, state.pose.angle() + state.spin * (1-spinDecay)/SPIN_DRAG);
         var result = bounded ? bound(pose) : pose;
         return new State(result, result.x() != x ? 0 : state.vx * decay,
-                result.y() != y ? 0 : state.vy * decay, state.spin * decay);
+                result.y() != y ? 0 : state.vy * decay, seconds>=spinLifetime?0:state.spin * spinDecay);
     }
     public static State interpolate(State first, State second, double t) {
         t = Math.clamp(t, 0, 1);

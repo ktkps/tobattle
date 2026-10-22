@@ -115,13 +115,7 @@ public final class TableMovement {
     public void drag(float x,float y) {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         var pointer=layout.unproject(x,y,b.angle(),reversed);
-        double rad=Math.toRadians(b.pose().angle()),c=Math.cos(rad),s=Math.sin(rad);
-        double rx=b.gripX*c-b.gripY*s,ry=b.gripX*s+b.gripY*c;
-        double dx=pointer.x()-b.pointerX,dy=pointer.y()-b.pointerY;
-        // An off-centre grip turns with travel. The centre follows immediately, without a spring.
-        double inertia=(BoardGeometry.WIDTH*BoardGeometry.WIDTH+BoardGeometry.HEIGHT*BoardGeometry.HEIGHT)/12;
-        double turn=.45*(rx*dy-ry*dx)/(inertia+rx*rx+ry*ry);
-        placeGrip(b,pointer.x(),pointer.y(),b.pose().angle()+Math.toDegrees(turn));
+        placeGrip(b,pointer.x(),pointer.y(),b.pose().angle());
     }
     public void rotate(double amount) {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
@@ -141,7 +135,11 @@ public final class TableMovement {
     public void release() {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         long now=System.nanoTime();remember(b,now);
-        b.state=pointerVelocity(b,now);
+        var velocity=pointerVelocity(b,now);
+        // Legacy feel: a restrained horizontal toss, independent of the point of capture.
+        double spin=Math.hypot(velocity.vx(),velocity.vy())>SceneMotion.SPIN_MIN_SPEED
+                ? Math.clamp(velocity.vx()*.45,-120,120):0;
+        b.state=new SceneMotion.State(velocity.pose(),velocity.vx(),velocity.vy(),spin);
         b.owner=Owner.INERTIA;b.released=true;
         if(b.generation>0)transmit(b,SceneProtocol.Operation.RELEASE);
         captured=null;
