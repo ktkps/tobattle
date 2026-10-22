@@ -5,6 +5,7 @@ import com.ktkps.tobattle.core.BattleState.Player;
 import com.ktkps.tobattle.core.CardDefinition.Hook;
 import com.ktkps.tobattle.core.CardDefinition.Type;
 import com.ktkps.tobattle.core.EffectRuntime.*;
+import static com.ktkps.tobattle.core.BattleChange.Kind.*;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,35 +42,42 @@ final class BattleExecution {
                 this::recalculated);
     }
     boolean finished() { return state.stage == Battle.Stage.FINISHED || state.stage == Battle.Stage.FAULTED; }
-    void event(String name, Map<String, String> values) { events.add(new Battle.Event(++state.sequence, name, values, Set.of())); }
-    void publicEvent(String name, Map<String, String> values) {
-        publicEvent(name, values, source());
+    void failure(String reason) { events.add(new Battle.Event(++state.sequence, EXECUTION_FAILED, Map.of(), reason)); }
+    void change(BattleChange.Kind kind, long card, String cause) { change(kind, card, source(), 0, null, cause); }
+    void change(BattleChange.Kind kind, long card, long origin, long group, BattleChange.Health health, String cause) {
+        var subject = state.cards.get(card);
+        Set<UUID> audience = switch (kind) {
+            case DAMAGE_APPLIED, HEALTH_RESTORED, CARD_CHANGED, CARD_RECALCULATED, CARD_UPDATED,
+                    ATTACK_SKIP_CHANGED, WEAPON_WORN -> subject == null ? Set.of() : state.players.keySet().stream().filter(subject::faceVisibleTo).collect(Collectors.toSet());
+            default -> state.players.keySet();
+        };
+        emit(kind, card, origin, group, health, null, null, null, cause, audience);
     }
-    void publicEvent(String name, Map<String, String> values, long source) {
-        events.add(new Battle.Event(++state.sequence, name, values, state.players.keySet(), null,
-                snapshots(state.cards.get(source)), state.programs.root));
+    private void emit(BattleChange.Kind kind, long card, long origin, long group, BattleChange.Health health,
+                      BattleChange.ResourceDelta resource, BattleChange.Turn turn, BattleChange.Outcome outcome,
+                      String cause, Set<UUID> audience) {
+        if (origin == 0 && state.programs.trace != null) origin = state.programs.trace.source();
+        if ((kind == ACTION_STARTED || kind == ACTION_FINISHED) && state.programs.trace != null
+                && state.programs.trace.kind() == BattleChange.ActionKind.EFFECT) {
+            var originCard = state.cards.get(origin);
+            audience = originCard == null ? Set.of() : state.players.keySet().stream().filter(originCard::faceVisibleTo).collect(Collectors.toSet());
+        }
+        events.add(state.journal.emit(state, content, kind, card, origin, group, health, resource, turn, outcome, cause, audience));
     }
-    private void privateEvent(UUID viewer, String name, Map<String, String> values) {
-        events.add(new Battle.Event(++state.sequence, name, values, Set.of(viewer)));
+    void inAction(BattleChange.ActionKind kind, long source, long target, Runnable body) {
+        var previous = state.programs.trace;
+        state.programs.trace = state.journal.trace(state, kind, card(source).controller, source, target, 0);
+        try { change(ACTION_STARTED, 0, source, 0, null, ""); body.run(); }
+        finally { state.programs.trace = previous; }
     }
-    void cardEvent(Card card, String name, Map<String, String> values) {
-        cardEvent(card, name, values, source());
-    }
-    void cardEvent(Card card, String name, Map<String, String> values, long source) {
-        // Visibility is captured at the effect boundary, before subsequent effects can move the card.
-        Set<UUID> viewers = state.players.keySet().stream().filter(card::faceVisibleTo).collect(Collectors.toSet());
-        events.add(new Battle.Event(++state.sequence, name, values, viewers, Battle.cardView(state, card, card.controller),
-                snapshots(state.cards.get(source)), state.programs.root));
-    }
-    void projectCard(Card card) {
-        for (UUID viewer : state.players.keySet()) events.add(new Battle.Event(++state.sequence, "card_view_changed",
-                Map.of("card", Long.toString(card.id)), Set.of(viewer), Battle.cardView(state, card, viewer),
-                snapshots(state.cards.get(source())), state.programs.root));
-    }
+    void actionFinished(String status) { change(ACTION_FINISHED, 0, state.programs.trace.source(), 0, null, status); }
+    void projectCard(Card card, String cause) { change(CARD_MOVED, card.id, cause); }
     void stage(Battle.Stage stage) {
         if (!finished()) {
             Battle.Stage previous = state.stage; state.stage = stage;
-            publicEvent("stage_changed", Map.of("stage", stage.name(), "turn", Long.toString(state.turn)));
+            emit(STAGE_CHANGED, 0, 0, 0, null, null, new BattleChange.Turn(previous, stage, state.turn, state.active), null, "", state.players.keySet());
+            if (stage == Battle.Stage.WAITING) change(CHOICE_OPENED, 0, "");
+            else if (previous == Battle.Stage.WAITING) change(CHOICE_CLOSED, 0, "");
             if (previous != stage && previous != Battle.Stage.WAITING && stage != Battle.Stage.WAITING) {
                 settle();
                 if (!finished()) publish(fact(BattleSignal.Kind.STAGE_CHANGED.key(), null, null, null, "STAGE", 0,
@@ -82,7 +90,7 @@ final class BattleExecution {
         long turn = skip ? state.turn : 0;
         if (card.type() == Type.HERO) state.players.get(card.controller).heroSkippedAttackTurn = turn;
         else card.skippedAttackTurn = turn;
-        cardEvent(card, "attack_skip_changed", Map.of("card", Long.toString(card.id), "skipped", Boolean.toString(skip)));
+        change(ATTACK_SKIP_CHANGED, card.id, "");
     }
     void turnFact(boolean start) {
         publish(fact((start ? BattleSignal.Kind.TURN_STARTED : BattleSignal.Kind.TURN_FINISHED).key(), null, null, null,
@@ -108,6 +116,7 @@ final class BattleExecution {
         while (!finished() && state.programs.waiting == null && !state.programs.tasks.isEmpty()) {
             work.step(); var next = state.programs.tasks.removeFirst(); state.programs.boundary++; state.programs.action++;
             long parent = currentExecution; currentExecution = next.parent();
+            var previousTrace = state.programs.trace; state.programs.trace = next.trace();
             try { next.task().run(this); }
             catch (RuntimeException failure) {
                 var frame = state.programs.frames.get(currentExecution);
@@ -116,7 +125,7 @@ final class BattleExecution {
                 if (frame != null) context += " program=" + frame.resource() + " source=" + frame.source()
                         + " handler=" + frame.handler() + " registration=" + frame.registration();
                 throw new IllegalStateException(context + ": " + failure.getMessage(), failure);
-            } finally { currentExecution = parent; }
+            } finally { currentExecution = parent; state.programs.trace = previousTrace; }
         }
     }
     Context context(BattlePrograms.Frame frame) {
@@ -192,13 +201,21 @@ final class BattleExecution {
         if (finished()) return 0;
         if (state.programs.frames.size() >= 32) throw new IllegalStateException("Live continuation limit exceeded");
         var resource = content.programs().get(program); long executionId = ++state.programs.nextExecution;
-        var metadata = new BattlePrograms.Frame(executionId, parent, programInstance, sourceId, actor,
-                program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, null, targets, completion);
-        Fiber fiber = runtime.start(resource, context(metadata), work);
-        state.programs.frames.put(executionId, new BattlePrograms.Frame(executionId, parent, programInstance, sourceId,
-                actor, program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber, targets, completion));
-        schedule(execution -> execution.advanceProgram(executionId));
-        return executionId;
+        var previousTrace = state.programs.trace;
+        boolean ownTrace = registration != 0 || previousTrace == null || previousTrace.source() != sourceId;
+        if (ownTrace) {
+            state.programs.trace = state.journal.trace(state, BattleChange.ActionKind.EFFECT, actor, sourceId, target == null ? 0 : target, executionId);
+            change(ACTION_STARTED, 0, sourceId, 0, null, "");
+        }
+        try {
+            var metadata = new BattlePrograms.Frame(executionId, parent, programInstance, sourceId, actor,
+                    program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, null, targets, completion);
+            Fiber fiber = runtime.start(resource, context(metadata), work);
+            state.programs.frames.put(executionId, new BattlePrograms.Frame(executionId, parent, programInstance, sourceId,
+                    actor, program, trigger, sacrificed, target, event, lastKnown, handler, registration, form, parameters, fiber, targets, completion));
+            schedule(execution -> execution.advanceProgram(executionId));
+            return executionId;
+        } finally { state.programs.trace = previousTrace; }
     }
     void runProgram(long source, long form, String resource, String handler, UUID actor, Map<String, Object> parameters,
                     List<Long> targets, Long sacrificed, String trigger, BattlePrograms.Completion complete) {
@@ -245,6 +262,7 @@ final class BattleExecution {
             Step step = frame.fiber().advance(host(frame));
             if (step instanceof Done done) {
                 frame.fiber().close(); state.programs.frames.remove(executionId); triggers.endExecution(executionId);
+                if (state.programs.trace != null && state.programs.trace.execution() == executionId) actionFinished("applied");
                 if (frame.completion() != null) state.programs.schedule(frame.parent(), e -> frame.completion().complete(e, Outcome.APPLIED, done.result()));
             }
             else if (step instanceof Await wait) {
@@ -309,12 +327,8 @@ final class BattleExecution {
         if (!runtime.condition(resource, reg.spec().active(), context, work)
                 || !runtime.condition(resource, reg.spec().condition(), context, work)) return;
         triggers.consume(reg);
-        var subject = event.card(actor);
-        Map<String, String> values = Map.of("card", Long.toString(card.id), "event", event.kind(),
-                "event_sequence", Long.toString(event.sequence()), "event_card", subject == null ? "0" : Long.toString(subject.id()));
-        cardEvent(card, "trigger_started", values);
-        schedule(execution -> execution.cardEvent(execution.card(reg.source()), "trigger_finished", values));
-        startProgram(card.id, reg.resource(), event.kind(), null, null, event, candidate.source(), currentExecution, reg.spec().handler(), reg.id(), reg.program(), reg.form(), actor, reg.parameters());
+        startProgram(card.id, reg.resource(), event.kind(), null, null, event, candidate.source(), currentExecution,
+                reg.spec().handler(), reg.id(), reg.program(), reg.form(), actor, reg.parameters());
     }
     List<BattleTriggers.Delivery> move(Card card, Battle.Zone destination, String cause, String... extraKinds) {
         Battle.Zone from = card.zone; var beforeViews = snapshots(card);
@@ -324,8 +338,9 @@ final class BattleExecution {
         Map<String, List<BattleTriggers.Candidate>> before = new java.util.LinkedHashMap<>();
         for (String kind : kinds) before.put(kind, triggers.capture(kind, state.players.keySet()));
         cards.zones.place(card, destination);
+        projectCard(card, cause);
         if (from != destination) modifiers.resetSource(card.id, false);
-        triggers.leftZone(card.id, destination); projectCard(card);
+        triggers.leftZone(card.id, destination);
         var views = destination == Battle.Zone.VOID ? beforeViews : snapshots(card);
         List<BattleTriggers.Delivery> facts = new ArrayList<>();
         for (String kind : kinds) {
@@ -334,16 +349,16 @@ final class BattleExecution {
         }
         return List.copyOf(facts);
     }
-    void sacrifice(Card card) {
+    void sacrifice(Card card) { inAction(BattleChange.ActionKind.SACRIFICE, card.id, 0, () -> sacrificeBody(card)); }
+    private void sacrificeBody(Card card) {
         var candidates = triggers.capture(BattleSignal.Kind.CARD_SACRIFICED.key(), state.players.keySet());
-        publicEvent("sacrifice_accepted", Map.of("actor", card.controller.toString(), "card", Long.toString(card.id)));
         UUID participant = card.controller; long sacrificedId = card.id;
         // Acceptance and burning are atomic; the sacrifice-area gesture has no intermediate effect window.
         burn(card.id, "SACRIFICE");
         var occurred = fact(BattleSignal.Kind.CARD_SACRIFICED.key(), card, Battle.Zone.HAND, Battle.Zone.ASH, "SACRIFICE", 0, Map.of());
         var signal = new BattleTriggers.Delivery(occurred.event(), candidates);
         state.programs.afterReactions(currentExecution, execution -> execution.invokeSacrifice(participant, sacrificedId, ignored -> {}),
-                execution -> execution.publicEvent("sacrifice_finished", Map.of("hero", Long.toString(execution.state.players.get(participant).hero))),
+                execution -> execution.actionFinished("applied"),
                 execution -> execution.publish(signal));
     }
     void boardHooks(Hook hook) {
@@ -412,6 +427,9 @@ final class BattleExecution {
         changeResource(card.controller, Resource.ENERGY, null, Operation.ADD, -price);
     }
     private void resolvePlay(Card card, BoardGeometry.Pose pose, List<BattleChoices.Candidate> targets, int price, boolean free) {
+        inAction(BattleChange.ActionKind.PLAY, card.id, 0, () -> resolvePlayBody(card, pose, targets, price, free));
+    }
+    private void resolvePlayBody(Card card, BoardGeometry.Pose pose, List<BattleChoices.Candidate> targets, int price, boolean free) {
         var eligible = BattleChoices.cardTargets(state, targets);
         Long target = targets.isEmpty() ? null : Long.parseLong(targets.getFirst().reference().identity());
         if (target != null && !eligible.contains(target)) target = null;
@@ -420,7 +438,6 @@ final class BattleExecution {
         var definition = card.definition; long form = card.form; UUID actor = card.controller; long playedId = card.id;
         long intent = actions.pending(actions.seed("play", target == null ? 0 : target, 0, playedId, actor, Map.of("origin", "play", "from", origin.name().toLowerCase(java.util.Locale.ROOT), "paid", price, "payment", free ? "free" : "normal",
                 "targets", targets.stream().map(candidate -> candidate.reference()).toList())));
-        publicEvent("card_played", Map.of("card", Long.toString(card.id), "actor", actor.toString(), "paid", Integer.toString(price)), card.id);
         schedule(execution -> execution.playBody(playedId, definition, form, actor, intent, targets));
         cards.placeOnBoard(card, pose);
         var accepted = fact(BattleSignal.Kind.CARD_PLAYED.key(), card, origin, Battle.Zone.PLAY_AREA, "PLAY", 0,
@@ -441,10 +458,10 @@ final class BattleExecution {
             targets.remove(original); targets.remove(primary);
             if (primary != 0 && card(primary).zone != Battle.Zone.VOID) targets.addFirst(primary);
         }
-        schedule(next -> next.publish(next.actionFact(result, 0), next.fact(BattleSignal.Kind.PLAY_FINISHED.key(), next.card(source), null, null, "PLAY", 0,
+        schedule(next -> { next.actionFinished(result.outcome().name().toLowerCase(Locale.ROOT)); next.publish(next.actionFact(result, 0), next.fact(BattleSignal.Kind.PLAY_FINISHED.key(), next.card(source), null, null, "PLAY", 0,
                 Map.of("intent", new ProgramData.Reference(next.id, ProgramData.Kind.INTENT, Long.toString(pending)),
                         "targets", targets.stream().map(target -> new ProgramData.Reference(next.id, ProgramData.Kind.CARD, Long.toString(target))).toList(),
-                        "status", result.outcome() == Outcome.STOPPED || next.state.programs.cancelled.contains(body) ? "stopped" : "applied"))));
+                        "status", result.outcome() == Outcome.STOPPED || next.state.programs.cancelled.contains(body) ? "stopped" : "applied"))); });
         if (result.outcome() == Outcome.APPLIED && resource != null) {
             var instance = state.programs.instance(source, form, content.programs().get(resource), runtime, work);
             startProgram(source, resource, "PLAY", null, primary == 0 || !targets.contains(primary) ? null : primary, null, null,
@@ -460,7 +477,7 @@ final class BattleExecution {
         card.healthSource = source; card.healthActor = actor(source); card.healthCause = cause; card.healthGroup = group;
     }
     private void recalculated(Card card, Map<String, Object> before) {
-        cardEvent(card, "card_recalculated", Map.of("card", Long.toString(card.id)));
+        change(CARD_RECALCULATED, card.id, "RECALCULATE");
         var after = BattleModifiers.values(card);
         publish(fact(BattleSignal.Kind.PROPERTY_CHANGED.key(), card, null, null, "RECALCULATE", 0, Map.of("before", before, "after", after)));
         if (!before.get("health").equals(card.health)) {
@@ -497,8 +514,7 @@ final class BattleExecution {
             @Override public boolean reveal(long target) {
                 requireRunning(); var card = card(target);
                 if (card.zone != Battle.Zone.PLAY_AREA || card.revealed) return false;
-                card.revealed = true; projectCard(card);
-                cardEvent(card, "card_revealed", Map.of("card", Long.toString(target)));
+                card.revealed = true; BattleExecution.this.change(CARD_REVEALED, card.id, "REVEAL");
                 publish(fact(BattleSignal.Kind.CARD_REVEALED.key(), card, null, null, "REVEAL", 0, Map.of())); return true;
             }
             @Override public void playCard(long cardId, Set<Battle.Zone> from, boolean free, java.util.function.Consumer<CardResult> complete) {
@@ -647,8 +663,7 @@ final class BattleExecution {
             case TOKEN -> player.tokens.put(token, next);
         }
         if (next != before) {
-            privateEvent(actor, "resource_changed", Map.of("participant", actor.toString(), "resource", resource.name(),
-                    "token", token == null ? "" : token, "before", Integer.toString(before), "after", Integer.toString(next)));
+            emit(RESOURCE_CHANGED, 0, source(), 0, null, new BattleChange.ResourceDelta(actor, resource, token, before, next), null, null, "", state.players.keySet());
             publish(fact(BattleSignal.Kind.RESOURCE_CHANGED.key(), null, null, null, "RESOURCE", 0,
                     Map.of("participant", actor.toString(), "resource", resource.name().toLowerCase(java.util.Locale.ROOT),
                             "token", token == null ? "" : token, "before", before, "after", next), Set.of(actor), Map.of()));
@@ -687,7 +702,7 @@ final class BattleExecution {
             publish(attempted);
             if (from == Battle.Zone.DRAW && pile.isEmpty()) {
                 int fatigue = player.fatigue; player.fatigue = Math.addExact(fatigue, 1);
-                publicEvent("fatigue", Map.of("participant", actor.toString(), "amount", Integer.toString(fatigue)));
+                change(FATIGUE, state.players.get(actor).hero, 0, 0, new BattleChange.Health(0, 0, fatigue), "FATIGUE");
                 applyDamage(List.of(new Hit(player.hero, fatigue, -1, Map.of("origin", "fatigue"))), null);
             }
         } else {
@@ -698,15 +713,13 @@ final class BattleExecution {
             var resultReceived = List.copyOf(nextReceived); var resultOverflow = List.copyOf(nextOverflow);
             schedule(execution -> execution.drawNext(actor, count - 1, from, null, resultReceived, resultOverflow, complete));
             card.controller = actor;
-            var overflowViews = full ? snapshots(card) : Map.<UUID, Battle.CardView>of();
-            var overflowSources = full ? snapshots(state.cards.get(source())) : Map.<UUID, Battle.CardView>of();
             var moved = move(card, Battle.Zone.HAND, "DRAW");
-            publicEvent("card_drawn", Map.of("participant", actor.toString(), "card", Long.toString(card.id)));
-            if (!full) cardEvent(card, "card_view_changed", Map.of("card", Long.toString(card.id)));
+            change(CARD_DRAWN, card.id, "DRAW");
+            if (!full) change(CARD_UPDATED, card.id, "DRAW");
             List<BattleTriggers.Delivery> facts = new ArrayList<>(); facts.add(attempted); facts.add(moved.getFirst());
             facts.add(fact(BattleSignal.Kind.CARD_DRAWN.key(), card, from, card.zone, full ? "HAND_OVERFLOW" : "DRAW", 0, Map.of()));
             if (full) {
-                departureEvent(card, from, Battle.Zone.VOID, "HAND_OVERFLOW", overflowViews, overflowSources);
+                change(CARD_DEPARTED, card.id, "HAND_OVERFLOW");
                 facts.addAll(moved.subList(1, moved.size()));
             }
             publish(facts.toArray(BattleTriggers.Delivery[]::new)); settle();
@@ -720,7 +733,7 @@ final class BattleExecution {
         if (card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.DISCARD || card.type() == Type.HERO && card.zone == Battle.Zone.PLAY_AREA)
             return new CardResult(Outcome.SKIPPED, target, "unavailable");
         var moved = move(card, Battle.Zone.DISCARD, "DISCARD", BattleSignal.Kind.CARD_DISCARDED.key());
-        cardEvent(card, "card_view_changed", Map.of("card", Long.toString(target)));
+        change(CARD_UPDATED, card.id, "DISCARD");
         publish(moved.toArray(BattleTriggers.Delivery[]::new)); settle();
         return new CardResult(Outcome.APPLIED, target, "");
     }
@@ -802,7 +815,7 @@ final class BattleExecution {
     private void moveBurned(Card card, String cause) {
         Battle.Zone from = card.zone;
         var moved = move(card, Battle.Zone.ASH, cause, BattleSignal.Kind.CARD_BURNED.key());
-        cardEvent(card, "card_burned", Map.of("card", Long.toString(card.id), "from", from.name(), "to", "ASH", "cause", cause));
+        change(CARD_BURNED, card.id, cause);
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
     }
     private ModifierResult changeHealth(long target, Operation operation, Object value) {
@@ -827,7 +840,7 @@ final class BattleExecution {
         }
         for (var result : results) if (result.before() != result.after()) {
             var card = card(result.target());
-            cardEvent(card, "card_changed", Map.of("card", Long.toString(card.id), "property", "HEALTH", "before", Integer.toString(result.before()), "after", Integer.toString(result.after())));
+            change(CARD_CHANGED, card.id, source(), 0, new BattleChange.Health(result.before(), result.after(), result.after() - result.before()), "HEALTH");
             publish(fact(BattleSignal.Kind.PROPERTY_CHANGED.key(), card, null, null, "DIRECT", 0, Map.of("property", "health", "before", result.before(), "after", result.after())));
             publish(fact(BattleSignal.Kind.HEALTH_CHANGED.key(), card, null, null, "DIRECT", 0, Map.of("before", result.before(), "after", result.after())));
         }
@@ -877,9 +890,8 @@ final class BattleExecution {
                 facts.add(fact(BattleSignal.Kind.HEALTH_CHANGED.key(), victim, null, null, cause, group,
                         Map.of("before", result.before(), "after", result.after()), state.players.keySet(), snapshots(victim), intent.source(), intent.actor()));
             }
-            if (intent.kind().equals("damage")) cardEvent(victim, "damage_applied", Map.of("card", Long.toString(victim.id), "amount", Integer.toString(result.amount()),
-                    "before", Integer.toString(result.before()), "after", Integer.toString(result.after()), "group", Long.toString(group)), intent.source());
-            else cardEvent(victim, "health_restored", Map.of("card", Long.toString(victim.id), "amount", Integer.toString(result.amount()), "after", Integer.toString(result.after()), "group", Long.toString(group)), intent.source());
+            change(intent.kind().equals("damage") ? DAMAGE_APPLIED : HEALTH_RESTORED, victim.id, intent.source(), group,
+                    new BattleChange.Health(result.before(), result.after(), result.amount()), cause);
             facts.add(fact((intent.kind().equals("damage") ? BattleSignal.Kind.DAMAGE_RESOLVED : BattleSignal.Kind.HEALING_RESOLVED).key(), victim, null, null, cause, group,
                     Map.of("amount", result.amount(), "requested", result.requested(), "resolved", intent.amount(), "before", result.before(), "after", result.after(),
                             "intent", new ProgramData.Reference(id, ProgramData.Kind.INTENT, Long.toString(intent.id())), "data", intent.data()),
@@ -888,7 +900,7 @@ final class BattleExecution {
         publish(facts.toArray(BattleTriggers.Delivery[]::new));
         if (weaponWear != null) {
             modifiers.refresh();
-            cardEvent(weaponWear, "weapon_worn", Map.of("card", Long.toString(weaponWear.id), "durability", Integer.toString(weaponWear.durability)));
+            change(WEAPON_WORN, weaponWear.id, "DURABILITY");
         }
         settle(); return List.copyOf(results);
     }
@@ -904,22 +916,13 @@ final class BattleExecution {
     }
     void depart(Card card, Battle.Zone destination, String cause) {
         Battle.Zone from = card.zone;
-        var beforeViews = snapshots(card);
-        long source = cause.equals("DEATH") ? card.healthSource : source();
-        var sources = snapshots(state.cards.get(source));
         List<String> extra = new ArrayList<>();
         if (destination == Battle.Zone.ASH) extra.add(BattleSignal.Kind.CARD_BURNED.key());
         if (destination == Battle.Zone.VOID && (cause.equals("HAND_LIMIT") || cause.equals("HAND_OVERFLOW")
                 || cause.equals("DESTROY") || card.departure == CardDefinition.Departure.VOID)) extra.add(BattleSignal.Kind.CARD_DESTROYED.key());
         var moved = move(card, destination, cause, extra.toArray(String[]::new));
-        departureEvent(card, from, destination, cause, beforeViews, sources);
+        change(CARD_DEPARTED, card.id, cause);
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
-    }
-    private void departureEvent(Card card, Battle.Zone from, Battle.Zone destination, String cause,
-                                Map<UUID, Battle.CardView> beforeViews, Map<UUID, Battle.CardView> sources) {
-        for (UUID viewer : state.players.keySet()) events.add(new Battle.Event(++state.sequence, "card_departed",
-                Map.of("card", Long.toString(card.id), "from", from.name(), "to", destination.name(), "cause", cause),
-                Set.of(viewer), beforeViews.get(viewer), sources, state.programs.root));
     }
 
     void settle() {
@@ -948,7 +951,7 @@ final class BattleExecution {
             if (forced.get(card.id) == Battle.Zone.ASH) moveBurned(card, burnCause);
             else if (forced.containsKey(card.id)) depart(card, forced.get(card.id), burnCause);
             else depart(card, card.departure(), "DEATH");
-            publicEvent("creature_died", Map.of("card", Long.toString(card.id)));
+            change(CREATURE_DIED, card.id, card.healthSource, deathGroup, null, card.healthCause);
         }
         for (Card card : state.cards.values()) {
             if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.WEAPON && card.durability <= 0) {
@@ -984,7 +987,7 @@ final class BattleExecution {
         state.actions.clear();
         state.programs.clear();
 
-        publicEvent("battle_finished", Map.of("draw", Boolean.toString(draw), "winner", winner == null ? "" : winner.toString(), "reason", reason));
+        emit(BATTLE_FINISHED, 0, 0, 0, null, null, null, new BattleChange.Outcome(winner, draw, reason), reason, state.players.keySet());
     }
     void startTurnModifiers() { modifiers.boundary(Edge.TURN_START); settle(); }
     void expireTurnModifiers() {

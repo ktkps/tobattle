@@ -28,9 +28,10 @@ The 3D implementation remains separately preserved in
 The older project remains on `lgecy-1.21.1-neoforge`.
 
 See [the approved layout](docs/UI_CONCEPT.md), [client ownership and current scope](docs/CLIENT_TABLE.md),
-[the datapack contract](docs/DATAPACK_RUNTIME.md) and [network protocol 23](docs/NETWORK_PROTOCOL.md).
+[the datapack contract](docs/DATAPACK_RUNTIME.md) and [network protocol 24](docs/NETWORK_PROTOCOL.md).
 The [client rebuild plan](docs/CLIENT_REBUILD_PLAN.md) defines the next four implementation stages;
-it is a design document, not a report of completed changes.
+stage 1 is implemented on `codex/client-state-migration` ([implementation report](docs/CLIENT_STAGE1.md)).
+The 2D baseline is preserved on `main` at `5ae7bb0`; stages 2–4 remain pending. Protocol **24** requires matching clients and server.
 The author API remains **1**; the standard datapack is **11** (visual appearance metadata).
 Mechanics remain datapack content. Minecraft health/outcome integration, collection and persistence
 remain separate work.

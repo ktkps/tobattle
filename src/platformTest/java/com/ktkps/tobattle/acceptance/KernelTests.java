@@ -10,7 +10,7 @@ final class KernelTests {
         c.run("fatigue: each empty attempt causes 1 then 2", () -> {
             try (var f = new BattleFixture(content, List.of("tobattle_catalog:draw_two"), List.of(), 0)) {
                 f.play(A, "tobattle_catalog:draw_two"); equal(37, f.heroHealth(A));
-                equal(List.of("1", "2"), f.events.stream().filter(e -> e.name().equals("fatigue")).map(e -> e.values().get("amount")).toList());
+                equal(List.of(1, 2), f.events.stream().filter(e -> e.kind() == BattleChange.Kind.FATIGUE).map(e -> e.projections().get(A).health().amount()).toList());
             }
         });
         c.run("state: separate card instances do not share counters", () -> {
@@ -116,7 +116,7 @@ final class KernelTests {
             var pack=withScript(content,"test:fault","return function(c) return api.perform('change_resource',{resource='token',token='test:kept',operation='add',value=7},function(r) error('deliberate') end) end");
             try(var f=new BattleFixture(pack,"test:fault")) {var result=f.battle.play(A,f.find(A,"test:fault",Battle.Zone.HAND),0);
                 equal(Battle.Status.FAILED,result.status()); equal(Battle.Stage.FAULTED,f.view(A).stage()); equal(7,f.view(A).resources().get("token:test:kept")); equal(null,f.battle.pending());
-                check(result.events().stream().filter(e->e.name().equals("execution_failed")).allMatch(e->e.viewers().isEmpty()),"Diagnostic leaked");}
+                check(result.events().stream().filter(e->e.kind()==BattleChange.Kind.EXECUTION_FAILED).allMatch(e->e.viewers().isEmpty()),"Diagnostic leaked");}
         });
         c.run("budget: infinite Lua is bounded and faults accepted execution", () -> {
             var pack=withScript(content,"test:loop","return function(c) while true do end end");

@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.network;
 
 import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BattleChange;
 import com.ktkps.tobattle.core.BoardGeometry;
 
 import java.util.List;
@@ -8,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Version 23 transport values. Never contains Lua source or an unfiltered kernel transition. */
+/** Version 24 transport values. Never contains Lua source or an unfiltered kernel transition. */
 public final class BattleProtocol {
     public static final UUID NO_BATTLE = new UUID(0, 0);
     private BattleProtocol() {}
@@ -33,23 +34,27 @@ public final class BattleProtocol {
     public record Ack(UUID request, UUID battle, Result result, long revision, String reason) {
         public Ack { Objects.requireNonNull(request); Objects.requireNonNull(battle); Objects.requireNonNull(result); Objects.requireNonNull(reason); }
     }
-    public record Fact(String name, Map<String, String> values, Battle.CardView card, Battle.CardView source, long root) {
-        public Fact(String name, Map<String, String> values, Battle.CardView card) { this(name, values, card, null, 0); }
-        public Fact { Objects.requireNonNull(name); values = Map.copyOf(values); }
-    }
     public record ParticipantInfo(UUID id, String name) {}
+    public record Origin(UUID request, UUID actor) { public Origin { Objects.requireNonNull(request); Objects.requireNonNull(actor); } }
     public record SessionInfo(int remainingTicks, int durationTicks, boolean paused, List<ParticipantInfo> participants) {
         public SessionInfo { participants = List.copyOf(participants); }
     }
     /** Sequence orders publications, revision orders game changes. A sync can have a new sequence with the same revision. */
-    public record Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<Fact> facts, SessionInfo session) {
-        public Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<Fact> facts) {
-            this(sequence, viewer, battle, kind, ack, snapshot, facts, null);
+    public record Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<BattleChange> facts, SessionInfo session, boolean baseline, Origin origin) {
+        public Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<BattleChange> facts) {
+            this(sequence, viewer, battle, kind, ack, snapshot, facts, null, false, null);
+        }
+        public Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<BattleChange> facts, SessionInfo session) {
+            this(sequence, viewer, battle, kind, ack, snapshot, facts, session, false, null);
+        }
+        public Message(long sequence, UUID viewer, UUID battle, Kind kind, Ack ack, Battle.View snapshot, List<BattleChange> facts, SessionInfo session, boolean baseline) {
+            this(sequence, viewer, battle, kind, ack, snapshot, facts, session, baseline, null);
         }
         public Message {
             if (sequence <= 0) throw new IllegalArgumentException("Invalid publication sequence");
             Objects.requireNonNull(viewer); Objects.requireNonNull(battle); Objects.requireNonNull(kind);
             facts = List.copyOf(facts);
+            if (kind != Kind.STATE && (!facts.isEmpty() || baseline || origin != null)) throw new IllegalArgumentException("Changes outside state publication");
             if ((kind == Kind.STATE) != (snapshot != null)) throw new IllegalArgumentException("Invalid snapshot kind");
             if (snapshot != null && !snapshot.id().equals(battle)) throw new IllegalArgumentException("Snapshot battle mismatch");
         }

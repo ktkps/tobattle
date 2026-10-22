@@ -3,6 +3,7 @@ package com.ktkps.tobattle.client.table;
 import com.ktkps.tobattle.client.render.BattleCardArt;
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.client.BattleHistory;
 import net.minecraft.client.gui.Font;
 import java.util.*;
 import java.util.function.Function;
@@ -37,7 +38,7 @@ public final class ActionHistoryBar {
             } else if (source != null) BattleCardRenderer.backThumbnail(g, tx, ty, 24, 4);
             boolean hover = interactive && mx >= tx && mx <= tx + 24 && my >= ty && my <= ty + 24;
             if (hover) { hovered = record; hoveredY = ty; if (previous == null || previous.source().id() != record.source().id() || previous != record && !previous.equals(record)) page = 0; }
-            int border = hover ? 0xFFFFFFFF : source != null && source.controller().equals(scene.viewer()) ? 0xFF2ECC71 : 0xFFE04538;
+            int border = hover ? 0xFFFFFFFF : record.actor().equals(scene.viewer()) ? 0xFF2ECC71 : 0xFFE04538;
             g.flush(); g.pose().pushPose(); g.pose().translate(0, 0, 2);
             drawContainerOutline(g, tx, ty, 24, 24, 4, border);
             g.flush(); g.pose().popPose();
@@ -72,7 +73,7 @@ public final class ActionHistoryBar {
         }
         g.flush(); g.pose().popPose();
     }
-    private static void healthBadge(GuiGraphics g, Font font, Battle.CardView card, int value, int x, int y) {
+    private static void healthBadge(GuiGraphics g, Font font, Battle.CardView card, long value, int x, int y) {
         if (card.face() == null || value == 0) return;
         g.pose().pushPose(); g.pose().translate(0, 0, 12);
         fillRoundedRect(g, x + 49, y + 78, 26, 18, 4, value < 0 ? 0xF07E2720 : 0xF0236640);

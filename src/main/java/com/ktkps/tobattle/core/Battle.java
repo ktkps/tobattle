@@ -16,13 +16,9 @@ public final class Battle {
     public record Participant(UUID id, String hero, List<String> deck) {
         public Participant { Objects.requireNonNull(id); deck = List.copyOf(deck); }
     }
-    public record Event(long sequence, String name, Map<String, String> values, Set<UUID> viewers, CardView card,
-                        Map<UUID, CardView> sources, long root) {
-        public Event { values = Map.copyOf(values); viewers = Set.copyOf(viewers); sources = Map.copyOf(sources); }
-        public Event(long sequence, String name, Map<String, String> values, Set<UUID> viewers, CardView card) {
-            this(sequence, name, values, viewers, card, Map.of(), 0);
-        }
-        public Event(long sequence, String name, Map<String, String> values, Set<UUID> viewers) { this(sequence, name, values, viewers, null); }
+    public record Event(long sequence, BattleChange.Kind kind, Map<UUID, BattleChange> projections, String diagnostic) {
+        public Event { Objects.requireNonNull(kind); projections = Map.copyOf(projections); }
+        public Set<UUID> viewers() { return projections.keySet(); }
     }
     /** Server-internal facts; these must pass through visibility filtering before network delivery. */
     public record Transition(Status status, String reason, long revision, List<Event> events) {
@@ -32,7 +28,7 @@ public final class Battle {
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
                         boolean attackReady, boolean attackSkipped) {}
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
-                           BoardGeometry.Pose pose, Face face, Long attackTarget) {}
+                           BoardGeometry.Pose pose, Face face, Long attackTarget, long zoneOrder) {}
     /** Allowlisted visual data only. Definition data and executable programs never enter the face. */
     public record Art(String item, String entity, String frame, long seed) {
         public Art {
@@ -179,7 +175,7 @@ public final class Battle {
         if (Math.abs(pose.x()) > 150 || Math.abs(pose.y()) > 130) return refusal("outside_table");
         return accept(e -> {
             e.state.cards.get(cardId).pose = pose;
-            e.publicEvent("card_positioned", Map.of("card", Long.toString(cardId)));
+            e.change(BattleChange.Kind.CARD_POSITIONED, cardId, "REPOSITION");
         });
     }
     /** Surrender is permitted regardless of whose turn it is. */
@@ -263,7 +259,7 @@ public final class Battle {
         BattleState.Player player = state.players.get(viewer);
         if (player == null) throw new IllegalArgumentException("Not a participant");
         return new View(id, state.revision, state.stage, state.turn, state.active, player.hero, !state.players.keySet().iterator().next().equals(viewer),
-                state.winner, state.draw, player.resources(), visibleCards(state, viewer), BattleChoices.project(state, content, viewer),
+                state.winner, state.draw, player.resources(), visibleCards(state, viewer).stream().sorted(java.util.Comparator.comparingLong(CardView::id)).toList(), BattleChoices.project(state, content, viewer),
                 state.players.entrySet().stream().filter(entry -> !entry.getKey().equals(viewer)).findFirst().orElseThrow().getValue().resources());
     }
     static List<CardView> visibleCards(BattleState state, UUID viewer) {
@@ -296,7 +292,7 @@ public final class Battle {
                 card.zone == Zone.PLAY_AREA ? card.pose : null,
                 visible ? face(card.definition, card.cost) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
-                        ? combat.target(card).id : null);
+                        ? combat.target(card).id : null, card.zone == Zone.DRAW || card.zone == Zone.VOID ? 0 : card.order);
     }
     static long creatureCount(BattleState state, UUID owner) {
         return state.cards.values().stream().filter(card -> card.zone == Zone.PLAY_AREA
@@ -319,6 +315,7 @@ public final class Battle {
     }
     private Transition accept(Consumer<BattleExecution> action) {
         BattleState draft = state.copy();
+        draft.journal.baseline(draft, content);
         List<Event> events = new ArrayList<>();
         if (draft.programs.waiting == null) {
             draft.programs.work = new EffectRuntime.Work(); draft.programs.root++;
@@ -335,7 +332,7 @@ public final class Battle {
             if (draft.stage != Stage.FINISHED) draft.stage = Stage.FAULTED;
             draft.programs.clear(); draft.triggers.clear(); draft.actions.clear();
 
-            execution.event("execution_failed", Map.of("reason", reason));
+            execution.failure(reason);
         }
         draft.revision++; state = draft;
         return new Transition(status, reason, state.revision, events);

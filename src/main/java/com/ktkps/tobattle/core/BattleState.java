@@ -84,6 +84,7 @@ final class BattleState {
     final Map<Long, BattleModifiers.Modifier> modifiers = new LinkedHashMap<>();
     BattleActions.State actions = new BattleActions.State();
     BattlePrograms programs = new BattlePrograms();
+    BattleJournal journal = new BattleJournal();
     BattleTriggers.State triggers = new BattleTriggers.State();
     Battle.Stage stage = Battle.Stage.START;
     UUID active, winner;
@@ -98,7 +99,7 @@ final class BattleState {
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
         cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
         copy.modifiers.putAll(modifiers); copy.boundaries.putAll(boundaries);
-        copy.programs = programs.copy(); copy.actions = actions.copy();
+        copy.programs = programs.copy(); copy.journal = journal.copy(); copy.actions = actions.copy();
         copy.triggers = triggers.copy(); copy.effectGroup = effectGroup;
         copy.nextOrder = nextOrder; copy.randomSeed = randomSeed; copy.randomState = randomState; copy.randomSequence = randomSequence; copy.randomHistory.addAll(randomHistory); copy.randomHistoryWeight = randomHistoryWeight;
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;

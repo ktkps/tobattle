@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.server;
 
 import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BattleChange;
 import com.ktkps.tobattle.core.BoardGeometry;
 import com.ktkps.tobattle.network.BattlePayloads;
 import com.ktkps.tobattle.network.BattleProtocol;
@@ -151,19 +152,23 @@ public final class BattleSessions {
             if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
             if (player == null) continue;
-            List<Fact> visible = events.stream().filter(event -> event.viewers().contains(member))
-                    .map(event -> new Fact(event.name(), event.values(), event.card(), event.sources().get(member), event.root())).toList();
-            sendState(player, store, session, member.equals(sender) ? ack : null, visible);
+            List<BattleChange> visible = events.stream().filter(event -> event.viewers().contains(member))
+                    .map(event -> event.projections().get(member)).toList();
+            sendState(player, store, session, member.equals(sender) ? ack : null, visible,
+                    ack == null || sender == null ? null : new Origin(ack.request(), sender));
         }
     }
-    private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<Fact> facts) {
+    private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<BattleChange> facts) {
+        sendState(player, store, session, ack, facts, ack == null ? null : new Origin(ack.request(), player.getUUID()));
+    }
+    private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<BattleChange> facts, Origin origin) {
         Battle.View snapshot = session.battle.view(player.getUUID());
         var participants = session.members.stream().map(id -> {
             var participant = player.getServer().getPlayerList().getPlayer(id);
             return new ParticipantInfo(id, participant == null ? "Игрок" : participant.getDisplayName().getString());
         }).toList();
         var info = session.clock.project(snapshot, player.getServer().getTickCount(), participants);
-        send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), snapshot.id(), Kind.STATE, ack, snapshot, facts, info));
+        send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), snapshot.id(), Kind.STATE, ack, snapshot, facts, info, ack != null && facts.isEmpty(), origin));
     }
     private static void send(ServerPlayer player, Message message) {
         List<BattlePayloads.Part> parts;

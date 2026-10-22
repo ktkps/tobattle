@@ -10,7 +10,7 @@ import java.util.UUID;
 final class BattlePrograms {
     @FunctionalInterface interface Completion { void complete(BattleExecution execution, EffectRuntime.Outcome outcome, Map<String, Object> result); }
     @FunctionalInterface interface Task { void run(BattleExecution execution); }
-    record Scheduled(long parent, long reactionBoundary, Task task) {}
+    record Scheduled(long parent, long reactionBoundary, BattleChange.Trace trace, Task task) {}
     record Key(long source, long form, String program, String binding) {
         Key(long source, long form, String program) { this(source, form, program, ""); }
     }
@@ -30,6 +30,7 @@ final class BattlePrograms {
     final Map<Long, Frame> frames = new LinkedHashMap<>();
     final java.util.Set<Long> cancelled = new java.util.LinkedHashSet<>();
     final List<Scheduled> tasks = new ArrayList<>();
+    BattleChange.Trace trace;
     Waiting waiting;
     EffectRuntime.Work work;
     long nextInstance, nextExecution, root, action, boundary;
@@ -38,24 +39,24 @@ final class BattlePrograms {
         copy.cancelled.addAll(cancelled); copy.instances.putAll(instances); copy.frames.putAll(frames); copy.tasks.addAll(tasks);
         copy.waiting = waiting; copy.work = work; copy.nextInstance = nextInstance;
         copy.nextExecution = nextExecution; copy.root = root; copy.action = action;
-        copy.boundary = boundary;
+        copy.boundary = boundary; copy.trace = trace;
         return copy;
     }
     void schedule(long parent, Task... next) {
         if (tasks.size() + next.length > 4096) throw new IllegalStateException("Pending task limit exceeded");
-        tasks.addAll(0, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, -1, task)).toList());
+        tasks.addAll(0, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, -1, trace, task)).toList());
     }
     void reactions(long parent, Task[] next) {
         if (tasks.size() + next.length > 4096) throw new IllegalStateException("Pending reaction limit exceeded");
         int after = 0;
         for (int index = 0; index < tasks.size(); index++) if (tasks.get(index).reactionBoundary() == boundary) after = index + 1;
-        tasks.addAll(after, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, boundary, task)).toList());
+        tasks.addAll(after, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, boundary, trace, task)).toList());
     }
     void afterReactions(long parent, Task... next) {
         if (tasks.size() + next.length > 4096) throw new IllegalStateException("Pending task limit exceeded");
         int after = 0;
         for (int index = 0; index < tasks.size(); index++) if (tasks.get(index).reactionBoundary() == boundary) after = index + 1;
-        tasks.addAll(after, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, -1, task)).toList());
+        tasks.addAll(after, java.util.Arrays.stream(next).map(task -> new Scheduled(parent, -1, trace, task)).toList());
     }
     Instance instance(long source, long form, BattleContent.Program program, EffectRuntime runtime, EffectRuntime.Work work) {
         return instance(source, form, program, runtime, work, "");

@@ -42,19 +42,19 @@ public final class BattleInteraction {
             else if (connection.ready()) { request = null; awaiting = 0; feedback = "Состояние восстановлено с сервера."; }
         }
         if (held != null && (held.identity == null || held.identity.confirmed() == null
-                || held.identity.confirmed().zone() != held.shown.zone())) cancelGesture();
+                || held.identity.confirmed().zone() != held.shown().zone())) cancelGesture();
         var completed = motion.update();
         if (completed != null) resolveDrop(completed, motion.layout());
     }
 
     public boolean press(BattlePresentation.Card card, float x, float y) {
         motion.recapture(card);
-        if (!ready() || card == null || card.shown == null) return false;
+        if (!ready() || card == null || card.shown() == null) return false;
         var snapshot = connection.state().view();
-        if (card.shown.zone() == Battle.Zone.HAND && (!card.shown.controller().equals(presentation.viewer())
+        if (card.shown().zone() == Battle.Zone.HAND && (!card.shown().controller().equals(presentation.viewer())
                 || !snapshot.activePlayer().equals(presentation.viewer()) || snapshot.stage() != Battle.Stage.ACTIVE || choice() != null)) return false;
-        if (card.shown.zone() != Battle.Zone.PLAY_AREA && card.shown.zone() != Battle.Zone.HAND) return false;
-        if (card.shown.zone() == Battle.Zone.PLAY_AREA) presentation.raise(card.id);
+        if (card.shown().zone() != Battle.Zone.PLAY_AREA && card.shown().zone() != Battle.Zone.HAND) return false;
+        if (card.shown().zone() == Battle.Zone.PLAY_AREA) presentation.raise(card.id);
         held = card; startX = x; startY = y; offsetX = card.x - x; offsetY = card.y - y; moved = false;
         motion.begin(x, y);
         return true;
@@ -78,13 +78,13 @@ public final class BattleInteraction {
     }
     private void resolveDrop(BattlePresentation.Card card, BattleLayout layout) {
         if (!ready()) return;
-        if (card.shown.zone() == Battle.Zone.HAND) {
+        if (card.shown().zone() == Battle.Zone.HAND) {
             switch (layout.drop(card.x, card.y)) {
                 case CANCEL -> { }
                 case SACRIFICE -> send(BattleProtocol.Action.SACRIFICE, card.id, null);
                 case PLAY -> send(BattleProtocol.Action.PLAY, card.id, layout.pose(card.x, card.y, card.angle, presentation.view().reversed()));
             }
-        } else if (card.shown.zone() == Battle.Zone.PLAY_AREA) {
+        } else if (card.shown().zone() == Battle.Zone.PLAY_AREA) {
             // Played objects always return to the shared table bounds.
             send(BattleProtocol.Action.REPOSITION, card.id, layout.pose(card.x, card.y, card.angle, presentation.view().reversed()));
         }

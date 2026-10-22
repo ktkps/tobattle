@@ -13,7 +13,7 @@ import static com.ktkps.tobattle.acceptance.BattleFixture.*;
 public final class ClientModelAcceptance {
     private static BattleProtocol.Message message(BattleFixture f, UUID viewer, long sequence) {
         return new BattleProtocol.Message(sequence, viewer, f.view(viewer).id(), BattleProtocol.Kind.STATE, null, f.view(viewer),
-                f.events.stream().filter(e->e.viewers().contains(viewer)).map(e->new BattleProtocol.Fact(e.name(),e.values(),e.card())).toList());
+                f.events.stream().filter(e->e.viewers().contains(viewer)).map(e->e.projections().get(viewer)).toList());
     }
     private static BattleProtocol.Message wire(BattleProtocol.Message message) {
         var parts=BattlePayloads.encode(message);var bytes=new java.io.ByteArrayOutputStream();

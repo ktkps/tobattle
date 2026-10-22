@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import static com.ktkps.tobattle.core.EffectRuntime.*;
 import static com.ktkps.tobattle.core.CardDefinition.Type;
+import static com.ktkps.tobattle.core.BattleChange.Kind.*;
 
 /** Instance lifecycle: creation, inheritance, return, control and definition replacement. */
 final class BattleCards {
@@ -49,7 +50,7 @@ final class BattleCards {
     private void finishCreation(BattleState.Card card, Battle.Zone requested, boolean top, String cause) {
         if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
         if (top && card.zone != Battle.Zone.VOID) zones.top(card);
-        execution.cardEvent(card, "card_created", Map.of("card", Long.toString(card.id)));
+        execution.change(CARD_CREATED, card.id, cause);
         execution.publish(execution.fact(BattleSignal.Kind.CARD_CREATED.key(), card, null, card.zone, cause, 0, Map.of()));
         if (requested == Battle.Zone.HAND && card.zone == Battle.Zone.VOID)
             execution.publish(execution.fact(BattleSignal.Kind.CARD_DESTROYED.key(), card, null, card.zone, "HAND_OVERFLOW", 0, Map.of()));
@@ -62,7 +63,7 @@ final class BattleCards {
             if (old != null && old.id != card.id) {
                 old.health = 0; execution.depart(old, Battle.Zone.VOID, "HERO_REPLACED");
                 player.hero = card.id;
-                execution.publicEvent("hero_replaced", Map.of("participant", card.controller.toString(), "previous", Long.toString(old.id), "current", Long.toString(card.id)));
+                execution.change(HERO_REPLACED, card.id, "HERO_REPLACED");
             } else player.hero = card.id;
             if (card.automaticAttemptTurn == state.turn) { player.heroAutomaticAttemptTurn = state.turn; player.heroAutomaticAttempts = Math.max(player.heroAutomaticAttempts, card.automaticAttempts); }
         } else if (card.type() == Type.WEAPON) {
@@ -78,7 +79,7 @@ final class BattleCards {
         card.pose = pose == null ? execution.placement(card.controller) : pose; card.enteredTurn = state.turn;
         var moved = execution.move(card, Battle.Zone.PLAY_AREA, "ENTER_BOARD");
         if (card.type() != Type.HERO) activate(card);
-        execution.cardEvent(card, "card_entered_board", Map.of("card", Long.toString(card.id), "definition", card.definition.id()));
+        execution.change(CARD_ENTERED_BOARD, card.id, "ENTER_BOARD");
         entered(card, from, "ENTER_BOARD"); execution.publish(moved.toArray(BattleTriggers.Delivery[]::new)); execution.settle();
     }
     private void entered(BattleState.Card card, Battle.Zone from, String cause) {
@@ -121,7 +122,7 @@ final class BattleCards {
         }
         var moved = execution.move(card, Battle.Zone.HAND, "RETURN");
         execution.modifiers.refresh(); card.health = card.maximumHealth;
-        execution.cardEvent(card, "card_returned", Map.of("card", Long.toString(id)));
+        execution.change(CARD_RETURNED, card.id, "RETURN");
         execution.publish(moved.toArray(BattleTriggers.Delivery[]::new));
         execution.publish(execution.fact(BattleSignal.Kind.CARD_RETURNED.key(), card, Battle.Zone.PLAY_AREA, card.zone, "RETURN", 0, Map.of()));
         execution.settle(); return applied(card);
@@ -143,7 +144,7 @@ final class BattleCards {
         } else {
             var moved = execution.move(card, destination, cause);
             if (top && card.zone != Battle.Zone.VOID) zones.top(card);
-            execution.cardEvent(card, "card_view_changed", Map.of("card", Long.toString(id)));
+            execution.change(CARD_UPDATED, card.id, "CHANGE");
             execution.publish(moved.toArray(BattleTriggers.Delivery[]::new)); execution.settle();
         }
         return applied(card);
@@ -156,7 +157,7 @@ final class BattleCards {
         UUID previous = card.controller; card.controller = controller; zones.place(card, card.zone); execution.modifiers.resetSource(id); execution.triggers.reactivate(id);
         if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
         if (card.zone == Battle.Zone.HAND && zones.admit(controller, card.zone, id) == Battle.Zone.VOID) execution.depart(card, Battle.Zone.VOID, "HAND_OVERFLOW");
-        execution.projectCard(card);
+        execution.change(CARD_UPDATED, card.id, "CHANGE");
         execution.publish(execution.fact(BattleSignal.Kind.CONTROLLER_CHANGED.key(), card, null, null, "CONTROL", 0,
                 Map.of("before", previous.toString(), "after", controller.toString())));
         execution.settle(); return applied(card);
@@ -171,7 +172,7 @@ final class BattleCards {
         card.attackMode = template.attackMode(); card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;
         card.healthSource = card.healthGroup = 0; card.healthActor = null; card.healthCause = "TRANSFORM";
         installDefinition(card); if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
-        execution.projectCard(card);
+        execution.change(CARD_UPDATED, card.id, "CHANGE");
         execution.publish(execution.fact(BattleSignal.Kind.CARD_TRANSFORMED.key(), card, null, null, "TRANSFORM", 0, Map.of("previous", previous)));
         execution.settle(); return applied(card);
     }

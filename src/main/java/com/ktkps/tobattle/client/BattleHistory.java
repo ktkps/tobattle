@@ -1,0 +1,75 @@
+package com.ktkps.tobattle.client;
+
+import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.BattleChange;
+import java.util.*;
+
+/** Historical knowledge captured from recipient-filtered facts, never reconstructed from the current deck. */
+public final class BattleHistory {
+    public enum Mark { BURN, DESTROYED, SACRIFICE }
+    public record Impact(Battle.CardView card, long healthDelta, List<String> changes, Set<Mark> marks) {}
+    public record Entry(long id, long parent, UUID actor, String action, Battle.CardView source, long sourceHealthDelta, Set<Mark> marks, List<Impact> targets) {}
+    private static final class Target {
+        Battle.CardView card;
+        long healthDelta;
+        final Set<String> changes = new LinkedHashSet<>();
+        final Set<Mark> marks = EnumSet.noneOf(Mark.class);
+        Target(Battle.CardView card) { this.card = card; }
+        Impact snapshot() { return new Impact(card, healthDelta, List.copyOf(changes), Set.copyOf(marks)); }
+    }
+    private static final class Record {
+        final long action;
+        final long parent;
+        final UUID actor;
+        final String kind;
+        final Target source;
+        final Map<Long, Target> targets = new LinkedHashMap<>();
+        Record(long action, long parent, UUID actor, String kind, Battle.CardView source) { this.action = action; this.parent = parent; this.actor = actor; this.kind = kind; this.source = new Target(source); }
+        Entry snapshot() { return new Entry(action, parent, actor, kind, source.card, source.healthDelta, Set.copyOf(source.marks), targets.values().stream().map(Target::snapshot).toList()); }
+    }
+    private final Deque<Record> records = new ArrayDeque<>();
+    private final Map<Long, Record> actions = new HashMap<>();
+    public void clear() { records.clear(); actions.clear(); }
+    public List<Entry> entries() { return records.stream().map(Record::snapshot).toList(); }
+    private Record add(long id, long parent, UUID actor, String kind, Battle.CardView source) {
+        var record = new Record(id, parent, actor, kind, source); records.addFirst(record); actions.put(id, record);
+        while (records.size() > 64) { var old = records.removeLast(); actions.remove(old.action, old); }
+        return record;
+    }
+    public void accept(BattleChange change) {
+        var trace = change.action();
+        long action = trace == null ? -change.sequence() : trace.id();
+        var record = actions.get(action);
+        if (change.kind() == BattleChange.Kind.ACTION_STARTED) {
+            if (trace.kind() != BattleChange.ActionKind.EFFECT && change.source() != null) add(action, trace.parent(), trace.actor(), trace.kind().name(), change.source());
+            return;
+        }
+        if (change.card() == null) return;
+        var delta = change.card(); var card = delta.portrait();
+        var before = delta.before(); var after = delta.after();
+        // Genuine card changes come from server snapshots, independently of the display cursor.
+        boolean stats = before != null && after != null && before.face() != null && after.face() != null
+                && (!sameStats(before.visibleStats(), after.visibleStats()) || !before.face().equals(after.face()));
+        boolean moved = change.kind() == BattleChange.Kind.CARD_MOVED && before != null && after != null && before.zone() != after.zone();
+        boolean health = change.kind() == BattleChange.Kind.DAMAGE_APPLIED || change.kind() == BattleChange.Kind.HEALTH_RESTORED || change.kind() == BattleChange.Kind.CARD_CHANGED;
+        Mark mark = moved && after.zone() == Battle.Zone.ASH ? change.cause().equals("SACRIFICE") ? Mark.SACRIFICE : Mark.BURN
+                : moved && after.zone() == Battle.Zone.VOID ? Mark.DESTROYED : null;
+        if (record != null && record.source.card.id() == card.id() && after != null && after.face() != null) record.source.card = after;
+        if (!stats && !health && !moved && change.kind() != BattleChange.Kind.CARD_CREATED) return;
+        if (record == null) {
+            if (trace == null && mark == null && !health && !stats) return;
+            var source = change.source() == null ? card : change.source();
+            record = add(action, trace == null ? 0 : trace.parent(), trace == null ? source.controller() : trace.actor(), trace == null ? "CHANGE" : trace.kind().name(), source);
+        }
+        var target = record.source.card.id() == card.id() ? record.source : record.targets.computeIfAbsent(card.id(), ignored -> new Target(card));
+        target.card = card;
+        if (mark != null) target.marks.add(mark);
+        if (health && card.face() != null) target.healthDelta += change.kind() == BattleChange.Kind.DAMAGE_APPLIED
+                ? -change.health().amount() : change.kind() == BattleChange.Kind.HEALTH_RESTORED ? change.health().amount() : change.health().after() - change.health().before();
+    }
+    private static boolean sameStats(Battle.Stats a, Battle.Stats b) {
+        return a == null ? b == null : b != null && a.type() == b.type() && a.attack() == b.attack()
+                && a.health() == b.health() && a.maximumHealth() == b.maximumHealth() && a.durability() == b.durability()
+                && a.attackAllowed() == b.attackAllowed() && a.entryAttackAllowed() == b.entryAttackAllowed() && a.targetPriority() == b.targetPriority();
+    }
+}

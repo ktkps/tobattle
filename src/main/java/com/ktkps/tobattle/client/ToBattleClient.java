@@ -10,7 +10,6 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.minecraft.client.Minecraft;
-import com.ktkps.tobattle.client.table.BattlePresentation;
 import com.ktkps.tobattle.client.table.BattleScreen;
 import com.ktkps.tobattle.client.render.BattleCardArt;
 import com.ktkps.tobattle.network.BattleProtocol;
@@ -19,7 +18,7 @@ import com.ktkps.tobattle.network.BattleProtocol;
 @Mod(value = ToBattleMod.MOD_ID, dist = Dist.CLIENT)
 public final class ToBattleClient {
     public static final ClientBattleConnection CONNECTION = new ClientBattleConnection();
-    private static BattlePresentation presentation;
+    private static ClientBattleSession session;
     public ToBattleClient(IEventBus modBus) {
         CONNECTION.onPublication(ToBattleClient::published);
         modBus.addListener(ToBattleClient::reloadListeners);
@@ -30,12 +29,17 @@ public final class ToBattleClient {
         NeoForge.EVENT_BUS.addListener(ToBattleClient::hideHud);
     }
     private static void published(BattleProtocol.Message message) {
-        if (presentation == null && message.snapshot() != null) presentation = new BattlePresentation(CONNECTION.state(), message.viewer());
-        if (presentation != null) presentation.accept(message);
+        if (message.snapshot() != null && (session == null || !session.battle().equals(message.battle()))) {
+            if (session != null) session.close();
+            session = new ClientBattleSession(CONNECTION, message.battle(), message.viewer());
+        }
+        if (session != null) session.accept(message);
+        if (message.kind() == BattleProtocol.Kind.CLOSED) { if (session != null) session.close(); session = null; }
     }
     private static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        CONNECTION.clear(); if (presentation != null) presentation.clear(); presentation = null; BattleCardArt.clear();
+        if (session != null) session.close(); session = null; CONNECTION.clear(); BattleCardArt.clear();
     }
+
     private static void hideHud(RenderGuiEvent.Pre event) {
         if (Minecraft.getInstance().screen instanceof BattleScreen) event.setCanceled(true);
     }
@@ -49,6 +53,8 @@ public final class ToBattleClient {
             if (mc.screen instanceof BattleScreen) mc.setScreen(null);
             return;
         }
-        if (presentation != null && mc.screen == null && mc.player != null) mc.setScreen(new BattleScreen(CONNECTION, presentation));
+        if (session != null && mc.screen instanceof BattleScreen screen && !screen.belongsTo(session)) mc.setScreen(new BattleScreen(session));
+        if (session != null && !(mc.screen instanceof BattleScreen)) session.tickWithoutScreen();
+        if (session != null && mc.screen == null && mc.player != null) mc.setScreen(new BattleScreen(session));
     }
 }

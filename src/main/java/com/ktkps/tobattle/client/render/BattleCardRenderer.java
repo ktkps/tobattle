@@ -41,7 +41,7 @@ public final class BattleCardRenderer {
         g.blit(SHADOW, -4, -3, 0, 0, 156, 212, 156, 212); g.flush();
         RenderSystem.depthMask(depthMask);
         if (burn > 0) g.enableScissor(0, 0, 144, edge);
-        cardFace(g, font, visual.shown, participantName);
+        cardFace(g, font, visual.shown(), participantName);
         if (burn > 0) g.disableScissor();
         if (visual.flash > 0) g.renderOutline(0, 0, 144, 200, ((int)(visual.flash * 255) << 24) | 0xFFFFFF);
         if (burn > 0) {

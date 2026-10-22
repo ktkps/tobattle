@@ -34,7 +34,7 @@ final class CompositionTests {
         });
         c.run("fatigue: one remaining card means one received card then one fatigue", () -> {
             try(var f=new BattleFixture(content,List.of("tobattle_catalog:draw_two"),List.of(),1)) {
-                f.play(A,"tobattle_catalog:draw_two");equal(39,f.heroHealth(A));equal(1L,f.events.stream().filter(e->e.name().equals("fatigue")).count());
+                f.play(A,"tobattle_catalog:draw_two");equal(39,f.heroHealth(A));equal(1L,f.events.stream().filter(e->e.kind()==BattleChange.Kind.FATIGUE).count());
                 equal(6L,f.view(A).cards().stream().filter(card->card.controller().equals(A)&&card.zone()==Battle.Zone.HAND).count());
             }
         });
@@ -132,7 +132,7 @@ final class CompositionTests {
         c.run("direct health: bypasses absorption and is not a damage event", () -> {
             try(var f=new BattleFixture(content,"tobattle_catalog:absorb_five","tobattle_catalog:life_tap")) {
                 f.play(A,"tobattle_catalog:absorb_five"); f.events.clear(); f.play(A,"tobattle_catalog:life_tap"); equal(39,f.heroHealth(A));
-                check(f.events.stream().noneMatch(e->e.name().equals("damage_applied")),"Direct health became damage");
+                check(f.events.stream().noneMatch(e->e.kind()==BattleChange.Kind.DAMAGE_APPLIED),"Direct health became damage");
             }
         });
         c.run("life group: normal departure respects ASH and frees slots before death hooks", () -> {

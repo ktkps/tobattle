@@ -48,10 +48,11 @@ final class BattleAttacks {
         String error = revalidate(ticket);
         if (error != null) { ticket.complete().accept(Map.of("status", "skipped", "reason", error)); return; }
         Integer quote = amount;
-        e.schedule(next -> new BattleAttacks(next).resolve(ticket, quote));
-        e.publicEvent("attack_started", Map.of("attacker", Long.toString(ticket.attacker()), "target", Long.toString(ticket.target())), ticket.attacker());
-        e.publish(e.fact(BattleSignal.Kind.ATTACK_STARTED.key(), e.card(ticket.attacker()), null, null, "ATTACK", 0,
-                Map.of("target", ref(ticket.target()), "forced", ticket.forced()), e.state.players.keySet(), e.snapshots(e.card(ticket.attacker())), ticket.attacker(), ticket.actor()));
+        e.inAction(BattleChange.ActionKind.ATTACK, ticket.attacker(), ticket.target(), () -> {
+            e.schedule(next -> new BattleAttacks(next).resolve(ticket, quote));
+            e.publish(e.fact(BattleSignal.Kind.ATTACK_STARTED.key(), e.card(ticket.attacker()), null, null, "ATTACK", 0,
+                    Map.of("target", ref(ticket.target()), "forced", ticket.forced()), e.state.players.keySet(), e.snapshots(e.card(ticket.attacker())), ticket.attacker(), ticket.actor()));
+        });
     }
     private void resolve(Ticket ticket, Integer quote) {
         String error = revalidate(ticket);
@@ -67,11 +68,11 @@ final class BattleAttacks {
         e.schedule(next -> new BattleAttacks(next).finish(ticket, "applied", "", results));
         results.addAll(e.applyDamage(hits, ticket.weapon() == 0 ? null : e.card(ticket.weapon())));
         if (e.finished()) {
-            e.publicEvent("attack_finished", Map.of("attacker", Long.toString(attacker.id), "target", Long.toString(target.id)), attacker.id); return;
+            e.actionFinished("applied"); return;
         }
     }
     private void finish(Ticket ticket, String status, String reason, List<HealthResult> results) {
-        e.publicEvent("attack_finished", Map.of("attacker", Long.toString(ticket.attacker()), "target", Long.toString(ticket.target())), ticket.attacker());
+        e.actionFinished(status);
         e.schedule(next -> ticket.complete().accept(Map.of("status", status, "reason", reason, "attacker", ref(ticket.attacker()), "target", ref(ticket.target()),
                 "results", results.stream().map(result -> Map.<String, Object>of("target", ref(result.target()), "amount", result.amount(),
                         "before", result.before(), "after", result.after(), "status", result.outcome().name().toLowerCase(Locale.ROOT))).toList())));

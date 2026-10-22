@@ -32,19 +32,19 @@ public final class TableMotion {
     /** Returns the same card on reaching rest; no game state or command is created here. */
     public BattlePresentation.Card update() {
         if (flying == null) return null;
-        if (flying.identity == null || flying.identity.confirmed() == null || flying.identity.confirmed().zone() != flying.shown.zone()) {
+        if (flying.identity == null || flying.identity.confirmed() == null || flying.identity.confirmed().zone() != flying.shown().zone()) {
             cancel(); return null;
         }
         long now = System.nanoTime(); double dt = Math.min(.05, (now - clock) / 1e9); clock = now;
         // Closed-form drag avoids frame-dependent displacement and a second physics state for a card.
         float decay = (float)Math.exp(-3 * dt), distance = (1 - decay) / 3;
         flying.x += vx * distance; flying.y += vy * distance; vx *= decay; vy *= decay;
-        if (flying.shown.zone() == Battle.Zone.PLAY_AREA) {
+        if (flying.shown().zone() == Battle.Zone.PLAY_AREA) {
             var bounded = layout.board(layout.pose(flying.x, flying.y, flying.angle, reversed), reversed);
             if (Math.abs(flying.x - bounded.x()) > .1) { flying.x = bounded.x(); vx = 0; }
             if (Math.abs(flying.y - bounded.y()) > .1) { flying.y = bounded.y(); vy = 0; }
         }
-        boolean outside = flying.shown.zone() == Battle.Zone.HAND && (flying.x + flying.width / 2 < 0
+        boolean outside = flying.shown().zone() == Battle.Zone.HAND && (flying.x + flying.width / 2 < 0
                 || flying.x - flying.width / 2 > layout.width || flying.y + flying.height / 2 < 0 || flying.y - flying.height / 2 > layout.height);
         if (!outside && Math.hypot(vx, vy) >= 12) return null;
         var completed = flying; flying = null; return completed;
