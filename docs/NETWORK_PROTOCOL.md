@@ -1,4 +1,4 @@
-# Сетевой протокол ToBattle — версия 25
+# Сетевой протокол ToBattle — версия 26
 
 22.10.2026. Этапы1–2 пересборки клиента: типизированные результаты, независимая история и движение.
 Реализация и граница перехода: [CLIENT_STAGE1.md](CLIENT_STAGE1.md), [CLIENT_STAGE2.md](CLIENT_STAGE2.md).
@@ -20,7 +20,10 @@ PLAY/REPOSITION проверяются также по общему профил
 ## Поток движения
 
 Отдельные бинарные payload `motion_command` и `motion_update` не передают снимки, лица или Lua.
-Command: battle, card, gesture, generation, sequence, operation, State(pose, vx, vy, spin).
+Command: battle, card, gesture, generation, sequence, operation, State(pose, vx, vy, spin, rotationPhase).
+rotationPhase — остаток фиксированного шага вращения, 0 ≤ значение < 1/60 с.
+Он сохраняется при передаче состояния, чтобы сервер и наблюдатель продолжали ту же
+угловую траекторию независимо от частоты кадров и размера шага сервера.
 Операции: CLAIM, SAMPLE, RELEASE, CANCEL. Update добавляет owner, server tick и status:
 GRANTED, SAMPLE, RELEASED, REVOKED, DENIED, ENDED. Только ENDED содержит request UUID
 завершившей жест игровой команды, совпадающий с Origin публикации.
@@ -112,6 +115,6 @@ SessionInfo содержит оставшиеся/полные тики хода
 
 ## Совместимость и проверка
 
-Нужен протокол25 на сервере и обоих клиентах. API1 и стандартный ZIP11 сохраняются.
+Нужен протокол26 на сервере и обоих клиентах. API1 и стандартный ZIP11 сохраняются.
 Основной код и существующие диагностические исходники скомпилированы, JAR собран.
 Тесты и Minecraft в этом этапе не запускались. Сценарии приёмки: CLIENT_REBUILD_PLAN.md.

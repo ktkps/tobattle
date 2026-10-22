@@ -6,14 +6,18 @@ import com.ktkps.tobattle.core.BoardGeometry;
 public final class SceneMotion {
     public static final double HALF_WIDTH = 100, HALF_HEIGHT = 50;
     public static final double DRAG = 3, REST_SPEED = 4, REST_SPIN = 3, MAX_SPEED = 1400;
-    public static final double SPIN_DRAG = 12, SPIN_MIN_SPEED = 20;
+    // Legacy PhysicalCard: 20 time units/s, 72px card width; sampled at a fixed 60Hz.
+    public static final double ROTATION_STEP=1.0/60, LEGACY_PIXELS_PER_UNIT=72/BoardGeometry.WIDTH;
+    private static final double ROTATION_DECAY=Math.pow(.35,20*ROTATION_STEP), ROTATION_BRAKE=8*20*20*ROTATION_STEP;
     public static final long SAMPLE_NANOS = 50_000_000L, BUFFER_NANOS = 100_000_000L;
     public static final double MAX_EXTRAPOLATION = .15;
     private SceneMotion() {}
-    public record State(BoardGeometry.Pose pose, double vx, double vy, double spin) {
+    public record State(BoardGeometry.Pose pose, double vx, double vy, double spin, double rotationPhase) {
+        public State(BoardGeometry.Pose pose,double vx,double vy,double spin){this(pose,vx,vy,spin,0);}
         public State {
             if (pose == null || !Double.isFinite(vx) || !Double.isFinite(vy) || !Double.isFinite(spin)
-                    || Math.hypot(vx, vy) > MAX_SPEED + .01 || Math.abs(spin) > 1440)
+                    || Math.hypot(vx, vy) > MAX_SPEED + .01 || Math.abs(spin) > 1440
+                    || !Double.isFinite(rotationPhase) || rotationPhase<0 || rotationPhase>=ROTATION_STEP)
                 throw new IllegalArgumentException("Invalid scene motion");
         }
         public static State still(BoardGeometry.Pose pose) { return new State(pose, 0, 0, 0); }
@@ -30,15 +34,23 @@ public final class SceneMotion {
         double decay = Math.exp(-DRAG * Math.max(0, seconds)), distance = (1 - decay) / DRAG;
         double x = Math.clamp(state.pose.x() + state.vx * distance, -500, 500);
         double y = Math.clamp(state.pose.y() + state.vy * distance, -500, 500);
-        // Rotation dies sooner than sliding and cannot keep a slowly placed card spinning.
-        double speed=Math.hypot(state.vx,state.vy);
-        double spinLifetime=speed>SPIN_MIN_SPEED?Math.log(speed/SPIN_MIN_SPEED)/DRAG:0;
-        double spinTime=Math.min(Math.max(0,seconds),spinLifetime);
-        double spinDecay=Math.exp(-SPIN_DRAG*spinTime);
-        var pose = new BoardGeometry.Pose(x, y, state.pose.angle() + state.spin * (1-spinDecay)/SPIN_DRAG);
+        // Exact legacy angular recurrence, with fractional-step interpolation for smooth rendering.
+        // Carrying the phase keeps one 50ms server step equal to several shorter client steps.
+        double spin=state.spin,phase=state.rotationPhase,remaining=phase+Math.max(0,seconds),elapsed=0;
+        double angle=state.pose.angle()-spin*phase,speed=Math.hypot(state.vx,state.vy);
+        while(remaining+1e-10>=ROTATION_STEP && spin!=0){
+            angle+=spin*ROTATION_STEP;
+            double legacySpeed=speed*Math.exp(-DRAG*(elapsed-phase))*LEGACY_PIXELS_PER_UNIT/20;
+            spin=legacySpeed<4?0:Math.copySign(Math.max(0,Math.abs(spin)*ROTATION_DECAY-ROTATION_BRAKE),spin);
+            if(Math.abs(spin)<.04*20)spin=0;
+            remaining=Math.max(0,remaining-ROTATION_STEP);elapsed+=ROTATION_STEP;
+        }
+        if(spin==0)remaining=0;
+        angle+=spin*remaining;
+        var pose = new BoardGeometry.Pose(x, y, angle);
         var result = bounded ? bound(pose) : pose;
         return new State(result, result.x() != x ? 0 : state.vx * decay,
-                result.y() != y ? 0 : state.vy * decay, seconds>=spinLifetime?0:state.spin * spinDecay);
+                result.y() != y ? 0 : state.vy * decay, spin,remaining);
     }
     public static State interpolate(State first, State second, double t) {
         t = Math.clamp(t, 0, 1);

@@ -62,11 +62,11 @@ public final class BattlePayloads {
         @Override public Type<Command> type() { return TYPE; }
     }
     private static com.ktkps.tobattle.scene.SceneMotion.State readMotion(FriendlyByteBuf b) {
-        return new com.ktkps.tobattle.scene.SceneMotion.State(new BoardGeometry.Pose(b.readDouble(), b.readDouble(), b.readDouble()), b.readDouble(), b.readDouble(), b.readDouble());
+        return new com.ktkps.tobattle.scene.SceneMotion.State(new BoardGeometry.Pose(b.readDouble(), b.readDouble(), b.readDouble()), b.readDouble(), b.readDouble(), b.readDouble(),b.readDouble());
     }
     private static void writeMotion(FriendlyByteBuf b, com.ktkps.tobattle.scene.SceneMotion.State s) {
         b.writeDouble(s.pose().x()); b.writeDouble(s.pose().y()); b.writeDouble(s.pose().angle());
-        b.writeDouble(s.vx()); b.writeDouble(s.vy()); b.writeDouble(s.spin());
+        b.writeDouble(s.vx()); b.writeDouble(s.vy()); b.writeDouble(s.spin());b.writeDouble(s.rotationPhase());
     }
     public record MotionCommand(SceneProtocol.Command value) implements CustomPacketPayload {
         public static final Type<MotionCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "motion_command"));

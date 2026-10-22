@@ -22,8 +22,8 @@ public final class TableMovement {
         private boolean placed, bounded, released, reported, locallyOwned;
         private UUID gesture, resultRequest;
         private long generation, sequence, sent, began;
-        private long straightenAt;
-        private double straightenFrom,straightenTo;
+        private long rotationTick;
+        private double neutralAngle,heldAngle,heldSpin,tiltVelocity,mouseVelocity,rotationPointer;
         private double gripX,gripY,pointerX,pointerY,offsetX,offsetY;
         private final Deque<Sample> samples=new ArrayDeque<>();
         private final Deque<Pointer> pointers=new ArrayDeque<>();
@@ -107,37 +107,29 @@ public final class TableMovement {
         b.owner=Owner.CAPTURED;b.gesture=UUID.randomUUID();b.resultRequest=null;b.generation=b.sequence=0;
         b.began=System.nanoTime();b.locallyOwned=true;b.released=b.reported=false;b.samples.clear();b.pointers.clear();
         var pointer=layout.unproject(x,y,b.angle(),reversed);
-        double rad=Math.toRadians(b.pose().angle()),c=Math.cos(rad),s=Math.sin(rad);
-        double dx=pointer.x()-b.pose().x(),dy=pointer.y()-b.pose().y();
-        b.gripX=dx*c+dy*s;b.gripY=-dx*s+dy*c;
+        // Legacy grab offsets are screen-aligned: turning never swings the centre around the pointer.
+        b.gripX=b.pose().x()-pointer.x();b.gripY=b.pose().y()-pointer.y();
         b.pointerX=pointer.x();b.pointerY=pointer.y();
-        b.straightenAt=b.began;b.straightenFrom=b.pose().angle();
         double upright=card.confirmed().controller().equals(viewer)?0:180;
-        b.straightenTo=reversed?180-upright:upright;
+        b.neutralAngle=reversed?180-upright:upright;
+        b.heldAngle=Math.IEEEremainder(b.pose().angle()-b.neutralAngle,360)*(reversed?-1:1);
+        b.heldSpin=b.tiltVelocity=b.mouseVelocity=0;b.rotationTick=b.began;b.rotationPointer=pointer.x();
         b.state=SceneMotion.State.still(b.state.pose());remember(b,System.nanoTime());
         transmit(b,SceneProtocol.Operation.CLAIM);return true;
     }
     public void drag(float x,float y) {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         var pointer=layout.unproject(x,y,b.angle(),reversed);
-        double angle=b.pose().angle();
-        if(b.straightenAt!=0){
-            double t=Math.clamp((System.nanoTime()-b.straightenAt)/250_000_000.0,0,1);
-            double eased=t*t*(3-2*t);
-            angle=b.straightenFrom+Math.IEEEremainder(b.straightenTo-b.straightenFrom,360)*eased;
-            if(t==1)b.straightenAt=0;
-        }
-        placeGrip(b,pointer.x(),pointer.y(),angle);
+        placeGrip(b,pointer.x(),pointer.y(),b.pose().angle());
     }
     public void rotate(double amount) {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
-        b.straightenAt=0;
-        placeGrip(b,b.pointerX,b.pointerY,b.pose().angle()+amount*10*(reversed?-1:1));
+        b.neutralAngle=b.pose().angle()+amount*10*(reversed?-1:1);b.heldAngle=b.heldSpin=0;
+        b.rotationTick=System.nanoTime();b.rotationPointer=b.pointerX;
+        placeGrip(b,b.pointerX,b.pointerY,b.neutralAngle);
     }
     private void placeGrip(Body b,double x,double y,double angle) {
-        double rad=Math.toRadians(angle),c=Math.cos(rad),s=Math.sin(rad);
-        var pose=new BoardGeometry.Pose(Math.clamp(x-b.gripX*c+b.gripY*s,-500,500),
-                Math.clamp(y-b.gripX*s-b.gripY*c,-500,500),angle);
+        var pose=new BoardGeometry.Pose(Math.clamp(x+b.gripX,-500,500),Math.clamp(y+b.gripY,-500,500),angle);
         b.pointerX=x;b.pointerY=y;
         b.state=SceneMotion.State.still(b.bounded?SceneMotion.bound(pose):pose);remember(b,System.nanoTime());
     }
@@ -145,13 +137,47 @@ public final class TableMovement {
         b.pointers.addLast(new Pointer(now,b.state.pose(),b.pointerX,b.pointerY));
         while(b.pointers.size()>2 && now-b.pointers.getFirst().time>100_000_000L)b.pointers.removeFirst();
     }
+    private void heldRotation(Body b,long now) {
+        final long step=16_666_667L;
+        // Recover a stalled UI without an unbounded catch-up loop.
+        if(now-b.rotationTick>250_000_000L)b.rotationTick=now-250_000_000L;
+        while(now-b.rotationTick>=step){
+            b.rotationTick+=step;
+            double pointer=pointerXAt(b,b.rotationTick);
+            double dx=(pointer-b.rotationPointer)*SceneMotion.LEGACY_PIXELS_PER_UNIT;
+            b.rotationPointer=pointer;
+            // PhysicalCard.DRAGGING and TabletopBoard mouse EMA, with original coefficients.
+            b.tiltVelocity=b.tiltVelocity*.40+(dx/(20*SceneMotion.ROTATION_STEP)*.38)*.60;
+            b.mouseVelocity=b.mouseVelocity*.40+dx*.60;
+            double target=Math.clamp(b.tiltVelocity*.45,-14,14);
+            b.heldSpin=(b.heldSpin+(target-b.heldAngle)*.30)*.60;
+            b.heldAngle+=b.heldSpin*(20*SceneMotion.ROTATION_STEP);
+        }
+        double partial=(now-b.rotationTick)/1e9;
+        double target=Math.clamp(b.tiltVelocity*.45,-14,14);
+        double nextSpin=(b.heldSpin+(target-b.heldAngle)*.30)*.60;
+        double angle=b.neutralAngle+(b.heldAngle+nextSpin*partial*20)*(reversed?-1:1);
+        placeGrip(b,b.pointerX,b.pointerY,angle);
+    }
+    private static double pointerXAt(Body b,long time) {
+        var previous=b.pointers.getFirst();
+        for(var next:b.pointers){
+            if(next.time>=time){
+                double t=Math.clamp((double)(time-previous.time)/Math.max(1,next.time-previous.time),0,1);
+                return previous.x+(next.x-previous.x)*t;
+            }
+            previous=next;
+        }
+        return previous.x;
+    }
     public void release() {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
-        long now=System.nanoTime();remember(b,now);
+        long now=System.nanoTime();heldRotation(b,now);remember(b,now);
         var velocity=pointerVelocity(b,now);
-        // Legacy feel: a restrained horizontal toss, independent of the point of capture.
-        double spin=Math.hypot(velocity.vx(),velocity.vy())>SceneMotion.SPIN_MIN_SPEED
-                ? Math.clamp(velocity.vx()*.45,-120,120):0;
+        // Legacy has distinct hand and board throws. Angular values there are degrees/50ms.
+        double spin=b.bounded?b.heldSpin+Math.clamp(b.mouseVelocity*.9,-12,12)
+                :Math.clamp(Math.clamp(b.mouseVelocity*2.2,-34,34)*.8,-14,14);
+        spin*=20*(reversed?-1:1);
         b.state=new SceneMotion.State(velocity.pose(),velocity.vx(),velocity.vy(),spin);
         b.owner=Owner.INERTIA;b.released=true;
         if(b.generation>0)transmit(b,SceneProtocol.Operation.RELEASE);
@@ -159,7 +185,7 @@ public final class TableMovement {
     }
     private SceneMotion.State pointerVelocity(Body b,long now) {
         var first=b.pointers.getFirst();double dt=(now-first.time)/1e9;
-        // Straightening moves the centre around the grip, but must not create a throw by itself.
+        // Pointer motion alone produces linear throw velocity; the held spring changes only the angle.
         double vx=dt>.002?(b.pointerX-first.x)/dt:0;
         double vy=dt>.002?(b.pointerY-first.y)/dt:0;
         double spin=dt>.002?Math.IEEEremainder(b.state.pose().angle()-first.pose.angle(),360)/dt:0;
@@ -230,6 +256,7 @@ public final class TableMovement {
         long now=System.nanoTime();double dt=clock==0?0:(now-clock)/1e9;clock=now;
         var completed=new ArrayList<Rest>();
         for(var b:bodies.values()){
+            if(b.owner==Owner.CAPTURED)heldRotation(b,now);
             if(b.owner==Owner.INERTIA)b.state=SceneMotion.advance(b.state,dt,b.bounded);
             if(b.owner==Owner.REMOTE){
                 var identity=model.cards().get(b.id);
