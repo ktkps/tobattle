@@ -27,8 +27,9 @@ public final class BattleFrameBuilder {
                 :card.shown().controller().equals(viewer)?2:0).thenComparingLong(card -> card.shown().zone()==Battle.Zone.PLAY_AREA?card.stackOrder:0));
         for(var card:animator.cards()){
             if(card.retired || card.shown()==null)continue;
-            float life=Math.max(0,1-card.dissolve);
-            var geometry=new BattleFrame.Geometry(card.x(),card.y(),card.angle(),card.width*life,card.height*life);
+            float life=Math.max(0,1-card.dissolve)*card.scale;
+            float flipWidth=(float)Math.abs(Math.cos(card.flip*Math.PI));
+            var geometry=new BattleFrame.Geometry(card.x(),card.y(),card.angle(),card.width*life*flipWidth,card.height*life);
             BattleFrame.Geometry marker=null;var stats=card.shown().visibleStats();
             if(header!=null && stats!=null && life>.01f && card.burn==0 && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(header.activePlayer())
                     && (header.stage()==Battle.Stage.ACTIVE || header.stage()==Battle.Stage.ATTACKS)
@@ -39,7 +40,9 @@ public final class BattleFrameBuilder {
             int order=0;
             if(input.choice()!=null && input.choice().ordered())for(var option:input.choice().options())
                 if(option.card()==card.id)order=input.selected().indexOf(option.index())+1;
-            copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),geometry,card.burn,card.dissolve,card.flash,card.numberLife,
+            var gesture=card.identity.gesture();
+            boolean awaitingChoice=gesture!=null && gesture.phase()==ClientBattleState.GesturePhase.CHOICE;
+            copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),geometry,card.flip,awaitingChoice,card.burn,card.dissolve,card.flash,card.numberLife,
                     card.healthDelta,card.stackOrder,card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
                     0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
         }
@@ -52,11 +55,11 @@ public final class BattleFrameBuilder {
             }
         }
         long top=hovered,held=input.held();
-        visible.sort(Comparator.comparingInt(card -> card.id==held?2:card.id==top?1:0));
+        visible.sort(Comparator.comparingInt(card -> card.id==held?3:copied.get(card.id)!=null && copied.get(card.id).inFlight()?2:card.id==top?1:0));
         List<BattleFrame.Card> objects=new ArrayList<>();
         for(int i=0;i<visible.size();i++){
             var old=copied.get(visible.get(i).id);if(old==null)continue;
-            var card=new BattleFrame.Card(old.id(),old.shown(),old.geometry(),old.burn(),old.dissolve(),old.flash(),old.numberLife(),old.healthDelta(),old.stackOrder(),old.inFlight(),
+            var card=new BattleFrame.Card(old.id(),old.shown(),old.geometry(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.flash(),old.numberLife(),old.healthDelta(),old.stackOrder(),old.inFlight(),
                     BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,visible.size()),old.marker(),old.candidate(),old.selected(),old.selectionOrder());
             objects.add(card);copied.put(card.id(),card);
         }

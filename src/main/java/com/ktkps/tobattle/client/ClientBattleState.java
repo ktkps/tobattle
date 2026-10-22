@@ -12,14 +12,18 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.HashSet;
 
-/** Confirmed recipient-filtered state and stable card identities. No rendering, gestures or animation clock. */
+/** Recipient-filtered state, stable card identities and gesture results. No transforms or animation clock. */
 public final class ClientBattleState {
+    public enum GesturePhase { RESPONSE, CHOICE, RETURN, RETURNING }
+    public record HandGesture(java.util.UUID correlation,java.util.UUID actor,GesturePhase phase) {}
     public static final class CardObject {
         private Battle.CardView confirmed, displayed;
+        private HandGesture gesture;
         private CardObject() {}
         /** Null when this identity is no longer present in the current snapshot. */
         public Battle.CardView confirmed() { return confirmed; }
         public Battle.CardView displayed() { return displayed; }
+        public HandGesture gesture(){return gesture;}
     }
     private final Map<Long, CardObject> cards = new LinkedHashMap<>();
     private Battle.View view, displayedView;
@@ -48,6 +52,59 @@ public final class ClientBattleState {
     public Message publication() { return publication; }
     public Map<Long, CardObject> cards() { return Collections.unmodifiableMap(cards); }
     private CardObject object(long id) { return cards.computeIfAbsent(id, ignored -> new CardObject()); }
+
+    /** Correlates the existing hand object with its command/stream result; never changes a zone or face. */
+    public void submitHandGesture(long id,java.util.UUID request,java.util.UUID actor) {
+        var card=cards.get(id);
+        if(card==null || card.confirmed==null || card.confirmed.zone()!=Battle.Zone.HAND)return;
+        if(card.gesture!=null && card.gesture.correlation().equals(request))return;
+        card.gesture=new HandGesture(request,actor,GesturePhase.RESPONSE);
+        if(publication!=null && (publication.origin()!=null && publication.origin().request().equals(request)
+                || publication.ack()!=null && publication.ack().request().equals(request)))reduceGestures(publication);
+    }
+    public void returnHandGesture(long id,java.util.UUID gesture) {
+        var card=cards.get(id);
+        if(card==null || card.confirmed==null || card.confirmed.zone()!=Battle.Zone.HAND)return;
+        if(card.gesture!=null && (card.gesture.phase()==GesturePhase.RETURN || card.gesture.phase()==GesturePhase.RETURNING))return;
+        card.gesture=new HandGesture(card.gesture==null?gesture:card.gesture.correlation(),card.confirmed.controller(),GesturePhase.RETURN);
+    }
+    public Map<Long,HandGesture> takeReturns() {
+        Map<Long,HandGesture> pending=new LinkedHashMap<>();
+        cards.forEach((id,card) -> {
+            if(card.gesture!=null && card.gesture.phase()==GesturePhase.RETURN){
+                card.gesture=new HandGesture(card.gesture.correlation(),card.gesture.actor(),GesturePhase.RETURNING);
+                pending.put(id,card.gesture);
+            }
+        });
+        return Collections.unmodifiableMap(pending);
+    }
+    public void finishReturn(long id,java.util.UUID correlation) {
+        var card=cards.get(id);
+        if(card!=null && card.gesture!=null && card.gesture.correlation().equals(correlation))card.gesture=null;
+    }
+    public void clearGestures(){cards.values().forEach(card -> card.gesture=null);}
+    private void reduceGestures(Message message) {
+        if(message.baseline()){clearGestures();return;}
+        for(var card:cards.values()){
+            var gesture=card.gesture;if(gesture==null)continue;
+            if(card.confirmed==null || card.confirmed.zone()!=Battle.Zone.HAND){card.gesture=null;continue;}
+            var ack=message.ack();
+            if(gesture.phase()==GesturePhase.RETURN || gesture.phase()==GesturePhase.RETURNING)continue;
+            // A receipt without a snapshot confirms that this command did not change the card's zone.
+            if(ack!=null && ack.request().equals(gesture.correlation())
+                    && (ack.result()!=BattleProtocol.Result.APPLIED || message.kind()==BattleProtocol.Kind.RECEIPT)){
+                card.gesture=new HandGesture(gesture.correlation(),gesture.actor(),GesturePhase.RETURN);continue;
+            }
+            if(message.snapshot()==null)continue;
+            boolean ownResult=message.origin()!=null && message.origin().request().equals(gesture.correlation())
+                    && message.origin().actor().equals(gesture.actor());
+            if(gesture.phase()==GesturePhase.RESPONSE && ownResult){
+                card.gesture=new HandGesture(gesture.correlation(),gesture.actor(),view.stage()==Battle.Stage.WAITING?GesturePhase.CHOICE:GesturePhase.RETURN);
+            }else if(gesture.phase()==GesturePhase.CHOICE && view.stage()!=Battle.Stage.WAITING){
+                card.gesture=new HandGesture(gesture.correlation(),gesture.actor(),GesturePhase.RETURN);
+            }
+        }
+    }
 
     boolean apply(Message message) {
         if (message.sequence() <= sequence) return false;
@@ -105,6 +162,7 @@ public final class ClientBattleState {
             }
             sessionInfo = message.session(); sessionAt = System.nanoTime();
         }
+        reduceGestures(message);
         return true;
     }
     private static void validateCard(Battle.CardView card) {

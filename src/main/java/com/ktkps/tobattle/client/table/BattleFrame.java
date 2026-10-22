@@ -26,7 +26,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     public record Geometry(float x,float y,float angle,float width,float height) {
         public boolean hit(float px,float py) {return BattleLayout.hit(px,py,x,y,angle,width,height);}
     }
-    public record Card(long id, Battle.CardView shown, Geometry geometry, float burn,float dissolve,float flash,
+    public record Card(long id, Battle.CardView shown, Geometry geometry, float flip,boolean awaitingChoice,float burn,float dissolve,float flash,
                        float numberLife,int healthDelta,long stackOrder,boolean inFlight,float layer,
                        Geometry marker,boolean candidate,boolean selected,int selectionOrder) {
         public float x(){return geometry.x();}

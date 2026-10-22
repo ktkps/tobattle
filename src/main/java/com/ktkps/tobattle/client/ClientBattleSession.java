@@ -46,11 +46,11 @@ public final class ClientBattleSession {
         }catch(RuntimeException failure){recover(failure);}
     }
     public void accept(BattleProtocol.Message message){
-        if(message.baseline()){interaction.cancelGesture();audio.clear();}
+        if(message.baseline()){interaction.cancelGesture(false);audio.clear();}
         boolean interrupt=message.facts().stream().anyMatch(change -> change.outcome()!=null
                 && Set.of("SURRENDER","DISCONNECT").contains(change.outcome().reason()));
         if(message.kind()==BattleProtocol.Kind.CLOSED || interrupt || message.snapshot()!=null && message.snapshot().stage()==Battle.Stage.FAULTED){
-            interaction.cancelGesture();movement.reset();frames.clearHover();audio.clear();
+            interaction.cancelGesture(false);movement.reset();connection.state().clearGestures();frames.clearHover();audio.clear();
         }
         try{
             movement.publication(message);animator.accept(message);
@@ -59,7 +59,7 @@ public final class ClientBattleSession {
     }
     private void recover(RuntimeException failure){
         LogUtils.getLogger().error("Cannot present battle {}; restoring accepted baseline",battle,failure);
-        interaction.cancelGesture();movement.reset();animator.recover();frames.clearHover();audio.clear();
+        interaction.cancelGesture(false);movement.reset();connection.state().clearGestures();animator.recover();frames.clearHover();audio.clear();
         interaction.animating(false);interaction.displayed();
     }
     public BattleFrame frame(BattleLayout layout,float mouseX,float mouseY,boolean interactive){
@@ -67,7 +67,7 @@ public final class ClientBattleSession {
         try{
             interaction.update();interaction.move(mouseX,mouseY);
             double dt=animator.advance(layout);
-            if(interaction.held()!=0 && animator.locked(interaction.held()))interaction.cancelGesture();
+            if(interaction.held()!=0 && animator.locked(interaction.held()))interaction.cancelGesture(false);
             interaction.animating(animator.busy());interaction.displayed();
             int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && !interaction.dragging() && interaction.choice()==null);
             interaction.advanceMotion();
@@ -80,5 +80,5 @@ public final class ClientBattleSession {
         interaction.frame(currentFrame);animator.collect(interaction.held());return currentFrame;
     }
     public void tickWithoutScreen(){frame(layout,0,0,false);}
-    public void close(){interaction.cancelGesture();animator.clear();movement.clear();audio.clear();frames.clearHover();currentFrame=null;interaction.frame(null);}
+    public void close(){interaction.cancelGesture(false);animator.clear();movement.clear();connection.state().clearGestures();audio.clear();frames.clearHover();currentFrame=null;interaction.frame(null);}
 }

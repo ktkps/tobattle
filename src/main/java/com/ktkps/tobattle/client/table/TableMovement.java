@@ -74,7 +74,7 @@ public final class TableMovement {
     /** Mandatory presentation supersedes free movement; only this subsystem writes the pose. */
     public void animate(long id) {
         var b=body(id);
-        if(b.locallyOwned && !b.reported)cancel(id);
+        if(b.locallyOwned && !b.reported)cancel(id,false);
         b.locallyOwned=false;
         if(b.owner!=Owner.ANIMATED)b.afterAnimation=b.owner==Owner.REMOTE?Owner.REMOTE:null;
         b.owner=Owner.ANIMATED;b.state=SceneMotion.State.still(b.state.pose());
@@ -99,7 +99,7 @@ public final class TableMovement {
         // Another participant may recapture a released flight, never their active grip.
         if(b.owner==Owner.REMOTE && !b.released)return false;
         if(captured!=null)return false;
-        if(b.locallyOwned)cancel(id);
+        if(b.locallyOwned)cancel(id,false);
         captured=b;
         var card=model.cards().get(id);if(card==null || card.confirmed()==null){captured=null;return false;}
         b.bounded=card.confirmed().zone()==Battle.Zone.PLAY_AREA;
@@ -202,7 +202,10 @@ public final class TableMovement {
         var identity=model.cards().get(update.card());if(identity==null || identity.confirmed()==null)return;
         var b=body(update.card());
         if(update.status()==SceneProtocol.Status.DENIED) {
-            if(b.locallyOwned && update.gesture().equals(b.gesture))settle(b.id);return;
+            if(b.locallyOwned && update.gesture().equals(b.gesture)){
+                if(!b.bounded)model.returnHandGesture(b.id,b.gesture);
+                settle(b.id);
+            }return;
         }
         boolean mine=update.owner().equals(viewer) && update.gesture().equals(b.gesture) && b.locallyOwned;
         // A late grant for an already cancelled local click must never become a remote grip.
@@ -215,6 +218,8 @@ public final class TableMovement {
         if(update.status()==SceneProtocol.Status.REVOKED || update.status()==SceneProtocol.Status.ENDED) {
             if(update.generation()!=b.generation)return;
             b.resultRequest=update.request();
+            if(update.status()==SceneProtocol.Status.ENDED && !b.bounded)model.submitHandGesture(b.id,update.request(),update.owner());
+            if(update.status()==SceneProtocol.Status.REVOKED && !b.bounded)model.returnHandGesture(b.id,b.gesture);
             if(b.owner==Owner.ANIMATED){
                 b.afterAnimation=update.status()==SceneProtocol.Status.ENDED?Owner.AWAITING_RESULT:null;
                 b.samples.clear();
@@ -302,7 +307,7 @@ public final class TableMovement {
     }
     public void publication(com.ktkps.tobattle.network.BattleProtocol.Message message) {
         if(message.baseline()){
-            for(var b:bodies.values())if(b.locallyOwned)cancel(b.id);
+            for(var b:bodies.values())if(b.locallyOwned)cancel(b.id,false);
             for(var b:bodies.values())if(b.owner==Owner.AWAITING_RESULT)b.owner=Owner.LAYOUT;
         }
         if(message.origin()==null)return;
@@ -310,12 +315,15 @@ public final class TableMovement {
             boolean transition=message.facts().stream().anyMatch(c -> c.card()!=null && c.card().id()==b.id
                     && (c.kind()==com.ktkps.tobattle.core.BattleChange.Kind.CARD_POSITIONED
                     || c.kind()==com.ktkps.tobattle.core.BattleChange.Kind.CARD_MOVED));
-            if(!transition){if(b.owner==Owner.ANIMATED)b.afterAnimation=null;else settle(b.id);}
+            var identity=model.cards().get(b.id);
+            if(!transition && (identity==null || identity.gesture()==null)){
+                if(b.owner==Owner.ANIMATED)b.afterAnimation=null;else settle(b.id);
+            }
         }
     }
     public void acknowledged(long id,boolean applied) {
         var b=bodies.get(id);if(b==null || !b.locallyOwned || b.owner!=Owner.AWAITING_RESULT)return;
-        if(!applied)cancel(id);
+        if(!applied)cancel(id,true);
         else b.locallyOwned=false; // Keep the rest pose until the display cursor reaches the accepted change.
     }
     public void displayedPosition(long id) {
@@ -324,17 +332,26 @@ public final class TableMovement {
         if(b.afterAnimation==Owner.AWAITING_RESULT)b.afterAnimation=null;
     }
     public void cancel() {
+        cancel(true);
+    }
+    public void cancel(boolean returnHand) {
         var b=captured;if(b==null)return;
-        cancel(b.id);
+        cancel(b.id,returnHand);
     }
     public void cancel(long id) {
+        cancel(id,true);
+    }
+    private void cancel(long id,boolean returnHand) {
         var b=bodies.get(id);if(b==null || !b.locallyOwned)return;
         // CANCEL with generation zero is sent after CLAIM on the same ordered connection.
         try {transmit(b,SceneProtocol.Operation.CANCEL);}
-        finally {settle(b.id);}
+        finally {
+            if(returnHand && !b.bounded)model.returnHandGesture(b.id,b.gesture);
+            settle(b.id);
+        }
     }
     public void reset() {
-        for(var b:bodies.values())if(b.locallyOwned)cancel(b.id);
+        for(var b:bodies.values())if(b.locallyOwned)cancel(b.id,false);
         for(var b:bodies.values())settle(b.id);
     }
     public void collect(Set<Long> retained) {bodies.entrySet().removeIf(e -> !retained.contains(e.getKey()) && e.getValue().owner==Owner.LAYOUT);}

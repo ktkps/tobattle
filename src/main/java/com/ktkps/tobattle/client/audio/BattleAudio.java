@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 
 /** Session-owned sound palette, voice lifetime and overlap limits. No rules, animation clock or drawing. */
 public final class BattleAudio {
-    public enum Cue { OWN_TURN, ENEMY_TURN, DRAW, PLAY, BURN, DESTROY, ATTACK, DAMAGE, HEAL, VICTORY, DEFEAT, CLICK, TIMER }
+    public enum Cue { OWN_TURN, ENEMY_TURN, DRAW, PLAY, RETURN, BURN, DESTROY, ATTACK, DAMAGE, HEAL, VICTORY, DEFEAT, CLICK, TIMER }
     private final EnumMap<Cue,Long> lastPlayed=new EnumMap<>(Cue.class);
     private final List<SoundInstance> voices=new ArrayList<>();
     private int timerSecond=-1;
@@ -27,7 +27,7 @@ public final class BattleAudio {
             SoundEvent sound=switch(cue){
                 case OWN_TURN -> SoundEvents.NOTE_BLOCK_CHIME.value();
                 case ENEMY_TURN -> SoundEvents.NOTE_BLOCK_BASS.value();
-                case DRAW, PLAY -> SoundEvents.BOOK_PAGE_TURN;
+                case DRAW, PLAY, RETURN -> SoundEvents.BOOK_PAGE_TURN;
                 case BURN -> SoundEvents.FIRECHARGE_USE;
                 case DESTROY -> SoundEvents.ITEM_BREAK;
                 case ATTACK -> SoundEvents.PLAYER_ATTACK_SWEEP;
@@ -39,6 +39,7 @@ public final class BattleAudio {
             };
             float pitch=switch(cue){
                 case OWN_TURN, HEAL -> 1.15f;
+                case RETURN -> 1.3f;
                 case ENEMY_TURN, BURN, DEFEAT -> .8f;
                 case TIMER -> 1.5f+Math.max(0,15-timerSecond)*.035f;
                 default -> 1;

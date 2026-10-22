@@ -19,6 +19,7 @@ public final class BattleAnimator {
         public final TableMovement.Body motion;
         public long stackOrder;
         public float width = 72, height = 100, burn, dissolve, flash, numberLife;
+        public float flip=1,scale=1;
         public int healthDelta;
         public boolean retired, inFlight;
         private Card(long id, ClientBattleState.CardObject identity, TableMovement.Body motion) {
@@ -86,6 +87,7 @@ public final class BattleAnimator {
             for (var card : cards.values()) {
                 movement.endAnimation(card.id); card.burn = card.dissolve = card.flash = card.numberLife = 0;
                 card.inFlight = false;
+                card.flip=card.scale=1;
             }
         }
     }
@@ -186,7 +188,8 @@ public final class BattleAnimator {
         }
         double seconds = switch (change.kind()) {
             case CARD_MOVED -> change.card().after() == null || change.card().after().zone() == Battle.Zone.VOID ? .25
-                    : change.card().after().zone() == Battle.Zone.ASH ? BurnTrail.DURATION : .28;
+                    : change.card().after().zone() == Battle.Zone.ASH ? BurnTrail.DURATION
+                    : closedPileDraw(change)? .54 : change.card().after().zone()==Battle.Zone.PLAY_AREA?.32:.28;
             case DAMAGE_APPLIED, HEALTH_RESTORED, CARD_CHANGED -> .22;
             case FATIGUE -> .24;
             case CARD_CREATED -> change.card().before() == null && change.card().after() != null
@@ -274,6 +277,9 @@ public final class BattleAnimator {
         boolean burn = moved && destination == Battle.Zone.ASH;
         boolean destroy = moved && (destination == null || destination == Battle.Zone.VOID);
         boolean appear = change.kind() == BattleChange.Kind.CARD_CREATED && seconds > 0;
+        boolean draw=closedPileDraw(change);
+        boolean play=moved && destination==Battle.Zone.PLAY_AREA;
+        boolean revealPlay=play && delta.before()!=null && delta.before().face()==null && delta.after().face()!=null;
         return new AnimationPlan.Effect() {
             private Card card;
             private BoardGeometry.Pose from;
@@ -304,6 +310,7 @@ public final class BattleAnimator {
                     else if(destination==Battle.Zone.PLAY_AREA)audio.accept(Cue.PLAY);
                     else if(destination==Battle.Zone.HAND && delta.before()!=null && delta.before().zone()==Battle.Zone.DRAW)audio.accept(Cue.DRAW);
                     card.inFlight = true; movement.animate(card.id);
+                    if(draw || revealPlay)card.flip=0;
                     if (burn) movement.clampForBurn(card.id);
                     from = card.motion.pose();
                 }
@@ -332,20 +339,64 @@ public final class BattleAnimator {
                 else if (appear) card.dissolve = (float)(1 - progress);
                 else if (moved && delta.after() != null) {
                     movement.animationPose(card.id, from, arrangement.canonical(arrangement.target(delta.after())), ease(progress));
+                    if(draw){
+                        double arc=Math.sin(progress*Math.PI)*8*(card.shown().controller().equals(viewer)?-1:1)*(arrangement.reversed()?-1:1);
+                        movement.animationOffset(card.id,0,arc);
+                    }
+                    if(draw || revealPlay){
+                        double t=Math.clamp((progress-.16)/.64,0,1);card.flip=(float)(t*t*(3-2*t));
+                    }
+                    if(play)card.scale=1+(float)Math.sin(progress*Math.PI)*.075f;
                 } else if (seconds > 0 && change.kind()!=BattleChange.Kind.DAMAGE_APPLIED) card.flash = (float)(1 - progress);
             }
             @Override public void finish() {
                 model.finishDisplay(change);
                 if (card == null) return;
-                if (moved) { card.inFlight = false; movement.endAnimation(card.id); }
+                if (moved) { card.inFlight = false;card.flip=card.scale=1; movement.endAnimation(card.id); }
                 if (appear) { card.dissolve = 0; movement.endAnimation(card.id); }
                 if (burn || destroy) { card.retired = true; card.burn = card.dissolve = 0; }
                 card.flash = 0;
             }
             @Override public void cancel() {
-                if (card != null && (moved || appear)) movement.endAnimation(card.id);
+                if (card != null && (moved || appear)){card.flip=card.scale=1;movement.endAnimation(card.id);}
             }
         };
+    }
+    private static boolean closedPileDraw(BattleChange change) {
+        var delta=change.card();
+        return change.kind()==BattleChange.Kind.CARD_MOVED && delta!=null && delta.before()!=null && delta.after()!=null
+                && (delta.before().zone()==Battle.Zone.DRAW || delta.before().zone()==Battle.Zone.DISCARD) && delta.after().zone()==Battle.Zone.HAND;
+    }
+    private void enqueueReturns() {
+        var pending=model.takeReturns();if(pending.isEmpty())return;
+        var before=tail==null?List.<AnimationPlan.Node>of():List.of(tail);
+        var ends=new ArrayList<AnimationPlan.Node>();
+        pending.forEach((id,gesture) -> ends.add(plan.add(Set.of(id),.32,before,new AnimationPlan.Effect(){
+            private Card card;
+            private BoardGeometry.Pose from;
+            @Override public void enter(){
+                var identity=model.cards().get(id);
+                if(identity==null || identity.gesture()==null || !identity.gesture().correlation().equals(gesture.correlation())
+                        || identity.confirmed()==null || identity.confirmed().zone()!=Battle.Zone.HAND
+                        || identity.displayed()==null || identity.displayed().zone()!=Battle.Zone.HAND)return;
+                card=object(id);card.retired=false;card.inFlight=true;card.flip=1;
+                from=card.motion.pose();movement.animate(id);raise(id);audio.accept(Cue.RETURN);
+            }
+            @Override public void sample(double progress){
+                if(card==null)return;
+                movement.animationPose(id,from,arrangement.canonical(arrangement.target(card.shown())),ease(progress));
+                movement.animationOffset(id,0,Math.sin(progress*Math.PI)*3*(arrangement.reversed()?-1:1));
+            }
+            @Override public void finish(){
+                if(card!=null){card.inFlight=false;movement.endAnimation(id);}
+                model.finishReturn(id,gesture.correlation());
+            }
+            @Override public void cancel(){
+                if(card!=null){card.inFlight=false;movement.endAnimation(id);}
+                model.finishReturn(id,gesture.correlation());
+            }
+        })));
+        tail=plan.add(Set.of(),0,ends,new AnimationPlan.Effect(){});
     }
     private static double ease(double value) { return 1 - Math.pow(1 - value, 3); }
     private void reconcile(Battle.View snapshot) {
@@ -366,6 +417,7 @@ public final class BattleAnimator {
     }
     public double advance(BattleLayout layout) {
         arrangement.resize(layout); movement.project(layout, arrangement.reversed());
+        enqueueReturns();
         long now = System.nanoTime(); double dt = clock == 0 ? 0 : Math.max(0, (now - clock) / 1e9); clock = now;
         impacts.replaceAll((id,impact) -> new DamageImpact(impact.sequence(),impact.card(),impact.pose(),impact.amount(),impact.fatal(),impact.age()+(float)dt));
         impacts.values().removeIf(impact -> impact.age()>=DamageImpact.DURATION);

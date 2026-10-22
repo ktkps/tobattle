@@ -76,6 +76,7 @@ public final class BattleInteraction {
         if(held!=0 || card==null || !activeFrame() || frame.layout()!=motionLayout || !connection.movementReady())return false;
         var snapshot=connection.state().view();var current=connection.state().cards().get(id);
         if(current==null || current.confirmed()==null || current.confirmed().zone()!=card.shown().zone())return false;
+        if(card.shown().zone()==Battle.Zone.HAND && current.gesture()!=null)return false;
         if(card.shown().zone()==Battle.Zone.HAND && (!card.shown().controller().equals(viewer)
                 || !snapshot.activePlayer().equals(viewer) || snapshot.stage()!=Battle.Stage.ACTIVE || choice()!=null))return false;
         if(card.shown().zone()!=Battle.Zone.PLAY_AREA && card.shown().zone()!=Battle.Zone.HAND)return false;
@@ -92,7 +93,7 @@ public final class BattleInteraction {
         if (held == 0) return;
         move(x, y);
         var card = held; boolean wasMoved = moved; held = 0; moved = false;
-        if (!wasMoved) { motion.cancel();selectCard(card); return; }
+        if (!wasMoved) { motion.cancel(false);selectCard(card); return; }
         motion.release();
     }
     private void resolveDrop(long id,com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
@@ -114,12 +115,16 @@ public final class BattleInteraction {
     private void sendDrop(BattleProtocol.Action action,long card,com.ktkps.tobattle.core.BoardGeometry.Pose pose,com.ktkps.tobattle.network.SceneProtocol.Lease lease){
         try{
             var sent=connection.send(action,card,pose,null,List.of(),false,lease);
+            if(action==BattleProtocol.Action.PLAY)connection.state().submitHandGesture(card,sent.request(),viewer);
             request=sent.request();awaiting=card;feedback="";
         }catch(IllegalStateException failure){feedback=failure.getMessage();motion.cancel(card);}
     }
     public void cancelGesture() {
+        cancelGesture(true);
+    }
+    public void cancelGesture(boolean returnHand) {
         held=0;moved=false;
-        motion.cancel();
+        motion.cancel(returnHand);
     }
     private static String refusal(String reason) {
         return switch (reason) {
