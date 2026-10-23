@@ -7,13 +7,13 @@ import java.util.Objects;
 
 /** Presentation of one committed delta. Contains no card state, rules or rendering resources. */
 public record CardStateTransition(Kind kind, Tone tone, float progress) {
-    public enum Kind { STATS, DAMAGE, HEAL, TRANSFORM, HERO_ARRIVAL, DEPARTURE }
+    public enum Kind { STATS, DAMAGE, HEAL, TRANSFORM, HERO_ARRIVAL, DEPARTURE, UPGRADE }
     public enum Tone { BOOST, WEAKEN, MIXED, NEUTRAL }
     public CardStateTransition sample(double value) { return new CardStateTransition(kind,tone,(float)Math.clamp(value,0,1)); }
     public double duration() {
         return switch(kind) {
             case STATS -> .42; case DAMAGE -> .22; case HEAL -> .5;
-            case TRANSFORM -> .56; case HERO_ARRIVAL -> .48; case DEPARTURE -> .4;
+            case TRANSFORM -> .56; case HERO_ARRIVAL -> .48; case DEPARTURE -> .4; case UPGRADE -> .58;
         };
     }
     public static CardStateTransition start(BattleChange change) {

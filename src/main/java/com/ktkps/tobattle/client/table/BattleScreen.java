@@ -122,10 +122,11 @@ public final class BattleScreen extends Screen {
     private void drawCard(GuiGraphics g, BattleFrame.Card card, float layer) {
         String name = participantName(card.shown().controller());
         BattleCardRenderer.render(g, font, card, frame.candidate(card.id()), frame.selectedCard(card.id()), layer, name, !card.shown().controller().equals(frame.viewer()));
-        float detail=BattleUiTheme.OBJECT_SPAN/Math.max(1,frame.objects().size());
+        float detail=BattleUiTheme.OBJECT_SPAN/Math.max(1,frame.drawOrder().size());
         attackMarker(g,card,layer+Math.min(1,detail*.1f));
         try(var guiPose1=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, layer+Math.min(2,detail*.2f));
         CardStateEffectRenderer.render(g,font,card);
+        SlotTokenRenderer.buildingOwner(g,card,frame.viewer());
         if(card.selectionOrder()>0)label(g,Integer.toString(card.selectionOrder()),card.x(),card.y(),0xFFFFCF77);
         g.flush(); }
     }

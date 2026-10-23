@@ -61,6 +61,8 @@ public final class TableMovement {
     public void arrangeTokens(){
         for(var entry:model.tokens().entrySet()){
             long id=entry.getKey();var token=entry.getValue();var shown=token.displayed();
+            var animated=bodies.get(id);
+            if(animated!=null && animated.owner==Owner.ANIMATED){animated.tokenEpoch=token.displayEpoch();continue;}
             if(shown==null || !shown.available()){
                 var body=bodies.get(id);
                 if(model.motion(id)==null && body!=null && body.owner!=Owner.LAYOUT){cancel(id,false);settle(id);}continue;
@@ -230,7 +232,9 @@ public final class TableMovement {
         if(update.status()==SceneProtocol.Status.RESTORED){
             if(!SlotTokens.isToken(b.id) || update.generation()<b.generation || b.locallyOwned)return;
             model.tokenPose(b.id,update.state().pose(),update.generation());
-            b.generation=update.generation();b.sequence=update.sequence();settle(b.id);return;
+            b.generation=update.generation();b.sequence=update.sequence();
+            if(b.owner==Owner.ANIMATED){b.afterAnimation=null;b.samples.clear();return;}
+            settle(b.id);return;
         }
         if(update.status()==SceneProtocol.Status.DENIED) {
             if(b.locallyOwned && update.gesture().equals(b.gesture)){
@@ -249,6 +253,7 @@ public final class TableMovement {
         if(update.status()==SceneProtocol.Status.SETTLED){
             if(!SlotTokens.isToken(b.id) || update.generation()!=b.generation)return;
             model.tokenPose(b.id,mine?b.pose():update.state().pose(),update.generation());
+            if(b.owner==Owner.ANIMATED){b.afterAnimation=null;b.samples.clear();return;}
             settle(b.id);return;
         }
         if(update.status()==SceneProtocol.Status.REVOKED || update.status()==SceneProtocol.Status.ENDED) {

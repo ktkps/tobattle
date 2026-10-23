@@ -12,6 +12,7 @@ import java.util.UUID;
 public final class SlotTokenRenderer {
     private SlotTokenRenderer(){}
     public static void render(GuiGraphics g,Font font,BattleFrame.Token token,UUID viewer,boolean held){
+        if(token.opacity()<=.01f)return;
         var shape=token.geometry();var shown=token.shown();boolean own=viewer.equals(shown.participant());
         boolean building=shown.kind()!=Battle.SlotKind.CREATURE,shared=shown.kind()==Battle.SlotKind.SHARED_BUILDING;
         int body=shared?0x497C9A:building?(own?0x8E24AA:0x512DA8):(own?0xD4AF37:0x8B0000);
@@ -21,6 +22,7 @@ public final class SlotTokenRenderer {
         int icon=shared?0xDBF5FF:building?0xE1BEE7:own?0xFFD54F:0xFFCDD2;
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
+            RenderSystem.setShaderColor(1,1,1,token.opacity());
             g.pose().translate(shape.x(),shape.y(),token.layer());
             float scale=shape.width()/22;
             try(var shadow=GuiRenderScope.pose(g)){
@@ -46,6 +48,21 @@ public final class SlotTokenRenderer {
                 String text=Integer.toString(shown.units());g.pose().translate(0,10,1);
                 g.drawString(font,text,-font.width(text)/2,0,0xFFFFE9B7,true);
             }
+            g.flush();
+        }
+    }
+    /** The shared slot stays empty while occupied; its card carries the shared rim and owner's colour. */
+    public static void buildingOwner(GuiGraphics g,BattleFrame.Card card,UUID viewer){
+        if(card.shown().zone()!=Battle.Zone.PLAY_AREA || card.shown().slot()==null
+                || card.shown().slot().kind()!=Battle.SlotKind.SHARED_BUILDING || card.burn()>0 || card.dissolve()>0)return;
+        boolean own=viewer.equals(card.shown().controller());
+        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+            RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
+            g.pose().translate(card.x(),card.y(),0);
+            g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(card.angle()+(own?0:180))));
+            g.pose().translate(0,-card.height()/2-5,0);
+            disc(g,6,0xFF182D3B);disc(g,5,0xFF9BCDE2);disc(g,3.6f,own?0xFFD4AF37:0xFFB13C45);
+            g.fill(-1,-2,2,2,0xFFF3E5D5);g.flush();
         }
     }
     private static void disc(GuiGraphics g,float radius,int color){

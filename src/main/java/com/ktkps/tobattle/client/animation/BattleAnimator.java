@@ -39,11 +39,13 @@ public final class BattleAnimator {
     private final ClientBattleState model;
     private final TableMovement movement;
     private final CardArrangement arrangement;
+    private final SlotTokenAnimations slotTokens;
     private final UUID viewer;
     private final AnimationPlan plan = new AnimationPlan();
     private final Map<Long, Card> cards = new LinkedHashMap<>();
     private final Map<Long, Attack> attacks = new HashMap<>();
     private final Map<Long, Long> plannedAttacks = new HashMap<>();
+    private final Map<Long,Long> plannedAbsorptions=new HashMap<>();
     private final Set<Batch> batches = new HashSet<>();
     private final Map<Long,DamageImpact> impacts=new LinkedHashMap<>();
     private final Map<Long,BurnTrail> burns=new LinkedHashMap<>();
@@ -58,11 +60,13 @@ public final class BattleAnimator {
     public BattleAnimator(ClientBattleState model, UUID viewer, TableMovement movement, CardArrangement arrangement,
                           java.util.function.Consumer<Cue> audio) {
         this.model = model; this.viewer = viewer; this.movement = movement; this.arrangement = arrangement;
+        this.slotTokens=new SlotTokenAnimations(model,movement,arrangement);
         this.audio=audio;
     }
     public UUID viewer() { return viewer; }
     public Battle.View view() { return model.displayedView(); }
     public TableMovement movement() { return movement; }
+    public Map<Long,SlotTokenAnimations.Visual> tokenVisuals(){return slotTokens.visuals();}
     public Collection<Card> cards() { return Collections.unmodifiableCollection(cards.values()); }
     public Card card(long id) { return cards.get(id); }
     public boolean busy() { return plan.busy(); }
@@ -82,7 +86,7 @@ public final class BattleAnimator {
     private void cancelPlan() {
         try { plan.cancel(); }
         finally {
-            tail = null; turnTransition=null;result=null;announceResult=false; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear(); batches.forEach(Batch::release); batches.clear();
+            tail = null; turnTransition=null;result=null;announceResult=false; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear();plannedAbsorptions.clear();slotTokens.clear(); batches.forEach(Batch::release); batches.clear();
             for (var card : cards.values()) {
                 movement.endAnimation(card.id); card.burn = card.dissolve = 0;card.transition=null;
                 card.inFlight = false;
@@ -172,6 +176,12 @@ public final class BattleAnimator {
         return windows;
     }
     private AnimationPlan.Node add(BattleChange change, List<AnimationPlan.Node> dependencies) {
+        if(change.kind()==BattleChange.Kind.BUILDING_UPGRADED && change.source()!=null)
+            plannedAbsorptions.put(change.source().id(),change.card().id());
+        if(change.kind()==BattleChange.Kind.CARD_MOVED && change.cause().equals("BUILDING_ABSORBED")){
+            var target=plannedAbsorptions.remove(change.card().id());
+            if(target!=null)return plan.add(Set.of(change.card().id(),target),.58,dependencies,absorb(change,target));
+        }
         var trace = change.action();
         if (trace != null && trace.kind() == BattleChange.ActionKind.ATTACK
                 && (change.kind() == BattleChange.Kind.ACTION_STARTED || change.kind() == BattleChange.Kind.ACTION_FINISHED)) {
@@ -198,7 +208,50 @@ public final class BattleAnimator {
         };
         var transition=CardStateTransition.start(change);
         if(transition!=null)seconds=Math.max(seconds,transition.duration());
-        return plan.add(change.card() == null ? Set.of() : Set.of(change.card().id()), seconds, dependencies, change(change, seconds));
+        var slots=slotTokens.transition(change);
+        var effect=change(change,seconds);
+        AnimationPlan.Effect composed=slots==null?effect:new AnimationPlan.Effect(){
+            @Override public void enter(){slots.before();effect.enter();slots.changed();}
+            @Override public void sample(double progress){effect.sample(progress);}
+            @Override public void finish(){effect.finish();slots.changed();}
+            @Override public void cancel(){try{effect.cancel();}finally{slots.cancel();}}
+        };
+        var node=plan.add(change.card() == null ? Set.of() : Set.of(change.card().id()), seconds, dependencies,composed);
+        return slots==null?node:plan.add(change.card()==null?Set.of():Set.of(change.card().id()),.36,List.of(node),slots);
+    }
+    private AnimationPlan.Effect absorb(BattleChange change,long targetId){
+        return new AnimationPlan.Effect(){
+            private Card copy,target;
+            private BoardGeometry.Pose from,to;
+            @Override public void enter(){
+                model.beginDisplay(change);
+                copy=object(change.card().id());target=object(targetId);
+                if(copy.shown()==null || target.shown()==null){copy=null;target=null;return;}
+                if(!copy.motion.placed())movement.seed(copy.id,arrangement.origin(copy.shown()));
+                if(!target.motion.placed())movement.seed(target.id,arrangement.target(target.shown()));
+                from=copy.motion.visualPose();to=target.motion.visualPose();
+                copy.retired=false;copy.inFlight=true;
+                movement.animate(copy.id);movement.animate(target.id);raise(copy.id);audio.accept(Cue.PLAY);
+                target.transition=new CardStateTransition(CardStateTransition.Kind.UPGRADE,CardStateTransition.Tone.BOOST,0);
+            }
+            @Override public void sample(double progress){
+                if(copy==null)return;
+                double p=Math.clamp((progress-.12)/.78,0,1),smooth=p*p*(3-2*p);
+                movement.animationPose(copy.id,from,to,smooth);
+                movement.animationOffset(copy.id,0,-Math.sin(p*Math.PI)*7);
+                copy.scale=(float)(1-.96*smooth);copy.dissolve=(float)Math.clamp((progress-.7)/.3,0,1);
+                target.scale=1+(float)Math.sin(Math.clamp((progress-.45)/.55,0,1)*Math.PI)*.09f;
+                target.transition=target.transition.sample(progress);
+            }
+            @Override public void finish(){
+                model.finishDisplay(change);
+                if(copy!=null){copy.retired=true;audio.accept(Cue.BOOST);}cancel();
+            }
+            @Override public void cancel(){
+                if(copy!=null){copy.inFlight=false;copy.scale=1;copy.dissolve=0;movement.endAnimation(copy.id);}
+                if(target!=null){target.scale=1;target.transition=null;movement.endAnimation(target.id);}
+            }
+        };
     }
     private AnimationPlan.Effect returnAttacks() {
         return new AnimationPlan.Effect() {

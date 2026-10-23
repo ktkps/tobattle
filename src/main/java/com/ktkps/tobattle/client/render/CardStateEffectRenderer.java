@@ -15,7 +15,7 @@ public final class CardStateEffectRenderer {
         if(alpha<.025f)return;
         int rgb=switch(effect.kind()){
             case HEAL -> 0x89EDAE; case TRANSFORM -> 0xD5A6FF;
-            case HERO_ARRIVAL -> 0xFFE5A0; case DEPARTURE -> 0xAD9DC4;
+            case HERO_ARRIVAL -> 0xFFE5A0; case DEPARTURE -> 0xAD9DC4; case UPGRADE -> 0xD6A5F5;
             default -> switch(effect.tone()) {case BOOST -> 0x9BE7BD;case WEAKEN -> 0xE49AA8;default -> 0xC3B3EB;};
         };
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){

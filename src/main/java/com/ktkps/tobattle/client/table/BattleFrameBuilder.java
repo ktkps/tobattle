@@ -62,16 +62,23 @@ public final class BattleFrameBuilder {
         long held=input.held();
         var movement=animator.movement();
         Map<Long,BattleFrame.Token> tokenFrames=new LinkedHashMap<>();
+        Map<Long,com.ktkps.tobattle.scene.SlotTokens.Token> shownTokens=new LinkedHashMap<>();
         for(var entry:model.tokens().entrySet()){
             var token=entry.getValue().displayed();if(token==null || !token.available())continue;
-            var body=movement.body(entry.getKey());float diameter=(float)(2*com.ktkps.tobattle.scene.SceneMotion.TOKEN_RADIUS*layout.boardScale);
-            tokenFrames.put(entry.getKey(),new BattleFrame.Token(token,new BattleFrame.Geometry(body.x(),body.y(),body.angle(),diameter,diameter),0));
+            shownTokens.put(entry.getKey(),token);
+        }
+        var tokenVisuals=animator.tokenVisuals();tokenVisuals.forEach((id,visual) -> shownTokens.put(id,visual.shown()));
+        for(var entry:shownTokens.entrySet()){
+            var visual=tokenVisuals.get(entry.getKey());
+            var body=movement.body(entry.getKey());float diameter=(float)(2*com.ktkps.tobattle.scene.SceneMotion.TOKEN_RADIUS*layout.boardScale)*(visual==null?1:visual.scale());
+            tokenFrames.put(entry.getKey(),new BattleFrame.Token(entry.getValue(),new BattleFrame.Geometry(body.x(),body.y(),body.angle(),diameter,diameter),0,
+                    visual==null?1:visual.opacity(),visual!=null));
         }
         List<Long> order=new ArrayList<>();visible.forEach(card -> order.add(card.id));order.addAll(tokenFrames.keySet());
         final long top=hovered;
         order.sort(Comparator.comparingInt((Long id) -> {
             if(id==held)return 50;
-            var card=copied.get(id);if(card==null)return 20;
+            var card=copied.get(id);if(card==null)return tokenFrames.get(id).animated()?40:20;
             if(card.inFlight())return 40;if(id==top)return 35;
             return card.shown().zone()==Battle.Zone.HAND?(card.shown().controller().equals(viewer)?30:10):20;
         }).thenComparingLong(id -> {
@@ -80,7 +87,7 @@ public final class BattleFrameBuilder {
         List<BattleFrame.Card> objects=new ArrayList<>();
         for(int i=0;i<order.size();i++){
             long id=order.get(i);float layer=BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,order.size());
-            if(id<0){var token=tokenFrames.get(id);tokenFrames.put(id,new BattleFrame.Token(token.shown(),token.geometry(),layer));continue;}
+            if(id<0){var token=tokenFrames.get(id);tokenFrames.put(id,new BattleFrame.Token(token.shown(),token.geometry(),layer,token.opacity(),token.animated()));continue;}
             var old=copied.get(id);
             var card=new BattleFrame.Card(old.id(),old.shown(),old.presentationBefore(),old.transition(),old.geometry(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.stackOrder(),old.inFlight(),
                     layer,old.marker(),old.candidate(),old.selected(),old.selectionOrder());

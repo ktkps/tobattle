@@ -28,8 +28,8 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     public record Geometry(float x,float y,float angle,float width,float height) {
         public boolean hit(float px,float py) {return BattleLayout.hit(px,py,x,y,angle,width,height);}
     }
-    public record Token(SlotTokens.Token shown,Geometry geometry,float layer){
-        public boolean hit(float x,float y){double dx=x-geometry.x(),dy=y-geometry.y();return dx*dx+dy*dy<=geometry.width()*geometry.width()/4;}
+    public record Token(SlotTokens.Token shown,Geometry geometry,float layer,float opacity,boolean animated){
+        public boolean hit(float x,float y){double dx=x-geometry.x(),dy=y-geometry.y();return opacity>.1f && dx*dx+dy*dy<=geometry.width()*geometry.width()/4;}
     }
     public record Card(long id, Battle.CardView shown, Battle.CardView presentationBefore,CardStateTransition transition,
                        Geometry geometry, float flip,boolean awaitingChoice,float burn,float dissolve,
