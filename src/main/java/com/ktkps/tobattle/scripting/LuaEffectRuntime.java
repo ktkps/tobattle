@@ -59,10 +59,18 @@ public final class LuaEffectRuntime implements EffectRuntime {
     }
     private static void metadata(LuaValue module) {
         if (!module.istable()) return;
-        fields(module.checktable(), "run", "state", "parameters", "handlers", "conditions", "api_version", "requires");
+        fields(module.checktable(), "run", "state", "parameters", "handlers", "conditions", "api_version", "requires", "continuous_zones");
+        continuousZones(module);
         if (!module.get("api_version").isnil() && integer(module.get("api_version")) != API_VERSION)
             throw new LuaError("Unsupported author API version");
         if (!module.get("requires").isnil()) fields(module.get("requires").checktable(), "programs", "definitions");
+    }
+    private static Set<Battle.Zone> continuousZones(LuaValue module){
+        var declared=zones(module.istable()?module.get("continuous_zones"):LuaValue.NIL,
+                Set.of(Battle.Zone.PLAY_AREA,Battle.Zone.HAND,Battle.Zone.DRAW));
+        if(!Set.of(Battle.Zone.PLAY_AREA,Battle.Zone.HAND,Battle.Zone.DRAW).containsAll(declared))
+            throw new LuaError("continuous_zones must be play_area/hand/draw");
+        return declared;
     }
     private static void validateDependencies(BattleContent.Program program, BattleContent content) {
         var globals = sandbox(new Work(), new UUID(0, 0));
@@ -142,6 +150,8 @@ public final class LuaEffectRuntime implements EffectRuntime {
         Globals globals = sandbox(work, context.battle());
         try {
             LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
+            var active=continuousZones(entry);
+            if(context.objects().stream().noneMatch(card -> card.id()==context.source() && active.contains(card.zone())))return List.of();
             LuaTable result = entryFunction(entry).call(input(entry, context)).checktable();
             int length = denseLength(result);
             List<Continuous> modifiers = new ArrayList<>(length);

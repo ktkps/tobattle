@@ -1,4 +1,6 @@
-return function(context)
+return {
+continuous_zones = { "play_area" },
+run = function(context)
     local scope = context.data["tobattle:scope"]
     if scope ~= "allies" and scope ~= "enemies" and scope ~= "all" then
         error("Tower needs scope: allies, enemies or all")
@@ -32,3 +34,4 @@ return function(context)
     end
     return effects
 end
+}

@@ -22,6 +22,9 @@ final class BattleModifiers {
     private final Work work;
     private final BiConsumer<Card, Map<String, Object>> changed;
     private final Map<String, ProgramData.Field> fields = new LinkedHashMap<>();
+    /** Execution-local reuse of pure programs, only when every exposed input is identical. */
+    private record ContinuousResult(BattleContent.Program program,Context context,List<Continuous> effects){}
+    private final Map<Long,ContinuousResult> continuousResults=new HashMap<>();
 
     BattleModifiers(UUID battle, BattleState state, BattleContent content, EffectRuntime runtime, Work work,
                     BiConsumer<Card, Map<String, Object>> changed) {
@@ -164,8 +167,14 @@ final class BattleModifiers {
                     state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, source.controller,source.definition.continuousAccess()),
                     state.programs.read(source.id, source.form, content.programs().get(resource), runtime, work));
             try {
+                var program=content.programs().get(resource);
+                var cached=continuousResults.get(source.id);
+                if(cached==null || !cached.program().equals(program) || !cached.context().equals(context)){
+                    cached=new ContinuousResult(program,context,runtime.continuous(program,context,work));
+                    continuousResults.put(source.id,cached);
+                }
                 for(int layer=1;layer<=(source.type()==CardDefinition.Type.BUILDING?source.buildingLevel:1);layer++)
-                for (var effect : runtime.continuous(content.programs().get(resource), context, work)) {
+                for (var effect : cached.effects()) {
                     work.step(); var target = requireCard(effect.target());
                     if (effect.sourceZones().isEmpty() || !available.containsAll(effect.sourceZones())) throw new IllegalArgumentException("Continuous source zones must be play_area/hand/draw");
                     if (!active(source, effect.sourceZones()) || !eligible(target, effect.property())) continue;

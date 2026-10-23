@@ -1,4 +1,6 @@
-return function(context)
+return {
+continuous_zones = { "play_area" },
+run = function(context)
     local effects = {}
     for _, object in ipairs(context.objects) do
         if object.zone == "play_area" and object.controller == context.actor
@@ -9,3 +11,4 @@ return function(context)
     end
     return effects
 end
+}
