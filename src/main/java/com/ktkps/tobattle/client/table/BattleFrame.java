@@ -17,7 +17,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
                           boolean available, String feedback, float secondsRemaining, TurnTransition turnTransition,BattleResult result,
                           Battle.ChoiceView choice, boolean boardChoice, List<Integer> selected, boolean canConfirm,
                           List<BattleHistory.Entry> history,List<DamageImpact> impacts,List<BurnTrail> burns,
-                          Map<UUID,String> names, float mouseX,float mouseY,long timeNanos) {
+                          Map<UUID,String> names, float mouseX,float mouseY,long timeNanos,com.ktkps.tobattle.client.animation.OpeningPresentation opening,boolean canOpening) {
     public BattleFrame {
         cards=Map.copyOf(cards);tokens=Map.copyOf(tokens);drawOrder=List.copyOf(drawOrder); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
         selected=List.copyOf(selected); history=List.copyOf(history);impacts=List.copyOf(impacts);burns=List.copyOf(burns);names=Map.copyOf(names);

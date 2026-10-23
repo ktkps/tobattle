@@ -98,11 +98,11 @@ public final class BattleFrameBuilder {
             if(target!=null && tokenFrames.values().stream().anyMatch(t -> t.layer()>target.layer() && t.hit(mouseX,mouseY)))hovered=0;
         }
         var liveCards=copied.values().stream().map(BattleFrame.Card::shown).toList();
-        var view=header==null?null:new Battle.View(header.id(),header.revision(),header.stage(),header.turn(),header.activePlayer(),header.hero(),header.reversed(),header.winner(),header.draw(),header.resources(),liveCards,header.choice(),header.opponentResources());
+        var view=header==null?null:new Battle.View(header.id(),header.revision(),header.stage(),header.turn(),header.activePlayer(),header.hero(),header.reversed(),header.winner(),header.draw(),header.resources(),liveCards,header.choice(),header.opponentResources(),header.opening());
         Map<UUID,String> names=new LinkedHashMap<>();
         if(model.sessionInfo()!=null)model.sessionInfo().participants().forEach(person -> names.put(person.id(),person.name()));
         return new BattleFrame(viewer,view,layout,copied,tokenFrames,order,objects,animator.hand(true).stream().map(card -> card.id).toList(),handRegion,hovered,
                 held,input.dragging(),animator.busy(),input.ready(),input.canSurrender(),model.available(),input.feedback(),model.secondsRemaining(),animator.turnTransition(),animator.result(),
-                input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),animator.impacts(),animator.burns(),names,mouseX,mouseY,System.nanoTime());
+                input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),animator.impacts(),animator.burns(),names,mouseX,mouseY,System.nanoTime(),animator.opening(),input.canOpening());
     }
 }

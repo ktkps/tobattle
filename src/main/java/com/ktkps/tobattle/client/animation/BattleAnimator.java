@@ -40,6 +40,7 @@ public final class BattleAnimator {
     private final TableMovement movement;
     private final CardArrangement arrangement;
     private final SlotTokenAnimations slotTokens;
+    private final OpeningAnimator opening;
     private final UUID viewer;
     private final AnimationPlan plan = new AnimationPlan();
     private final Map<Long, Card> cards = new LinkedHashMap<>();
@@ -61,12 +62,14 @@ public final class BattleAnimator {
                           java.util.function.Consumer<Cue> audio) {
         this.model = model; this.viewer = viewer; this.movement = movement; this.arrangement = arrangement;
         this.slotTokens=new SlotTokenAnimations(model,movement,arrangement);
+        this.opening=new OpeningAnimator(model,movement,arrangement,() -> hand(true));
         this.audio=audio;
     }
     public UUID viewer() { return viewer; }
     public Battle.View view() { return model.displayedView(); }
     public TableMovement movement() { return movement; }
     public Map<Long,SlotTokenAnimations.Visual> tokenVisuals(){return slotTokens.visuals();}
+    public OpeningPresentation opening(){return opening.presentation();}
     public Collection<Card> cards() { return Collections.unmodifiableCollection(cards.values()); }
     public Card card(long id) { return cards.get(id); }
     public boolean busy() { return plan.busy(); }
@@ -86,6 +89,7 @@ public final class BattleAnimator {
     private void cancelPlan() {
         try { plan.cancel(); }
         finally {
+            opening.reset(false);
             tail = null; turnTransition=null;result=null;announceResult=false; impacts.clear();burns.clear(); attacks.clear(); plannedAttacks.clear();plannedAbsorptions.clear();slotTokens.clear(); batches.forEach(Batch::release); batches.clear();
             for (var card : cards.values()) {
                 movement.endAnimation(card.id); card.burn = card.dissolve = 0;card.transition=null;
@@ -97,16 +101,20 @@ public final class BattleAnimator {
     public void clear() { cancelPlan(); cards.clear(); battle = null; clock = 0; }
     public void recover() {
         cancelPlan();
-        if (model.view() != null) { battle = model.view().id(); reconcile(model.view()); }
+        if (model.view() != null) { battle = model.view().id(); reconcile(model.view());opening.reset(model.view().stage()==Battle.Stage.MULLIGAN); }
     }
     public void accept(BattleProtocol.Message message) {
         if (message.kind() == BattleProtocol.Kind.CLOSED) { clear(); return; }
         if (message.snapshot() == null) return;
         var snapshot = message.snapshot(); var changes = model.lastFacts();
+        if(snapshot.stage()==Battle.Stage.MULLIGAN)opening.synchronize(message.session());
         boolean interrupt = changes.stream().anyMatch(change -> change.outcome() != null
                 && Set.of("SURRENDER", "DISCONNECT").contains(change.outcome().reason()));
         if (!snapshot.id().equals(battle) || message.baseline() || interrupt || snapshot.stage() == Battle.Stage.FAULTED) {
+            boolean fresh=!snapshot.id().equals(battle);
             cancelPlan(); battle = snapshot.id(); reconcile(snapshot);
+            opening.reset(snapshot.stage()==Battle.Stage.MULLIGAN);
+            if(fresh && snapshot.stage()==Battle.Stage.MULLIGAN)tail=plan.add(Set.of(),.36,List.of(),opening.transition(null));
             if(interrupt && snapshot.stage()==Battle.Stage.FINISHED)announceResult=true;
             return;
         }
@@ -118,6 +126,8 @@ public final class BattleAnimator {
         for (int index = 0; index < changes.size();) {
             int end = deaths.getOrDefault(index, index);
             var first = changes.get(index);
+            if(end==index && first.kind()==BattleChange.Kind.CARD_MOVED && (first.cause().equals("MULLIGAN_RETURN") || first.cause().equals("MULLIGAN_DRAW")))
+                while(end+1<changes.size() && changes.get(end+1).kind()==first.kind() && changes.get(end+1).cause().equals(first.cause()))end++;
             if (end == index && health(first) && first.group() > 0) {
                 while (end + 1 < changes.size() && health(changes.get(end + 1))
                         && changes.get(end + 1).group() == first.group()) end++;
@@ -176,6 +186,10 @@ public final class BattleAnimator {
         return windows;
     }
     private AnimationPlan.Node add(BattleChange change, List<AnimationPlan.Node> dependencies) {
+        if(change.turn()!=null && change.turn().before()==Battle.Stage.MULLIGAN && change.turn().after()==Battle.Stage.START){
+            var preview=plan.add(Set.of(),.25,dependencies,new AnimationPlan.Effect(){});
+            return plan.add(Set.of(),.85,List.of(preview),opening.transition(change));
+        }
         if(change.kind()==BattleChange.Kind.BUILDING_UPGRADED && change.source()!=null)
             plannedAbsorptions.put(change.source().id(),change.card().id());
         if(change.kind()==BattleChange.Kind.CARD_MOVED && change.cause().equals("BUILDING_ABSORBED")){
@@ -465,6 +479,12 @@ public final class BattleAnimator {
         movement.project(layout, arrangement.reversed());
         for (var card : cards.values()) {
             card.width = layout.cardWidth; card.height = layout.cardHeight;
+            if(opening()!=null && card.shown()!=null && card.shown().controller().equals(viewer)
+                    && (card.shown().zone()==Battle.Zone.HAND || card.inFlight)){
+                float mix=opening().strength();
+                card.width=layout.cardWidth+(layout.openingCardWidth()-layout.cardWidth)*mix;
+                card.height=layout.cardHeight+(layout.openingCardWidth()*200/144-layout.cardHeight)*mix;
+            }
             if (card.shown() == null || card.retired) continue;
             // Layout is subordinate to capture, inertia, waiting, remote movement and mandatory animation.
             movement.layout(card.id, arrangement.target(card.shown()), dt,

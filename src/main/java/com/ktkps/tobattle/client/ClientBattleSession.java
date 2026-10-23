@@ -70,7 +70,7 @@ public final class ClientBattleSession {
             double dt=animator.advance(layout);
             if(interaction.held()!=0 && animator.locked(interaction.held()))interaction.cancelGesture(false);
             interaction.animating(animator.busy());interaction.displayed();
-            int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && !interaction.dragging() && interaction.choice()==null);
+            int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && animator.opening()==null && !interaction.dragging() && interaction.choice()==null);
             interaction.advanceMotion();
             animator.arrange(layout,hover,dt);
             movement.arrangeTokens(dt);

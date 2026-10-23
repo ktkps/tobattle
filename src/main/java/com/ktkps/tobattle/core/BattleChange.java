@@ -11,7 +11,7 @@ public record BattleChange(long sequence, long root, Trace action, long group, K
         CARD_REVEALED, CARD_VISIBILITY_CHANGED, CARD_ENTERED_BOARD, CARD_DRAWN, CARD_BURNED, CARD_DEPARTED, CARD_CHANGED,
         CARD_RECALCULATED, CARD_RETURNED, CARD_POSITIONED, ATTACK_SKIP_CHANGED, WEAPON_WORN,
         HERO_REPLACED, CREATURE_DIED, BUILDING_UPGRADED, DEMOLITION_CHANGED, DAMAGE_APPLIED, HEALTH_RESTORED, RESOURCE_CHANGED,
-        FATIGUE, STAGE_CHANGED, CHOICE_OPENED, CHOICE_CLOSED, BATTLE_FINISHED, EXECUTION_FAILED }
+        FATIGUE, OPENING_READY, STAGE_CHANGED, CHOICE_OPENED, CHOICE_CLOSED, BATTLE_FINISHED, EXECUTION_FAILED }
     public enum ActionKind { PLAY, SACRIFICE, ATTACK, EFFECT }
     public record Trace(long id, long parent, long root, ActionKind kind, UUID actor, long source, long target, long execution) {
         public Trace { if (id <= 0 || parent < 0 || root < 0 || source <= 0 || target < 0 || execution < 0) throw new IllegalArgumentException("Invalid action trace"); Objects.requireNonNull(kind); Objects.requireNonNull(actor); }

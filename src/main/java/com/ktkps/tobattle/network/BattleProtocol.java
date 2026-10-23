@@ -9,11 +9,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Version 32 transport values. Never contains Lua source or an unfiltered kernel transition. */
+/** Version 33 transport values. Never contains Lua source or an unfiltered kernel transition. */
 public final class BattleProtocol {
     public static final UUID NO_BATTLE = new UUID(0, 0);
     private BattleProtocol() {}
-    public enum Action { PLAY, SACRIFICE, END_TURN, SYNC, SURRENDER, ACKNOWLEDGE_RESULT, TOGGLE_ATTACK_SKIP, CHOOSE, REPOSITION, TOGGLE_DEMOLITION }
+    public enum Action { PLAY, SACRIFICE, END_TURN, SYNC, SURRENDER, ACKNOWLEDGE_RESULT, TOGGLE_ATTACK_SKIP, CHOOSE, REPOSITION, TOGGLE_DEMOLITION, MULLIGAN_REPLACE, MULLIGAN_KEEP }
     public enum Result { APPLIED, REFUSED, FAILED, SYNCED }
     public enum Kind { STATE, RECEIPT, CLOSED, UNAVAILABLE }
     public record Request(UUID battle, UUID request, long revision, Action action, long card, BoardGeometry.Pose pose, UUID choice, List<Integer> selected, boolean cancel, SceneProtocol.Lease lease) {

@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 /** Authoritative command boundary. No Minecraft, transport or presentation dependencies. */
 public final class Battle {
     public enum Zone { PLAY_AREA, SACRIFICE_AREA, HAND, DRAW, DISCARD, VOID, ASH }
-    public enum Stage { START, ACTIVE, END_LOCK, ATTACKS, END_EFFECTS, CLEANUP, WAITING, FINISHED, FAULTED }
+    public enum Stage { MULLIGAN, START, ACTIVE, END_LOCK, ATTACKS, END_EFFECTS, CLEANUP, WAITING, FINISHED, FAULTED }
     public enum Status { APPLIED, REFUSED, FAILED }
     public record Participant(UUID id, String hero, List<String> deck) {
         public Participant { Objects.requireNonNull(id); deck = List.copyOf(deck); }
@@ -91,9 +91,10 @@ public final class Battle {
                              boolean cancelable, int timeoutTicks, List<ChoiceOption> options,long source) {
         public ChoiceView { options = List.copyOf(options); }
     }
+    public record Opening(boolean ready,boolean opponentReady,boolean canReplace){}
     public record View(UUID id, long revision, Stage stage, long turn, UUID activePlayer, long hero, boolean reversed,
                        UUID winner, boolean draw, Map<String, Integer> resources, List<CardView> cards, ChoiceView choice,
-                       Map<String, Integer> opponentResources) {
+                       Map<String, Integer> opponentResources,Opening opening) {
         public View { resources = Map.copyOf(resources); cards = List.copyOf(cards); opponentResources = Map.copyOf(opponentResources); }
     }
     private final UUID id = UUID.randomUUID();
@@ -113,19 +114,7 @@ public final class Battle {
         addParticipant(execution, first, 30, 0);
         addParticipant(execution, second, -30, 180);
         state.initializing = false;
-        List<BattlePrograms.Task> initial = new ArrayList<>();
-        for (BattleState.Player player : state.players.values()) {
-            long hero = player.hero;
-            initial.add(e -> e.hook(e.state.cards.get(hero), CardDefinition.Hook.ENTER_BOARD, null));
-        }
-        for (BattleState.Player player : state.players.values()) {
-            long hero = player.hero;
-            initial.add(e -> e.hook(e.state.cards.get(hero), CardDefinition.Hook.BATTLE_START, null));
-        }
-        initial.add(e -> new TurnFlow(e).begin(true));
-        execution.schedule(initial.toArray(BattlePrograms.Task[]::new));
-        try { execution.drain(); }
-        catch (RuntimeException failure) { state.programs.clear(); state.triggers.clear(); state.actions.clear(); throw failure; }
+        state.stage=Stage.MULLIGAN;
     }
 
     private void addParticipant(BattleExecution execution, Participant participant, double y, double angle) {
@@ -303,13 +292,26 @@ public final class Battle {
     }
 
     public long revision() { checkThread(); return state.revision; }
+    public Transition mulligan(UUID actor,boolean replace,long revision){
+        checkThread();
+        if(revision!=state.revision)return refusal("stale_command");
+        if(!state.players.containsKey(actor))return refusal("not_a_participant");
+        if(state.stage!=Stage.MULLIGAN || state.players.get(actor).openingReady)return refusal("opening_already_ready");
+        if(replace && !BattleOpening.canReplace(state,actor))return refusal("opening_replacement_unavailable");
+        return accept(e -> BattleOpening.decide(e,actor,replace));
+    }
+    public Transition expireOpening(){
+        checkThread();
+        return state.stage==Stage.MULLIGAN?accept(BattleOpening::expire):refusal("opening_finished");
+    }
     public View view(UUID viewer) {
         checkThread();
         BattleState.Player player = state.players.get(viewer);
         if (player == null) throw new IllegalArgumentException("Not a participant");
         return new View(id, state.revision, state.stage, state.turn, state.active, player.hero, !state.players.keySet().iterator().next().equals(viewer),
                 state.winner, state.draw, player.resources(), visibleCards(state, viewer).stream().sorted(java.util.Comparator.comparingLong(CardView::id)).toList(), BattleChoices.project(state, content, viewer),
-                state.players.entrySet().stream().filter(entry -> !entry.getKey().equals(viewer)).findFirst().orElseThrow().getValue().resources());
+                state.players.entrySet().stream().filter(entry -> !entry.getKey().equals(viewer)).findFirst().orElseThrow().getValue().resources(),
+                state.stage==Stage.MULLIGAN?new Opening(player.openingReady,state.players.entrySet().stream().filter(entry -> !entry.getKey().equals(viewer)).findFirst().orElseThrow().getValue().openingReady,BattleOpening.canReplace(state,viewer)):null);
     }
     static List<CardView> visibleCards(BattleState state, UUID viewer) {
         List<CardView> result = new ArrayList<>();
@@ -379,7 +381,7 @@ public final class Battle {
         draft.programs.action++; draft.programs.boundary++;
         Status status = Status.APPLIED;
         String reason = "";
-        try { action.accept(execution); execution.settle(); execution.drain(); }
+        try { action.accept(execution); if(draft.stage!=Stage.MULLIGAN){execution.settle(); execution.drain();} }
         catch (RuntimeException failure) {
             // Accepted actions are never replayed or rolled back after a paid, committed effect step.
             status = Status.FAILED; reason = "execution_failed root=" + draft.programs.root + " action=" + draft.programs.action + ": " + failure.getMessage();

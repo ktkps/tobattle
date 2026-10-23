@@ -38,6 +38,10 @@ public final class BattleInteraction {
     }
     public boolean ready() { return connection.ready() && !animating && request == null && drops.isEmpty(); }
     public boolean canSurrender() { return connection.ready() && request == null; }
+    public boolean canOpening(){
+        var state=connection.state().view();
+        return canSurrender() && state!=null && state.stage()==Battle.Stage.MULLIGAN && state.opening()!=null && !state.opening().ready();
+    }
     /** Called after a display barrier as well as before input; selections never migrate to another token. */
     public void displayed() {
         var current = choice();
@@ -152,7 +156,10 @@ public final class BattleInteraction {
     }
     public void send(BattleProtocol.Action action, long card, com.ktkps.tobattle.core.BoardGeometry.Pose pose) {
         if(!activeFrame())return;
-        if (action == BattleProtocol.Action.SURRENDER ? !canSurrender() : !ready()) return;
+        boolean opening=action==BattleProtocol.Action.MULLIGAN_KEEP || action==BattleProtocol.Action.MULLIGAN_REPLACE;
+        if(opening){var state=connection.state().view();if(state.stage()!=Battle.Stage.MULLIGAN || state.opening()==null || state.opening().ready()
+                || action==BattleProtocol.Action.MULLIGAN_REPLACE && !state.opening().canReplace())return;}
+        if (action == BattleProtocol.Action.SURRENDER || opening ? !canSurrender() : !ready()) return;
         if (action == BattleProtocol.Action.SURRENDER) cancelGesture();
         try { var sent = connection.send(action, card, pose); request = sent.request(); awaiting = card; feedback = ""; }
         catch (IllegalStateException failure) { feedback = failure.getMessage(); }

@@ -14,6 +14,8 @@ public final class CardArrangement {
     private final UUID viewer;
     private BattleLayout layout = new BattleLayout(640, 360);
     private int hover = -1;
+    private boolean opening;
+    public void opening(boolean value){opening=value;}
     public CardArrangement(ClientBattleState model, UUID viewer) { this.model = model; this.viewer = viewer; }
     public void configure(BattleLayout layout, int hover) { this.layout = layout; this.hover = hover; }
     public void resize(BattleLayout layout) {this.layout=layout;}
@@ -30,7 +32,7 @@ public final class CardArrangement {
         if (card.zone() == Battle.Zone.HAND) {
             var hand = hand(own); int index = 0;
             while (index < hand.size() && hand.get(index).id() != card.id()) index++;
-            return layout.hand(Math.min(index, Math.max(0, hand.size() - 1)), hand.size(), own, own ? hover : -1);
+            return own && opening?layout.openingHand(index,hand.size()):layout.hand(Math.min(index, Math.max(0, hand.size() - 1)), hand.size(), own, own ? hover : -1);
         }
         return layout.pile(card.zone(), own);
     }
@@ -40,7 +42,7 @@ public final class CardArrangement {
             boolean own = before.controller().equals(viewer);
             var others = hand(own).stream().filter(card -> card.id() != before.id()).toList(); int index = 0;
             while (index < others.size() && others.get(index).zoneOrder() < before.zoneOrder()) index++;
-            return layout.hand(index, others.size() + 1, own, own ? hover : -1);
+            return own && opening?layout.openingHand(index,others.size()+1):layout.hand(index, others.size() + 1, own, own ? hover : -1);
         }
         return layout.pile(before.zone(), before.controller().equals(viewer));
     }

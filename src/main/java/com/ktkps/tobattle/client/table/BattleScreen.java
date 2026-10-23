@@ -10,6 +10,7 @@ import com.ktkps.tobattle.client.render.CardStateEffectRenderer;
 import com.ktkps.tobattle.client.render.CardInspectionRenderer;
 import com.ktkps.tobattle.client.render.SlotTokenRenderer;
 import com.ktkps.tobattle.client.render.TargetChoiceRenderer;
+import com.ktkps.tobattle.client.render.OpeningRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -50,6 +51,7 @@ public final class BattleScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean shouldCloseOnEsc() { return false; }
     @Override public void onClose() {
+        if(frame!=null && frame.opening()!=null)return;
         if(inspection.active()){inspection.dismiss();return;}
         if(frame!=null && frame.view()!=null && frame.view().stage()==Battle.Stage.FINISHED)return;
         menu = !menu; input.cancelGesture();
@@ -66,7 +68,7 @@ public final class BattleScreen extends Screen {
         frame=session.frame(layout,mouseX,mouseY,!menu);
         if(frame.result()!=null)menu=false;
         hovered=frame.card(frame.hovered());
-        inspection.update(frame,hasAltDown(),!menu && !frame.dragging() && frame.result()==null
+        inspection.update(frame,hasAltDown(),frame.opening()==null && !menu && !frame.dragging() && frame.result()==null
                 && frame.view()!=null && frame.view().stage()!=Battle.Stage.FINISHED && frame.view().stage()!=Battle.Stage.FAULTED
                 && (frame.choice()==null || frame.boardChoice()));
         UUID choiceToken=frame.choice()==null?null:frame.choice().token();
@@ -83,7 +85,7 @@ public final class BattleScreen extends Screen {
             piles(g);arrows(g);
             for(long id:frame.drawOrder()){
                 if(id<0)SlotTokenRenderer.render(g,font,frame.token(id),frame.viewer(),id==frame.held());
-                else {var card=frame.card(id);drawCard(g,card,card.layer());}
+                else {var card=frame.card(id);if(frame.opening()==null || !OpeningRenderer.card(card,frame))drawCard(g,card,card.layer());}
             }
             var held=frame.card(frame.held());
             try(var hud=GuiRenderScope.pose(g)){
@@ -116,6 +118,7 @@ public final class BattleScreen extends Screen {
             }
             if(menu)try(var menuLayer=GuiRenderScope.pose(g)){g.pose().translate(0,0,BattleUiTheme.MENU);settings(g);}
         }
+        OpeningRenderer.render(g,font,frame,width,height,partialTick);
         var inspected=inspection.card(frame);
         if(inspected!=null)CardInspectionRenderer.render(g,font,inspected.shown(),participantName(inspected.shown().controller()),
                 width,height,inspection.scroll(),partialTick);
@@ -277,6 +280,13 @@ public final class BattleScreen extends Screen {
         if(frame==null)return true;
         float mx=(float)x/frame.layout().scale,my=(float)y/frame.layout().scale;
         var view = frame.view(); if (view == null) return true;
+        if(frame.opening()!=null && !menu){
+            if(button==0 && frame.opening().phase()==com.ktkps.tobattle.client.animation.OpeningPresentation.Phase.WAIT){
+                if(OpeningRenderer.replaceButton(layout).hit(mx,my))input.send(Action.MULLIGAN_REPLACE,0,null);
+                else if(OpeningRenderer.keepButton(layout).hit(mx,my))input.send(Action.MULLIGAN_KEEP,0,null);
+            }
+            return true;
+        }
         if (menu) {
             float dx = layout.width / 2 - 110, dy = layout.height / 2 - 45;
             if (button == 1 || inside(mx, my, dx + 118, dy + 58, 84, 20)) menu = false;

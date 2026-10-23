@@ -42,6 +42,11 @@ public final class BattleLayout {
         return new Point(x, own ? (hover == index ? height - cardHeight / 2 - 10 : height + drop) : -drop,
                 own ? (hover == index ? 0 : angle) : 180 - angle);
     }
+    public float openingCardWidth(){return Math.min(86,(width-50)/6-8);}
+    public Point openingHand(int index,int count){
+        float step=Math.min(openingCardWidth()+9,(width-60)/Math.max(1,count));
+        return new Point(width/2+(index-(count-1)/2f)*step,height*.43f,0);
+    }
     public Point pile(Battle.Zone zone, boolean own) {
         return new Point(zone == Battle.Zone.DISCARD?width+cardWidth+16:zone == Battle.Zone.DRAW ? 42 : width - 78,
                 height / 2 + (own ? 72 : -72), own ? 0 : 180);

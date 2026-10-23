@@ -162,27 +162,8 @@ public class EndTurnButton extends AbstractWidget {
             }
 
         } else {
-            // ── СТАНДАРТНЫЙ РЕЖИМ (Ход игрока — точная копия референса пользователя) ─
-            // 1. Тёмно-оливковый / бронзовый фон (как на скриншоте)
-            int bgTop = hovered ? 0xEE4E400C : 0xEE3E3408;
-            int bgBot = hovered ? 0xEE40340A : 0xEE322A06;
-            g.fillGradient(x, y, x + w, y + h, bgTop, bgBot);
+            com.ktkps.tobattle.client.render.BattleButtonRenderer.render(g,font,x,y,w,h,"Конец хода",active,hovered,false);
 
-            // 2. Чёткая 1px золотисто-жёлтая рамка (как на скриншоте)
-            int borderColor = hovered ? 0xFFFFEE44 : 0xFFECC010;
-            g.renderOutline(x, y, w, h, borderColor);
-
-            // 3. Тонкая 1px линия верхнего скоса / фаски (как на скриншоте)
-            int bevelColor = hovered ? 0xFFC8B858 : 0xFF9C8C40;
-            g.fill(x + 1, y + 1, x + w - 1, y + 2, bevelColor);
-
-            // 4. Текст «Конец хода» (чисто белый с тенью, как на скриншоте)
-            String label = "Конец хода";
-            int textX = x + (w - font.width(label)) / 2;
-            int textY = y + (h - 8) / 2;
-
-            g.drawString(font, label, textX + 1, textY + 1, 0xFF000000, false);
-            g.drawString(font, label, textX, textY, 0xFFFFFFFF, false);
         }
     }
 

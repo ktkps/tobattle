@@ -26,6 +26,7 @@ import java.util.WeakHashMap;
 public final class BattleSessions {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int REPLAY_WINDOW = 128;
+    private static final int OPENING_TICKS=7*20;
     private static final Map<MinecraftServer, Store> SERVERS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final class Store {
         final Map<UUID, Session> members = new HashMap<>();
@@ -49,6 +50,7 @@ public final class BattleSessions {
     private static final class Session {
         final BattleScene scene;
         final BattleTurnClock clock = new BattleTurnClock();
+        final long openingDeadline;
         UUID timedChoice;
         long choiceDeadline;
         final Battle battle;
@@ -57,6 +59,7 @@ public final class BattleSessions {
         final Map<UUID, LinkedHashMap<UUID, Cached>> requests = new HashMap<>();
         Session(MinecraftServer server, Battle battle, UUID first, UUID second) {
             this.battle = battle; id = battle.view(first).id(); members = List.of(first, second);
+            openingDeadline=server.getTickCount()+OPENING_TICKS;
             scene = new BattleScene(battle, members, (member, update) -> {
                 var player = server.getPlayerList().getPlayer(member);
                 if (player != null) PacketDistributor.sendToPlayer(player, new BattlePayloads.MotionUpdate(update));
@@ -144,6 +147,8 @@ public final class BattleSessions {
             send(player,new Message(store.sequence(player.getUUID()),player.getUUID(),current.id(),Kind.RECEIPT,ack,null,List.of())); return ack;
         }
         Battle.Transition transition = switch (request.action()) {
+            case MULLIGAN_KEEP, MULLIGAN_REPLACE -> server.getTickCount()>=session.openingDeadline
+                    ?session.battle.expireOpening():session.battle.mulligan(player.getUUID(),request.action()==Action.MULLIGAN_REPLACE,current.revision());
             case PLAY -> session.battle.play(player.getUUID(), request.card(), request.revision(), request.pose());
             // A verified lease protects this object. Unrelated objects may have advanced the revision.
             case REPOSITION -> session.battle.reposition(player.getUUID(), request.card(),
@@ -189,7 +194,9 @@ public final class BattleSessions {
             var participant = player.getServer().getPlayerList().getPlayer(id);
             return new ParticipantInfo(id, participant == null ? "Игрок" : participant.getDisplayName().getString());
         }).toList();
-        var info = session.clock.project(snapshot, player.getServer().getTickCount(), participants);
+        var info = snapshot.stage()==Battle.Stage.MULLIGAN
+                ?new SessionInfo((int)Math.clamp(session.openingDeadline-player.getServer().getTickCount(),0,OPENING_TICKS),OPENING_TICKS,false,participants)
+                :session.clock.project(snapshot, player.getServer().getTickCount(), participants);
         send(player, new Message(store.sequence(player.getUUID()), player.getUUID(), snapshot.id(), Kind.STATE, ack, snapshot, facts, info, ack != null && facts.isEmpty(), origin));
     }
     private static void send(ServerPlayer player, Message message) {
@@ -245,6 +252,13 @@ public final class BattleSessions {
         for (var session : java.util.Set.copyOf(store.members.values())) {
             session.scene.tick(now);
             var clockView = session.battle.view(session.members.getFirst());
+            if(clockView.stage()==Battle.Stage.MULLIGAN){
+                if(now>=session.openingDeadline){
+                    var transition=session.battle.expireOpening();
+                    if(transition.status()!=Battle.Status.REFUSED)publish(server,store,session,null,null,transition.events());
+                }else if(now%10==0)publish(server,store,session,null,null,List.of());
+                continue;
+            }
             session.clock.update(clockView, now);
             if (session.clock.expired(clockView, now)) {
                 var transition = session.battle.endTurn(clockView.activePlayer(), clockView.revision());

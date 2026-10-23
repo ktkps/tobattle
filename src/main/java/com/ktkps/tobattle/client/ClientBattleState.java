@@ -265,7 +265,7 @@ public final class ClientBattleState {
             var values = new LinkedHashMap<>(resource.participant().equals(viewer) ? own : enemy); values.put(key, resource.after());
             if (resource.participant().equals(viewer)) own = Map.copyOf(values); else enemy = Map.copyOf(values);
         }
-        displayedView = new Battle.View(old.id(), old.revision(), stage, turn, active, hero, old.reversed(), winner, draw, own, old.cards(), choice, enemy);
+        displayedView = new Battle.View(old.id(), old.revision(), stage, turn, active, hero, old.reversed(), winner, draw, own, old.cards(), choice, enemy,stage==Battle.Stage.MULLIGAN?old.opening():null);
         refreshTokens(true);
     }
 

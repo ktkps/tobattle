@@ -70,12 +70,14 @@ final class BattleState {
         }
     }
     static final class Player {
+        boolean openingReady;
         long hero, heroAutomaticAttemptTurn, heroSkippedAttackTurn;
         int heroAutomaticAttempts;
         int energy = 1, maximum = 1, cap = 9, creatureLimit = 4, handLimit = 10, fatigue = 1;
         final Map<String, Integer> tokens = new LinkedHashMap<>();
         Player copy() {
             Player copy = new Player();
+            copy.openingReady=openingReady;
             copy.hero = hero; copy.heroAutomaticAttemptTurn = heroAutomaticAttemptTurn; copy.energy = energy; copy.maximum = maximum;
             copy.heroAutomaticAttempts = heroAutomaticAttempts; copy.heroSkippedAttackTurn = heroSkippedAttackTurn;
             copy.cap = cap; copy.creatureLimit = creatureLimit; copy.handLimit = handLimit; copy.fatigue = fatigue;

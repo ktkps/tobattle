@@ -3,51 +3,22 @@ package com.ktkps.tobattle.client.render;
 import com.ktkps.tobattle.core.Battle;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.platform.GlStateManager;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.PostChain;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Read-only inspection surface and owned blur resources. No commands, live model or animation state. */
 public final class CardInspectionRenderer {
     private static final ArtSurface FACE=new ArtSurface(1152,1600);
-    private static PostChain blur;
-    private static int targetWidth,targetHeight;
-    private static boolean blurFailed;
     private CardInspectionRenderer() {}
-    public static void clear(){try{if(blur!=null)blur.close();}finally{blur=null;blurFailed=false;FACE.clear();}}
-    private static void blur(GuiGraphics g,float partialTick){
-        var mc=Minecraft.getInstance();var target=mc.getMainRenderTarget();
-        try(var state=GuiRenderScope.state(g)){
-            try{
-                if(blur==null && !blurFailed){
-                    blur=new PostChain(mc.getTextureManager(),mc.getResourceManager(),target,
-                            ResourceLocation.withDefaultNamespace("shaders/post/blur.json"));
-                    targetWidth=targetHeight=0;
-                }
-                if(blur!=null){
-                    if(targetWidth!=target.width || targetHeight!=target.height){
-                        targetWidth=target.width;targetHeight=target.height;blur.resize(targetWidth,targetHeight);
-                    }
-                    RenderSystem.disableDepthTest();RenderSystem.depthMask(true);
-                    blur.setUniform("Radius",5);blur.process(partialTick);
-                }
-            }catch(IOException | RuntimeException failure){
-                if(blur!=null)blur.close();blur=null;blurFailed=true;
-                com.mojang.logging.LogUtils.getLogger().warn("Cannot render ToBattle inspection blur",failure);
-            }finally{target.bindWrite(true);}
-        }
-    }
+    public static void clear(){try{BattleBackdropRenderer.clear();}finally{FACE.clear();}}
     private record Block(List<FormattedCharSequence> title,List<FormattedCharSequence> text,int height) {}
     public static void render(GuiGraphics g,Font font,Battle.CardView card,String name,int width,int height,float scroll,float partialTick){
         if(card==null || card.face()==null)return;
-        blur(g,partialTick);
+        BattleBackdropRenderer.render(g,partialTick,1);
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1,1,1,1);
