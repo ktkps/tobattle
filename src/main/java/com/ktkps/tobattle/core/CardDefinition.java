@@ -8,6 +8,8 @@ import java.util.Set;
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
                              int durability, Departure departure, Set<String> tags, String name, String description,
                              Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties, boolean concealed, boolean cleanup,EffectRuntime.Access continuousAccess) {
+    /** Built-in attack classification; retaliation changes still come from authored effects. */
+    public static final String RANGED_ATTACK_TAG="tobattle:ranged";
     public record Listener(String program, String handler, String condition, String active, Set<Battle.Zone> zones,
                            boolean once, boolean lastKnown, int priority) {
         public Listener { requireId(program); zones = Set.copyOf(zones); }

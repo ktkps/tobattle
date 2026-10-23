@@ -3,7 +3,7 @@
   "api": 2,
   "type": "creature",
   "name": "Лучник",
-  "description": "Дальняя атака.",
+  "description": "",
   "cost": 2,
   "attack": 2,
   "max_health": 3,

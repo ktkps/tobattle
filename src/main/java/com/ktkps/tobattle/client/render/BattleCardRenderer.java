@@ -9,6 +9,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Quaternionf;
 import java.util.List;
@@ -23,6 +25,7 @@ public final class BattleCardRenderer {
     private static final ResourceLocation SHADOW = texture("card_shadow"), BACK = texture("card_back"), NEUTRAL = texture("card_mask_neutral"), ACCENT = texture("card_mask_accent");
     private BattleCardRenderer() {}
     private static final ArtSurface FACE_SURFACE=new ArtSurface(CARD_WIDTH*3,CARD_HEIGHT*3);
+    private static final ItemStack BOW_ICON=new ItemStack(Items.BOW);
     public static void clear(){try{FACE_SURFACE.clear();}finally{BattleCardArt.clear();}}
     public static void render(GuiGraphics g,Font font,BattleFrame.Card visual,boolean highlight,boolean selected,float layer,String participantName,boolean reverseFace){
         if(visual.width()<=.01f || visual.height()<=.01f)return;
@@ -135,21 +138,27 @@ public final class BattleCardRenderer {
         }
         if (stats != null) {
             if (stats.type() == CardDefinition.Type.CREATURE || stats.type() == CardDefinition.Type.WEAPON)
-                stat(g, font, 23, oldStats==null?stats.attack():oldStats.attack(),stats.attack(),progress,0xFF493820,0xFFB18C45);
+                stat(g, font, 23, oldStats==null?stats.attack():oldStats.attack(),stats.attack(),progress,
+                        stats.rangedAttack()?0xFF245D7B:0xFF493820,stats.rangedAttack()?0xFF73C8EB:0xFFB18C45,stats.rangedAttack());
             if (stats.type() != CardDefinition.Type.SPELL)
                 stat(g,font,stats.type()==CardDefinition.Type.HERO || stats.type()==CardDefinition.Type.BUILDING?72:121,
                         oldStats==null?(stats.type()==CardDefinition.Type.WEAPON?stats.durability():stats.health())
                                 :stats.type()==CardDefinition.Type.WEAPON?oldStats.durability():oldStats.health(),
-                        stats.type()==CardDefinition.Type.WEAPON?stats.durability():stats.health(),progress,0xFF4A2531,0xFFA35B70);
+                        stats.type()==CardDefinition.Type.WEAPON?stats.durability():stats.health(),progress,0xFF4A2531,0xFFA35B70,false);
         }
         g.flush();
     }
-    private static void stat(GuiGraphics g, Font font, int center, int previous,int number,float progress,int fill,int border) {
-        String text = Integer.toString(number); int w = Math.max(30, Math.min(36, font.width(text) + 6)), x = center - w / 2;
+    private static void stat(GuiGraphics g, Font font, int center, int previous,int number,float progress,int fill,int border,boolean bow) {
+        String text = Integer.toString(number); int w = bow?42:Math.max(30, Math.min(36, font.width(text) + 6)), x = center - w / 2;
         try(var guiPose3=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 3);
         g.fill(x + 2, 73, x + w - 2, 95, border); g.fill(x, 75, x + w, 93, border);
         g.fill(x + 2, 75, x + w - 2, 93, fill);
-        changingNumber(g,font,previous,number,center,77,w-4,1.5f,progress,number>previous);
+        if(bow){
+            try(var state=GuiRenderScope.state(g);var iconPose=GuiRenderScope.pose(g)){
+                g.pose().translate(x+3,78,1);g.pose().scale(.75f,.75f,1);g.renderItem(BOW_ICON,0,0);
+            }
+        }
+        changingNumber(g,font,previous,number,center+(bow?7:0),77,w-(bow?20:4),1.5f,progress,number>previous);
         }
     }
     /** Rolls only glyphs inside their existing texture area; never constructs interpolated gameplay stats. */

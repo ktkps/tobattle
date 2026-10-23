@@ -33,6 +33,7 @@ public final class Battle {
     public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
                         boolean attackReady, boolean attackSkipped,int level,BuildingSlot buildingSlot,boolean demolition,Set<String> tags) {
+        public boolean rangedAttack(){return tags.contains(CardDefinition.RANGED_ATTACK_TAG);}
         public Stats {
             Objects.requireNonNull(type);Objects.requireNonNull(buildingSlot);
             tags=Set.copyOf(tags);if(tags.size()>64)throw new IllegalArgumentException("Too many visible tags");tags.forEach(CardDefinition::requireId);
