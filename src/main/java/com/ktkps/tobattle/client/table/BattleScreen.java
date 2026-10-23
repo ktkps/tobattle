@@ -8,6 +8,7 @@ import com.ktkps.tobattle.client.render.CardBurnRenderer;
 import com.ktkps.tobattle.client.render.BattleResultRenderer;
 import com.ktkps.tobattle.client.render.CardStateEffectRenderer;
 import com.ktkps.tobattle.client.render.CardInspectionRenderer;
+import com.ktkps.tobattle.client.render.SlotTokenRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -79,7 +80,10 @@ public final class BattleScreen extends Screen {
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.setShaderColor(1,1,1,1);
             if(view==null){label(g,"Ожидание состояния партии…",layout.width/2,layout.height/2,0xFFE6E1D5);return;}
             piles(g);arrows(g);
-            for(var card:frame.objects())drawCard(g,card,card.layer());
+            for(long id:frame.drawOrder()){
+                if(id<0)SlotTokenRenderer.render(g,font,frame.token(id),frame.viewer(),id==frame.held());
+                else {var card=frame.card(id);drawCard(g,card,card.layer());}
+            }
             var held=frame.card(frame.held());
             try(var hud=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.HUD);
@@ -315,8 +319,8 @@ public final class BattleScreen extends Screen {
                 return true;
             }
         }
-        var card = pick(mx, my);
-        if (card!=null && session.press(card.id(), mx, my)) return true;
+        long object=frame.pickObject(mx,my);
+        if (object!=0 && session.press(object, mx, my)) return true;
         return true;
     }
     private void pageClick(float x, float y, int count) {

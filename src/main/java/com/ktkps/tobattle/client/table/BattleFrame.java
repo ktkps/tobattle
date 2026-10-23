@@ -7,10 +7,11 @@ import com.ktkps.tobattle.client.animation.BurnTrail;
 import com.ktkps.tobattle.client.animation.BattleResult;
 import com.ktkps.tobattle.client.animation.CardStateTransition;
 import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.scene.SlotTokens;
 import java.util.*;
 
 /** Immutable recipient-filtered scene. No live model, Body, animator, entity or command references. */
-public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Map<Long, Card> cards,
+public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Map<Long, Card> cards,Map<Long,Token> tokens,List<Long> drawOrder,
                           List<Card> objects, List<Long> ownHand, HandRegion handRegion, long hovered,
                           long held, boolean dragging, boolean busy, boolean ready, boolean canSurrender,
                           boolean available, String feedback, float secondsRemaining, TurnTransition turnTransition,BattleResult result,
@@ -18,7 +19,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
                           List<BattleHistory.Entry> history,List<DamageImpact> impacts,List<BurnTrail> burns,
                           Map<UUID,String> names, float mouseX,float mouseY,long timeNanos) {
     public BattleFrame {
-        cards=Map.copyOf(cards); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
+        cards=Map.copyOf(cards);tokens=Map.copyOf(tokens);drawOrder=List.copyOf(drawOrder); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
         selected=List.copyOf(selected); history=List.copyOf(history);impacts=List.copyOf(impacts);burns=List.copyOf(burns);names=Map.copyOf(names);
     }
     public record Rect(float x,float y,float width,float height) {
@@ -26,6 +27,9 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     }
     public record Geometry(float x,float y,float angle,float width,float height) {
         public boolean hit(float px,float py) {return BattleLayout.hit(px,py,x,y,angle,width,height);}
+    }
+    public record Token(SlotTokens.Token shown,Geometry geometry,float layer){
+        public boolean hit(float x,float y){double dx=x-geometry.x(),dy=y-geometry.y();return dx*dx+dy*dy<=geometry.width()*geometry.width()/4;}
     }
     public record Card(long id, Battle.CardView shown, Battle.CardView presentationBefore,CardStateTransition transition,
                        Geometry geometry, float flip,boolean awaitingChoice,float burn,float dissolve,
@@ -68,6 +72,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
         }
     }
     public Card card(long id){return cards.get(id);}
+    public Token token(long id){return tokens.get(id);}
     public boolean candidate(long id){var card=card(id);return card!=null && card.candidate();}
     public boolean selectedCard(long id){var card=card(id);return card!=null && card.selected();}
     public String participantName(UUID id){return names.get(id);}
@@ -77,19 +82,24 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     }
     public Card markerAt(float x,float y){
         if(handRegion.pick(x,y)!=0)return null;
-        for(int i=objects.size()-1;i>=0;i--){
-            var card=objects.get(i);if(card.marker()!=null && card.marker().hit(x,y))return card;
+        for(int i=drawOrder.size()-1;i>=0;i--){
+            long id=drawOrder.get(i);if(id<0){if(tokens.get(id).hit(x,y))return null;continue;}
+            var card=cards.get(id);if(card.marker()!=null && card.marker().hit(x,y))return card;
             if(card.hit(x,y,viewer))return null;
         }
         return null;
     }
     public Card pick(float x,float y){
-        long hand=handRegion.pick(x,y);if(hand!=0)return card(hand);
-        for(int i=objects.size()-1;i>=0;i--){
-            var card=objects.get(i);
+        return cards.get(pickObject(x,y));
+    }
+    public long pickObject(float x,float y){
+        long hand=handRegion.pick(x,y);if(hand!=0)return hand;
+        for(int i=drawOrder.size()-1;i>=0;i--){
+            long id=drawOrder.get(i);if(id<0){if(tokens.get(id).hit(x,y))return id;continue;}
+            var card=cards.get(id);
             if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && !card.inFlight() && card.id()!=held)continue;
-            if(card.marker()!=null && card.marker().hit(x,y) || card.hit(x,y,viewer))return card;
+            if(card.marker()!=null && card.marker().hit(x,y) || card.hit(x,y,viewer))return card.id();
         }
-        return null;
+        return 0;
     }
 }

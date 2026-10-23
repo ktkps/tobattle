@@ -25,6 +25,11 @@ public final class Battle {
         public Transition { events = List.copyOf(events); }
     }
     public enum BuildingSlot { NONE, PERSONAL, SHARED }
+    public enum SlotKind { CREATURE, BUILDING, SHARED_BUILDING }
+    /** Public occupancy, independent of card face visibility and physical coordinates. */
+    public record SlotClaim(SlotKind kind,int index){
+        public SlotClaim{Objects.requireNonNull(kind);if(index<0 || kind!=SlotKind.CREATURE && index!=0)throw new IllegalArgumentException("Invalid slot claim");}
+    }
     public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
                         boolean attackReady, boolean attackSkipped,int level,BuildingSlot buildingSlot,boolean demolition,Set<String> tags) {
@@ -40,7 +45,7 @@ public final class Battle {
         }
     }
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
-                           BoardGeometry.Pose pose, Face face, Long attackTarget, long zoneOrder) {}
+                           BoardGeometry.Pose pose, Face face, Long attackTarget, long zoneOrder,SlotClaim slot) {}
     /** Allowlisted visual data only. Definition data and executable programs never enter the face. */
     public record Art(String item, String entity, String frame, long seed) {
         public Art {
@@ -335,7 +340,9 @@ public final class Battle {
                 card.zone == Zone.PLAY_AREA ? card.pose : null,
                 visible ? face(card.definition, card.cost) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
-                        ? combat.target(card).id : null, card.zone == Zone.DRAW || card.zone == Zone.VOID ? 0 : card.order);
+                        ? combat.target(card).id : null, card.zone == Zone.DRAW || card.zone == Zone.VOID ? 0 : card.order,
+                card.zone!=Zone.PLAY_AREA?null:card.type()==CardDefinition.Type.CREATURE && card.creatureSlot>=0?new SlotClaim(SlotKind.CREATURE,card.creatureSlot)
+                    :card.type()==CardDefinition.Type.BUILDING?new SlotClaim(card.buildingSlot==BuildingSlot.SHARED?SlotKind.SHARED_BUILDING:SlotKind.BUILDING,0):null);
     }
     static long creatureCount(BattleState state, UUID owner) {
         return state.cards.values().stream().filter(card -> card.zone == Zone.PLAY_AREA

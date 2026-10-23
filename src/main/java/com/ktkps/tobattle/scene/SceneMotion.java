@@ -12,6 +12,9 @@ public final class SceneMotion {
     public static final long SAMPLE_NANOS = 50_000_000L, BUFFER_NANOS = 100_000_000L;
     public static final double MAX_EXTRAPOLATION = .15;
     private SceneMotion() {}
+    public enum Shape { CARD, TOKEN }
+    public static final double TOKEN_RADIUS=4;
+    public static Shape shape(long object){return SlotTokens.isToken(object)?Shape.TOKEN:Shape.CARD;}
     public record State(BoardGeometry.Pose pose, double vx, double vy, double spin, double rotationPhase) {
         public State(BoardGeometry.Pose pose,double vx,double vy,double spin){this(pose,vx,vy,spin,0);}
         public State {
@@ -24,13 +27,20 @@ public final class SceneMotion {
         public boolean resting() { return Math.hypot(vx, vy) < REST_SPEED && Math.abs(spin) < REST_SPIN; }
     }
     public static BoardGeometry.Pose bound(BoardGeometry.Pose pose) {
+        return bound(pose,Shape.CARD);
+    }
+    public static BoardGeometry.Pose bound(BoardGeometry.Pose pose,Shape shape) {
         double rad = Math.toRadians(pose.angle()), c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
         double hx = (BoardGeometry.WIDTH * c + BoardGeometry.HEIGHT * s) / 2;
         double hy = (BoardGeometry.WIDTH * s + BoardGeometry.HEIGHT * c) / 2;
+        if(shape==Shape.TOKEN)hx=hy=TOKEN_RADIUS;
         return new BoardGeometry.Pose(Math.clamp(pose.x(), -HALF_WIDTH + hx, HALF_WIDTH - hx),
                 Math.clamp(pose.y(), -HALF_HEIGHT + hy, HALF_HEIGHT - hy), pose.angle());
     }
     public static State advance(State state, double seconds, boolean bounded) {
+        return advance(state,seconds,bounded,Shape.CARD);
+    }
+    public static State advance(State state, double seconds, boolean bounded,Shape shape) {
         double decay = Math.exp(-DRAG * Math.max(0, seconds)), distance = (1 - decay) / DRAG;
         double x = Math.clamp(state.pose.x() + state.vx * distance, -500, 500);
         double y = Math.clamp(state.pose.y() + state.vy * distance, -500, 500);
@@ -48,7 +58,7 @@ public final class SceneMotion {
         if(spin==0)remaining=0;
         angle+=spin*remaining;
         var pose = new BoardGeometry.Pose(x, y, angle);
-        var result = bounded ? bound(pose) : pose;
+        var result = bounded ? bound(pose,shape) : pose;
         return new State(result, result.x() != x ? 0 : state.vx * decay,
                 result.y() != y ? 0 : state.vy * decay, spin,remaining);
     }

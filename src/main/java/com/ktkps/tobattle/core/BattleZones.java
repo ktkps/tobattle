@@ -21,7 +21,7 @@ final class BattleZones {
         return requested;
     }
     void place(BattleState.Card card, Battle.Zone zone) {
-        if(zone!=Battle.Zone.PLAY_AREA){card.buildingSlot=Battle.BuildingSlot.NONE;card.demolition=false;}
+        if(zone!=Battle.Zone.PLAY_AREA){card.buildingSlot=Battle.BuildingSlot.NONE;card.demolition=false;card.creatureSlot=-1;}
         card.zone = zone; card.order = Math.incrementExact(state.nextOrder); state.nextOrder = card.order;
     }
     void reorder(List<BattleState.Card> cards) {

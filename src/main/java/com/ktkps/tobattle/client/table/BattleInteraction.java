@@ -56,7 +56,9 @@ public final class BattleInteraction {
             else if (connection.ready()) { motion.acknowledged(awaiting,false);request = null; awaiting = 0; feedback = "Состояние восстановлено с сервера."; }
         }
         if(held!=0 && motion.captured()!=held){held=0;moved=false;}
-        if(held!=0){
+        if(held<0){
+            if(connection.state().motion(held)==null || frame==null || frame.token(held)==null)cancelGesture(false);
+        }else if(held!=0){
             var object=connection.state().cards().get(held);var drawn=frame==null?null:frame.card(held);
             if(object==null || object.confirmed()==null || drawn==null || object.confirmed().zone()!=drawn.shown().zone())cancelGesture();
         }
@@ -72,15 +74,21 @@ public final class BattleInteraction {
         }
     }
     public boolean press(long id,float x,float y) {
-        var card=frame==null?null:frame.card(id);
-        if(held!=0 || card==null || !activeFrame() || frame.layout()!=motionLayout || !connection.movementReady())return false;
-        var snapshot=connection.state().view();var current=connection.state().cards().get(id);
-        if(current==null || current.confirmed()==null || current.confirmed().zone()!=card.shown().zone())return false;
-        if(card.shown().zone()==Battle.Zone.HAND && current.gesture()!=null)return false;
-        if(card.shown().zone()==Battle.Zone.HAND && (!card.shown().controller().equals(viewer)
-                || !snapshot.activePlayer().equals(viewer) || snapshot.stage()!=Battle.Stage.ACTIVE || choice()!=null))return false;
-        if(card.shown().zone()!=Battle.Zone.PLAY_AREA && card.shown().zone()!=Battle.Zone.HAND)return false;
-        if(!motion.capture(id,x,y,motionLayout.unproject(card.x(),card.y(),card.angle(),snapshot.reversed())))return false;
+        if(held!=0 || !activeFrame() || frame.layout()!=motionLayout || !connection.movementReady())return false;
+        var snapshot=connection.state().view();
+        BattleFrame.Geometry drawn;
+        if(id<0){
+            var token=frame.token(id);if(token==null || connection.state().motion(id)==null)return false;
+            drawn=token.geometry();
+        }else{
+            var card=frame.card(id);var current=connection.state().cards().get(id);
+            if(card==null || current==null || current.confirmed()==null || current.confirmed().zone()!=card.shown().zone())return false;
+            if(card.shown().zone()==Battle.Zone.HAND && (current.gesture()!=null || !card.shown().controller().equals(viewer)
+                    || !snapshot.activePlayer().equals(viewer) || snapshot.stage()!=Battle.Stage.ACTIVE || choice()!=null))return false;
+            if(card.shown().zone()!=Battle.Zone.PLAY_AREA && card.shown().zone()!=Battle.Zone.HAND)return false;
+            drawn=card.geometry();
+        }
+        if(!motion.capture(id,x,y,motionLayout.unproject(drawn.x(),drawn.y(),drawn.angle(),snapshot.reversed())))return false;
         held=id;startX=x;startY=y;moved=false;return true;
     }
     public void move(float x, float y) {

@@ -16,6 +16,7 @@ final class BattleState {
         // Attack/maximumHealth are derived by BattleModifiers; health stores damage/healing state.
         int attack, health, maximumHealth, durability, targetPriority, cost, attackCount = 1, automaticAttempts;
         int buildingLevel=1,buildingHealthBonus;
+        int creatureSlot=-1;
         Battle.BuildingSlot buildingSlot=Battle.BuildingSlot.NONE;
         boolean demolition;
         Map<String, Object> properties = Map.of();
@@ -49,6 +50,7 @@ final class BattleState {
             copy.skippedAttackTurn = skippedAttackTurn;
             copy.buildingLevel=buildingLevel;copy.buildingHealthBonus=buildingHealthBonus;
             copy.buildingSlot=buildingSlot;copy.demolition=demolition;
+            copy.creatureSlot=creatureSlot;
             copy.continuousSince = continuousSince;
             copy.attackAllowed = attackAllowed; copy.entryAttackAllowed = entryAttackAllowed;
             copy.healthSource = healthSource; copy.healthGroup = healthGroup; copy.healthActor = healthActor; copy.healthCause = healthCause;

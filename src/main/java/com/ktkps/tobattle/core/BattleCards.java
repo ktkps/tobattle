@@ -66,7 +66,17 @@ final class BattleCards {
         execution.settle();
     }
     private void activate(BattleState.Card card) {
-        if(card.type()==Type.BUILDING){execution.buildings.enter(card);}
+        if(card.type()==Type.CREATURE){
+            var used=new java.util.HashSet<Integer>();
+            for(var other:state.cards.values())if(other.id!=card.id && other.zone==Battle.Zone.PLAY_AREA
+                    && other.type()==Type.CREATURE && other.controller.equals(card.controller))used.add(other.creatureSlot);
+            if(card.creatureSlot<0 || card.creatureSlot>=state.players.get(card.controller).creatureLimit || used.contains(card.creatureSlot)){
+                int slot=0;while(used.contains(slot))slot++;
+                if(slot>=state.players.get(card.controller).creatureLimit)throw new IllegalStateException("Creature admission was not reserved");
+                card.creatureSlot=slot;
+            }
+        }
+        else if(card.type()==Type.BUILDING){execution.buildings.enter(card);}
         else if (card.type() == Type.HERO) {
             var player = state.players.get(card.controller); var old = state.cards.get(player.hero);
             if (old != null && old.id != card.id) {
@@ -85,10 +95,11 @@ final class BattleCards {
         Battle.Zone from = card.zone;
         card.revealed = !card.definition.concealed();
         // Retire the hero through the participant pointer; settle weapons with the incoming card already on the board.
-        if (card.type() == Type.HERO) activate(card);
+        boolean reserve=card.type()==Type.HERO || card.type()==Type.CREATURE || card.type()==Type.BUILDING;
+        if (reserve) activate(card);
         card.pose = pose == null ? execution.placement(card.controller) : pose; card.enteredTurn = state.turn;
         var moved = execution.move(card, Battle.Zone.PLAY_AREA, "ENTER_BOARD");
-        if (card.type() != Type.HERO) activate(card);
+        if (!reserve) activate(card);
         execution.change(CARD_ENTERED_BOARD, card.id, "ENTER_BOARD");
         entered(card, from, "ENTER_BOARD"); execution.publish(moved.toArray(BattleTriggers.Delivery[]::new)); execution.settle();
     }

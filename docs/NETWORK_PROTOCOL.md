@@ -1,7 +1,17 @@
-# Сетевой протокол ToBattle — версия 29
+# Сетевой протокол ToBattle — версия 30
 
 22.10.2026. Этапы1–2 пересборки клиента: типизированные результаты, независимая история и движение.
 Реализация и граница перехода: [CLIENT_STAGE1.md](CLIENT_STAGE1.md), [CLIENT_STAGE2.md](CLIENT_STAGE2.md).
+
+Версия 30 добавляет публичный CardView.slot: CREATURE с индексом,
+BUILDING/0 или SHARED_BUILDING/0. Занятость слота видна независимо от лица;
+Stats, определение и программы скрытой карты остаются скрытыми.
+В потоке сцены положительные object ID принадлежат картам, отрицательные —
+жетонам свободных слотов. SETTLE завершает движение жетона, SETTLED подтверждает
+его положение. SYNC (object=0) восстанавливает покоящиеся жетоны через RESTORED
+и активные движения через один GRANTED либо RELEASED на объект.
+API 2, стандартный ZIP 14. Сервер и все клиенты должны обновиться.
+[Контракт жетонов](SLOT_TOKENS.md).
 
 Версия 29 добавляет разрешённые теги карты в Stats.tags (до 64 ID).
 При скрытом лице Stats отсутствуют целиком; теги скрытого оружия не переносятся
@@ -37,12 +47,12 @@ PLAY/REPOSITION проверяются также по общему профил
 ## Поток движения
 
 Отдельные бинарные payload `motion_command` и `motion_update` не передают снимки, лица или Lua.
-Command: battle, card, gesture, generation, sequence, operation, State(pose, vx, vy, spin, rotationPhase).
+Command: battle, object, gesture, generation, sequence, operation, State(pose, vx, vy, spin, rotationPhase).
 rotationPhase — остаток фиксированного шага вращения, 0 ≤ значение < 1/60 с.
 Он сохраняется при передаче состояния, чтобы сервер и наблюдатель продолжали ту же
 угловую траекторию независимо от частоты кадров и размера шага сервера.
-Операции: CLAIM, SAMPLE, RELEASE, CANCEL. Update добавляет owner, server tick и status:
-GRANTED, SAMPLE, RELEASED, REVOKED, DENIED, ENDED. Только ENDED содержит request UUID
+Операции: CLAIM, SAMPLE, RELEASE, CANCEL, SETTLE, SYNC. Update добавляет owner, server tick и status:
+GRANTED, SAMPLE, RELEASED, REVOKED, DENIED, ENDED, SETTLED, RESTORED. Только ENDED содержит request UUID
 завершившей жест игровой команды, совпадающий с Origin публикации.
 
 Клиент оптимистично захватывает тот же объект; сервер выдаёт монотонное поколение.
@@ -57,7 +67,9 @@ CANCEL с generation0 разрешён только для своего совп
 Буфер наблюдателя100мс, экстраполяция захвата до150мс; свободный полёт считается до покоя.
 Владелец не применяет обратно собственные SAMPLE/RELEASED как коррекции.
 
-Покой даёт одну обычную PLAY/SACRIFICE/REPOSITION с Lease.
+Покой карты даёт одну обычную PLAY/SACRIFICE/REPOSITION с Lease.
+Покой жетона даёт SETTLE в том же потоке сцены; он не создаёт игровую команду
+или новую revision. Форма TOKEN использует круглый радиус, CARD — повёрнутый прямоугольник.
 Сервер передаёт ENDED только для принятой команды, иначе REVOKED.
 Итоговое положение удерживается до продвижения соответствующего типизированного изменения в отображаемой модели.
 Временное движение не меняет revision, зоны, ресурсы или вычисляемую цель атаки.

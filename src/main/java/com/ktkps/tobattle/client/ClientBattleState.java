@@ -4,6 +4,8 @@ import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BattleChange;
 import com.ktkps.tobattle.network.BattleProtocol;
 import com.ktkps.tobattle.network.BattleProtocol.Message;
+import com.ktkps.tobattle.core.BoardGeometry;
+import com.ktkps.tobattle.scene.SlotTokens;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +30,53 @@ public final class ClientBattleState {
         public HandGesture gesture(){return gesture;}
     }
     private final Map<Long, CardObject> cards = new LinkedHashMap<>();
+    public static final class TokenObject {
+        private SlotTokens.Token confirmed,displayed;
+        private BoardGeometry.Pose pose;
+        private long poseGeneration,displayEpoch;
+        public SlotTokens.Token confirmed(){return confirmed;}
+        public SlotTokens.Token displayed(){return displayed;}
+        public BoardGeometry.Pose pose(){return pose;}
+        public long displayEpoch(){return displayEpoch;}
+    }
+    public record MotionObject(Battle.Zone zone,java.util.UUID controller){}
+    private final Map<Long,TokenObject> tokens=new LinkedHashMap<>();
+    public Map<Long,TokenObject> tokens(){return Collections.unmodifiableMap(tokens);}
+    public MotionObject motion(long id){
+        if(SlotTokens.isToken(id)){
+            var token=tokens.get(id);return token!=null && token.confirmed!=null && token.confirmed.available()
+                    ?new MotionObject(Battle.Zone.PLAY_AREA,token.confirmed.participant()):null;
+        }
+        var card=cards.get(id);return card!=null && card.confirmed!=null
+                && (card.confirmed.zone()==Battle.Zone.PLAY_AREA || card.confirmed.zone()==Battle.Zone.HAND)
+                ?new MotionObject(card.confirmed.zone(),card.confirmed.controller()):null;
+    }
+    public void tokenPose(long id,BoardGeometry.Pose pose,long generation){
+        var token=tokens.get(id);
+        if(token!=null && token.confirmed!=null && token.confirmed.available() && generation>=token.poseGeneration){
+            token.pose=pose;token.poseGeneration=generation;
+        }
+    }
+    private void refreshTokens(boolean display){
+        var header=display?displayedView:view;
+        var objects=cards.values().stream().map(c -> display?c.displayed:c.confirmed).filter(java.util.Objects::nonNull).toList();
+        var projected=SlotTokens.project(header,viewer,objects);
+        var previous=new HashSet<Long>();
+        if(display)tokens.forEach((id,token) -> {if(token.displayed!=null && token.displayed.available())previous.add(id);token.displayed=null;});
+        var incoming=new HashSet<Long>();
+        for(var entry:projected){
+            incoming.add(entry.id());var token=tokens.computeIfAbsent(entry.id(),ignored -> new TokenObject());
+            if(display){
+                // Availability transitions carry an epoch; movement may reset a returning token once.
+                if(entry.available() && !previous.contains(entry.id()))token.displayEpoch++;
+                token.displayed=entry;
+            }else{
+                if(!entry.available() || token.confirmed==null || !token.confirmed.available())token.pose=null;
+                token.confirmed=entry;
+            }
+        }
+        if(!display)tokens.forEach((id,token) -> {if(!incoming.contains(id)){token.confirmed=null;token.pose=null;}});
+    }
     private Battle.View view, displayedView;
     private final BattleHistory history = new BattleHistory();
     private final Map<Long, Integer> retained = new HashMap<>();
@@ -143,7 +192,7 @@ public final class ClientBattleState {
         else if (message.kind() == BattleProtocol.Kind.UNAVAILABLE) unavailable();
         else if (message.kind() == BattleProtocol.Kind.STATE) {
             if (view == null || !view.id().equals(message.battle())) {
-                cards.clear(); retained.clear(); history.clear(); changeSequence = 0; displayedView = null; lastAck = message.ack();
+                cards.clear();tokens.clear(); retained.clear(); history.clear(); changeSequence = 0; displayedView = null; lastAck = message.ack();
             }
             cards.values().forEach(object -> object.confirmed = null);
             incoming.values().forEach(card -> object(card.id()).confirmed = card);
@@ -166,6 +215,8 @@ public final class ClientBattleState {
                 }
             }
             sessionInfo = message.session(); sessionAt = System.nanoTime();
+            refreshTokens(false);
+            if(message.baseline())tokens.values().forEach(t -> t.pose=null);
         }
         reduceGestures(message);
         return true;
@@ -175,10 +226,11 @@ public final class ClientBattleState {
         if (card.id() <= 0 || card.zoneOrder() < 0 || card.controller() == null || card.zone() == null
                 || (card.visibleDefinition() == null) != (card.visibleStats() == null)
                 || (card.face() == null) != (card.visibleStats() == null)
-                || (card.pose() != null) != (card.zone() == Battle.Zone.PLAY_AREA)) throw new IllegalArgumentException("Invalid change card");
+                || (card.pose() != null) != (card.zone() == Battle.Zone.PLAY_AREA)
+                || card.slot()!=null && card.zone()!=Battle.Zone.PLAY_AREA) throw new IllegalArgumentException("Invalid change card");
     }
     private static Battle.CardView hidden(Battle.CardView card) {
-        return new Battle.CardView(card.id(), card.controller(), card.zone(), null, null, card.pose(), null, null, card.zoneOrder());
+        return new Battle.CardView(card.id(), card.controller(), card.zone(), null, null, card.pose(), null, null, card.zoneOrder(),card.slot());
     }
     private Battle.CardView permitted(Battle.CardView card) {
         if (card == null) return null;
@@ -191,6 +243,7 @@ public final class ClientBattleState {
             var delta = change.card(); var after = delta.after();
             object(delta.id()).presentationBefore=permitted(delta.before());
             object(delta.id()).displayed = permitted(after == null || after.zone() == Battle.Zone.VOID ? delta.before() : after);
+            refreshTokens(true);
         }
         if (displayedView == null || change.turn() == null && change.choice() == null && change.resource() == null
                 && change.outcome() == null && change.kind() != BattleChange.Kind.HERO_REPLACED) return;
@@ -212,16 +265,19 @@ public final class ClientBattleState {
             if (resource.participant().equals(viewer)) own = Map.copyOf(values); else enemy = Map.copyOf(values);
         }
         displayedView = new Battle.View(old.id(), old.revision(), stage, turn, active, hero, old.reversed(), winner, draw, own, old.cards(), choice, enemy);
+        refreshTokens(true);
     }
 
     public void finishDisplay(BattleChange change) {
         if (change.card() != null) {
             var card=object(change.card().id());card.displayed=permitted(change.card().after());card.presentationBefore=null;
+            refreshTokens(true);
         }
     }
     public void displayBaseline(Battle.View snapshot) {
         displayedView = snapshot; cards.values().forEach(card -> {card.displayed=null;card.presentationBefore=null;});
         snapshot.cards().forEach(card -> object(card.id()).displayed = permitted(card));
+        refreshTokens(true);
     }
     /** The presentation queue pins identities until its batch fence, not until the end of battle. */
     public Runnable retain(List<BattleChange> changes, Battle.View snapshot) {
@@ -242,6 +298,6 @@ public final class ClientBattleState {
         cards.entrySet().removeIf(entry -> entry.getValue().confirmed == null && !retained(entry.getKey()) && !visualOwners.contains(entry.getKey()));
     }
     void unavailable() { available = false; lastFacts = List.of(); }
-    private void clearBattle() { view = displayedView = null; cards.clear(); retained.clear(); history.clear(); changeSequence = 0; lastFacts = List.of(); available = false; sessionInfo = null; }
+    private void clearBattle() { view = displayedView = null; cards.clear();tokens.clear(); retained.clear(); history.clear(); changeSequence = 0; lastFacts = List.of(); available = false; sessionInfo = null; }
     void clear() { clearBattle(); lastAck = null; publication = null; sequence = 0; }
 }

@@ -73,7 +73,7 @@ public final class BattlePayloads {
         public static final StreamCodec<FriendlyByteBuf, MotionCommand> CODEC = new StreamCodec<>() {
             public MotionCommand decode(FriendlyByteBuf b) { return new MotionCommand(new SceneProtocol.Command(b.readUUID(), b.readVarLong(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Operation.class), readMotion(b))); }
             public void encode(FriendlyByteBuf b, MotionCommand p) {
-                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.card()); b.writeUUID(v.gesture()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeEnum(v.operation()); writeMotion(b,v.state());
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeEnum(v.operation()); writeMotion(b,v.state());
             }
         };
         public MotionCommand { Objects.requireNonNull(value); }
@@ -84,7 +84,7 @@ public final class BattlePayloads {
         public static final StreamCodec<FriendlyByteBuf, MotionUpdate> CODEC = new StreamCodec<>() {
             public MotionUpdate decode(FriendlyByteBuf b) { return new MotionUpdate(new SceneProtocol.Update(b.readUUID(), b.readVarLong(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Status.class), b.readBoolean()?b.readUUID():null, readMotion(b))); }
             public void encode(FriendlyByteBuf b, MotionUpdate p) {
-                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.card()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state());
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state());
             }
         };
         public MotionUpdate { Objects.requireNonNull(value); }

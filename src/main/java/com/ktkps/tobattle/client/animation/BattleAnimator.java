@@ -17,7 +17,6 @@ public final class BattleAnimator {
         public final long id;
         public final ClientBattleState.CardObject identity;
         public final TableMovement.Body motion;
-        public long stackOrder;
         public float width = 72, height = 100, burn, dissolve;
         public float flip=1,scale=1;
         public CardStateTransition transition;
@@ -50,7 +49,7 @@ public final class BattleAnimator {
     private final Map<Long,BurnTrail> burns=new LinkedHashMap<>();
     private AnimationPlan.Node tail;
     private UUID battle;
-    private long nextOrder, clock;
+    private long clock;
     private TurnTransition turnTransition;
     private BattleResult result;
     private boolean announceResult;
@@ -74,10 +73,10 @@ public final class BattleAnimator {
     public TurnTransition turnTransition() { return turnTransition; }
     public BattleResult result(){return result;}
     public List<BattleHistory.Entry> actionHistory() { return model.history().entries(); }
-    public void raise(long id) { var card = cards.get(id); if (card != null) card.stackOrder = ++nextOrder; }
+    public void raise(long id) { movement.raise(id); }
     private Card object(long id) {
         return cards.computeIfAbsent(id, key -> {
-            var card = new Card(key, model.cards().get(key), movement.body(key)); card.stackOrder = ++nextOrder; return card;
+            return new Card(key, model.cards().get(key), movement.body(key));
         });
     }
     private void cancelPlan() {

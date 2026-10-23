@@ -25,7 +25,7 @@ public final class BattleFrameBuilder {
         Map<Long,BattleFrame.Card> copied=new LinkedHashMap<>();
         var visible=new ArrayList<BattleAnimator.Card>(animator.visibleCards());
         visible.sort(Comparator.comparingInt((BattleAnimator.Card card) -> card.shown().zone()!=Battle.Zone.HAND?1
-                :card.shown().controller().equals(viewer)?2:0).thenComparingLong(card -> card.shown().zone()==Battle.Zone.PLAY_AREA?card.stackOrder:0));
+                :card.shown().controller().equals(viewer)?2:0).thenComparingLong(card -> card.shown().zone()==Battle.Zone.PLAY_AREA?card.motion.order():0));
         for(var card:animator.cards()){
             if(card.retired || card.shown()==null)continue;
             float life=Math.max(0,1-.18f*card.dissolve)*card.scale;
@@ -48,7 +48,7 @@ public final class BattleFrameBuilder {
             var gesture=card.identity.gesture();
             boolean awaitingChoice=gesture!=null && gesture.phase()==ClientBattleState.GesturePhase.CHOICE;
             copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),card.identity.presentationBefore(),card.transition,geometry,card.flip,awaitingChoice,card.burn,card.dissolve,
-                    card.stackOrder,card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
+                    card.motion.order(),card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
                     0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
         }
         long hovered=handHover;
@@ -59,20 +59,42 @@ public final class BattleFrameBuilder {
                 if(card.marker()!=null && card.marker().hit(mouseX,mouseY) || card.hit(mouseX,mouseY,viewer)){hovered=card.id();break;}
             }
         }
-        long top=hovered,held=input.held();
-        visible.sort(Comparator.comparingInt(card -> card.id==held?3:copied.get(card.id)!=null && copied.get(card.id).inFlight()?2:card.id==top?1:0));
+        long held=input.held();
+        var movement=animator.movement();
+        Map<Long,BattleFrame.Token> tokenFrames=new LinkedHashMap<>();
+        for(var entry:model.tokens().entrySet()){
+            var token=entry.getValue().displayed();if(token==null || !token.available())continue;
+            var body=movement.body(entry.getKey());float diameter=(float)(2*com.ktkps.tobattle.scene.SceneMotion.TOKEN_RADIUS*layout.boardScale);
+            tokenFrames.put(entry.getKey(),new BattleFrame.Token(token,new BattleFrame.Geometry(body.x(),body.y(),body.angle(),diameter,diameter),0));
+        }
+        List<Long> order=new ArrayList<>();visible.forEach(card -> order.add(card.id));order.addAll(tokenFrames.keySet());
+        final long top=hovered;
+        order.sort(Comparator.comparingInt((Long id) -> {
+            if(id==held)return 50;
+            var card=copied.get(id);if(card==null)return 20;
+            if(card.inFlight())return 40;if(id==top)return 35;
+            return card.shown().zone()==Battle.Zone.HAND?(card.shown().controller().equals(viewer)?30:10):20;
+        }).thenComparingLong(id -> {
+            var card=copied.get(id);return card!=null && card.shown().zone()==Battle.Zone.HAND?card.shown().zoneOrder():movement.body(id).order();
+        }));
         List<BattleFrame.Card> objects=new ArrayList<>();
-        for(int i=0;i<visible.size();i++){
-            var old=copied.get(visible.get(i).id);if(old==null)continue;
+        for(int i=0;i<order.size();i++){
+            long id=order.get(i);float layer=BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,order.size());
+            if(id<0){var token=tokenFrames.get(id);tokenFrames.put(id,new BattleFrame.Token(token.shown(),token.geometry(),layer));continue;}
+            var old=copied.get(id);
             var card=new BattleFrame.Card(old.id(),old.shown(),old.presentationBefore(),old.transition(),old.geometry(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.stackOrder(),old.inFlight(),
-                    BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,visible.size()),old.marker(),old.candidate(),old.selected(),old.selectionOrder());
-            objects.add(card);copied.put(card.id(),card);
+                    layer,old.marker(),old.candidate(),old.selected(),old.selectionOrder());
+            objects.add(card);copied.put(id,card);
+        }
+        if(hovered!=0 && handRegion.pick(mouseX,mouseY)==0){
+            var target=copied.get(hovered);
+            if(target!=null && tokenFrames.values().stream().anyMatch(t -> t.layer()>target.layer() && t.hit(mouseX,mouseY)))hovered=0;
         }
         var liveCards=copied.values().stream().map(BattleFrame.Card::shown).toList();
         var view=header==null?null:new Battle.View(header.id(),header.revision(),header.stage(),header.turn(),header.activePlayer(),header.hero(),header.reversed(),header.winner(),header.draw(),header.resources(),liveCards,header.choice(),header.opponentResources());
         Map<UUID,String> names=new LinkedHashMap<>();
         if(model.sessionInfo()!=null)model.sessionInfo().participants().forEach(person -> names.put(person.id(),person.name()));
-        return new BattleFrame(viewer,view,layout,copied,objects,animator.hand(true).stream().map(card -> card.id).toList(),handRegion,hovered,
+        return new BattleFrame(viewer,view,layout,copied,tokenFrames,order,objects,animator.hand(true).stream().map(card -> card.id).toList(),handRegion,hovered,
                 held,input.dragging(),animator.busy(),input.ready(),input.canSurrender(),model.available(),input.feedback(),model.secondsRemaining(),animator.turnTransition(),animator.result(),
                 input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),animator.impacts(),animator.burns(),names,mouseX,mouseY,System.nanoTime());
     }

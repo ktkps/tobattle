@@ -42,7 +42,7 @@ public final class ClientBattleSession {
     public void motion(SceneProtocol.Update update){
         try{
             movement.receive(update);
-            if(update.battle().equals(battle) && update.status()==SceneProtocol.Status.GRANTED)animator.raise(update.card());
+            if(update.battle().equals(battle) && update.status()==SceneProtocol.Status.GRANTED)animator.raise(update.object());
         }catch(RuntimeException failure){recover(failure);}
     }
     public void accept(BattleProtocol.Message message){
@@ -54,6 +54,7 @@ public final class ClientBattleSession {
         }
         try{
             movement.publication(message);animator.accept(message);
+            if(message.baseline() && message.snapshot()!=null)movement.synchronize();
             interaction.animating(animator.busy());interaction.displayed();
         }catch(RuntimeException failure){recover(failure);}
     }
@@ -72,7 +73,8 @@ public final class ClientBattleSession {
             int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && !interaction.dragging() && interaction.choice()==null);
             interaction.advanceMotion();
             animator.arrange(layout,hover,dt);
-        }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);}
+            movement.arrangeTokens();
+        }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);movement.arrangeTokens();}
         currentFrame=frames.capture(connection.state(),animator,interaction,layout,mouseX,mouseY,interactive);
         var info=connection.state().sessionInfo();var displayed=currentFrame.view();
         audio.timer(displayed!=null && displayed.activePlayer().equals(currentFrame.viewer()) && displayed.stage()==Battle.Stage.ACTIVE
