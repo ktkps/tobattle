@@ -27,15 +27,16 @@ public final class Battle {
     public enum BuildingSlot { NONE, PERSONAL, SHARED }
     public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
-                        boolean attackReady, boolean attackSkipped,int level,BuildingSlot buildingSlot,boolean demolition) {
+                        boolean attackReady, boolean attackSkipped,int level,BuildingSlot buildingSlot,boolean demolition,Set<String> tags) {
         public Stats {
             Objects.requireNonNull(type);Objects.requireNonNull(buildingSlot);
+            tags=Set.copyOf(tags);if(tags.size()>64)throw new IllegalArgumentException("Too many visible tags");tags.forEach(CardDefinition::requireId);
             if(level<1 || level>4 || type!=CardDefinition.Type.BUILDING && (level!=1 || buildingSlot!=BuildingSlot.NONE || demolition))
                 throw new IllegalArgumentException("Invalid building attributes");
         }
         public Stats(CardDefinition.Type type,int attack,int health,int maximumHealth,int durability,boolean attackAllowed,
                      boolean entryAttackAllowed,int targetPriority,boolean attackReady,boolean attackSkipped){
-            this(type,attack,health,maximumHealth,durability,attackAllowed,entryAttackAllowed,targetPriority,attackReady,attackSkipped,1,BuildingSlot.NONE,false);
+            this(type,attack,health,maximumHealth,durability,attackAllowed,entryAttackAllowed,targetPriority,attackReady,attackSkipped,1,BuildingSlot.NONE,false,Set.of());
         }
     }
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
@@ -308,13 +309,15 @@ public final class Battle {
         }
         return List.copyOf(result);
     }
-    static List<CardView> ruleCards(BattleState state, UUID viewer) {
+    static List<CardView> ruleCards(BattleState state, UUID viewer,EffectRuntime.Access access) {
         return BattleZones.ordered(state).stream().filter(card -> card.zone != Zone.VOID)
-                .map(card -> cardView(state, card, viewer, card.faceVisibleTo(viewer) || card.controller.equals(viewer))).toList();
+                .map(card -> cardView(state, card, viewer, card.faceVisibleTo(viewer) || access==EffectRuntime.Access.RULES
+                        || access==EffectRuntime.Access.OWN && card.controller.equals(viewer))).toList();
     }
-    static Map<Long, Map<String, Object>> attributes(BattleState state, UUID viewer, boolean ownHidden) {
+    static Map<Long, Map<String, Object>> attributes(BattleState state, UUID viewer,EffectRuntime.Access access) {
         Map<Long, Map<String, Object>> result = new java.util.LinkedHashMap<>();
-        for (var card : state.cards.values()) if (card.zone != Zone.VOID && (card.faceVisibleTo(viewer) || ownHidden && card.controller.equals(viewer)))
+        for (var card : state.cards.values()) if (card.zone != Zone.VOID && (card.faceVisibleTo(viewer) || access==EffectRuntime.Access.RULES
+                || access==EffectRuntime.Access.OWN && card.controller.equals(viewer)))
             result.put(card.id, Map.of("properties", BattleModifiers.values(card), "data", card.definition.data()));
         return Map.copyOf(result);
     }
@@ -328,7 +331,7 @@ public final class Battle {
                         card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
                         (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card),
                         card.type()==CardDefinition.Type.BUILDING?card.buildingLevel:1,
-                        card.zone==Zone.PLAY_AREA && card.type()==CardDefinition.Type.BUILDING?card.buildingSlot:BuildingSlot.NONE,card.demolition) : null,
+                        card.zone==Zone.PLAY_AREA && card.type()==CardDefinition.Type.BUILDING?card.buildingSlot:BuildingSlot.NONE,card.demolition,card.tags) : null,
                 card.zone == Zone.PLAY_AREA ? card.pose : null,
                 visible ? face(card.definition, card.cost) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)

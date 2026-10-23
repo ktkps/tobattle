@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         return api.perform("end_scope", {scope = "secret"}, function(ended)
             return api.perform("change_card", {target = c.source, property = "cleanup_allowed", operation = "set", value = false}, function(kept)

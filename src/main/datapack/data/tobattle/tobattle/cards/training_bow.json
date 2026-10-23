@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Учебный лук",
+  "description": "Даёт герою дальнюю атаку. Каждая атака расходует 1 прочность.",
+  "cost": 2,
+  "attack": 3,
+  "max_health": 0,
+  "durability": 2,
+  "departure": "default",
+  "tags": [
+    "tobattle:ranged"
+  ],
+  "data": {
+    "tobattle:appearance": {
+      "item": "minecraft:bow",
+      "frame": "common",
+      "keywords": [
+        {
+          "title": "Дальняя атака",
+          "description": "Тег атаки. Сам по себе не отменяет ответный удар; может учитываться эффектами карт и построек."
+        },
+        {
+          "title": "Герой",
+          "description": "Герой по умолчанию не наносит ответного урона, даже с оружием."
+        }
+      ]
+    }
+  }
+}

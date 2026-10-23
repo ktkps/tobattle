@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     state = {fired = {type = "boolean", default = false}},
     run = function(c)
         return api.perform("end_scope", {scope = "conversion"}, function(ended)

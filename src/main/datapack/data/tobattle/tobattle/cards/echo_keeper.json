@@ -16,5 +16,8 @@
       "frame": "common",
       "entity": "minecraft:allay"
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

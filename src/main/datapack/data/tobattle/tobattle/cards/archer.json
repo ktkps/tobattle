@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Лучник",
+  "description": "Дальняя атака.",
+  "cost": 2,
+  "attack": 2,
+  "max_health": 3,
+  "durability": 0,
+  "departure": "default",
+  "tags": [
+    "tobattle:ranged"
+  ],
+  "data": {
+    "tobattle:appearance": {
+      "entity": "minecraft:skeleton",
+      "frame": "common",
+      "keywords": [
+        {
+          "title": "Дальняя атака",
+          "description": "Тег атаки. Сам по себе не отменяет ответный удар; может учитываться эффектами карт и построек."
+        }
+      ]
+    }
+  }
+}

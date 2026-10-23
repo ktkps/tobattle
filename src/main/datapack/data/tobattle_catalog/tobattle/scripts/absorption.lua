@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     state = { shield = { type = "integer", default = 0 } },
     run = function(context)
         return api.perform("read_state", {}, function(state)

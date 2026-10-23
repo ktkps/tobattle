@@ -13,5 +13,8 @@
       "frame": "common",
       "entity": "minecraft:vex"
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

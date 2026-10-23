@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "creature",
   "name": "Бугай",
   "description": "Явление: 2 физического урона герою противника.",
@@ -23,5 +23,8 @@
       "type": "integer",
       "default": 0
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

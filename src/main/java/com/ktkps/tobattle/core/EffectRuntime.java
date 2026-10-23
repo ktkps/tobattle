@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 /** Interpreter port. Only the authoritative host can mutate battle state. */
 public interface EffectRuntime {
     /** Author API version; independent of JSON layout, installed pack and network versions. */
-    int API_VERSION = 1;
+    int API_VERSION = 2;
     record Invocation(long root, long action, long execution, long parent, long program, long stateRevision,
                       Map<String, Object> state, String handler, long registration, List<Long> targets) {
         public Invocation(long root, long action, long execution, long parent, long program, long stateRevision, Map<String, Object> state, String handler, long registration) { this(root, action, execution, parent, program, stateRevision, state, handler, registration, List.of()); }
@@ -27,15 +27,16 @@ public interface EffectRuntime {
         public static final Property ATTACK = new Property("ATTACK"), HEALTH = new Property("HEALTH"), MAXIMUM_HEALTH = new Property("MAXIMUM_HEALTH"),
                 DURABILITY = new Property("DURABILITY"), ATTACK_ALLOWED = new Property("ATTACK_ALLOWED"), ENTRY_ATTACK_ALLOWED = new Property("ENTRY_ATTACK_ALLOWED"),
                 TARGET_PRIORITY = new Property("TARGET_PRIORITY"), COST = new Property("COST"), ATTACK_COUNT = new Property("ATTACK_COUNT"), CLEANUP_ALLOWED = new Property("CLEANUP_ALLOWED"),
-                ATTACK_MODE = new Property("ATTACK_MODE"), DEPARTURE = new Property("DEPARTURE");
-        public Property { if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "ATTACK_MODE", "DEPARTURE", "ATTACK_COUNT", "CLEANUP_ALLOWED").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
+                RECEIVES_RETALIATION = new Property("RECEIVES_RETALIATION"), RETALIATION_ALLOWED=new Property("RETALIATION_ALLOWED"), DEPARTURE = new Property("DEPARTURE");
+        public Property { if(name.startsWith("tag/"))CardDefinition.requireId(name.substring(4));else if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "RECEIVES_RETALIATION", "RETALIATION_ALLOWED", "DEPARTURE", "ATTACK_COUNT", "CLEANUP_ALLOWED").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
         public static Property parse(String name) { return name.contains(":") ? new Property(name) : switch (name.toLowerCase(java.util.Locale.ROOT)) {
-            case "attack_count" -> ATTACK_COUNT; case "cleanup_allowed" -> CLEANUP_ALLOWED;
+            case "attack_count" -> ATTACK_COUNT; case "cleanup_allowed" -> CLEANUP_ALLOWED;case "retaliation_allowed" -> RETALIATION_ALLOWED;
             case "attack" -> ATTACK; case "health" -> HEALTH; case "maximum_health" -> MAXIMUM_HEALTH; case "durability" -> DURABILITY;
-            case "attack_allowed" -> ATTACK_ALLOWED; case "entry_attack_allowed" -> ENTRY_ATTACK_ALLOWED; case "target_priority" -> TARGET_PRIORITY; case "cost" -> COST; case "attack_mode" -> ATTACK_MODE; case "departure" -> DEPARTURE;
+            case "attack_allowed" -> ATTACK_ALLOWED; case "entry_attack_allowed" -> ENTRY_ATTACK_ALLOWED; case "target_priority" -> TARGET_PRIORITY; case "cost" -> COST; case "receives_retaliation" -> RECEIVES_RETALIATION; case "departure" -> DEPARTURE;
             default -> throw new IllegalArgumentException("Unknown property: " + name);
         }; }
-        public boolean custom() { return name.contains(":"); }
+        public boolean tag(){return name.startsWith("tag/");}
+        public boolean custom() { return name.contains(":") && !tag(); }
         public String key() { return name.toLowerCase(java.util.Locale.ROOT); }
     }
     enum Duration { PERMANENT, TURN_END, BOUNDARY, SOURCE }

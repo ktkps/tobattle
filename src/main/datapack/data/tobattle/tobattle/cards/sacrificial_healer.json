@@ -8,7 +8,6 @@
   "max_health": 4,
   "durability": 0,
   "departure": "default",
-  "attack_mode": "melee",
   "listeners": {
     "card_sacrificed": "tobattle:heal_on_sacrifice"
   },
@@ -17,5 +16,8 @@
       "frame": "common",
       "entity": "minecraft:witch"
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

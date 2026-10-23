@@ -50,8 +50,8 @@ public final class BattleFixture implements AutoCloseable {
     }
     public int heroHealth(UUID actor) { return card(actor, view(actor).hero()).visibleStats().health(); }
     public static CardDefinition spell(String id, String program) {
-        return new CardDefinition(id, CardDefinition.Type.SPELL, 0, 0, 0, 0, CardDefinition.Departure.DEFAULT, CardDefinition.AttackMode.MELEE,
-                id, "", Map.of(CardDefinition.Hook.PLAY, program), Map.of(), Map.of(), new ProgramData.Schema(Map.of()), false, true);
+        return new CardDefinition(id, CardDefinition.Type.SPELL, 0, 0, 0, 0, CardDefinition.Departure.DEFAULT, java.util.Set.of("tobattle:melee"),
+                id, "", Map.of(CardDefinition.Hook.PLAY, program), Map.of(), Map.of(), new ProgramData.Schema(Map.of()), false, true,EffectRuntime.Access.OWN);
     }
     public static BattleContent withScript(BattleContent base, String id, String lua) {
         var cards = new LinkedHashMap<>(base.cards()); var programs = new LinkedHashMap<>(base.programs());

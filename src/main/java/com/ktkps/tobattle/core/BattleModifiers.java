@@ -103,12 +103,12 @@ final class BattleModifiers {
         if (property.equals(Property.ATTACK)) return card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.WEAPON;
         if (property.equals(Property.DURABILITY)) return card.type() == CardDefinition.Type.WEAPON;
         if(property.equals(Property.MAXIMUM_HEALTH) && card.type()==CardDefinition.Type.BUILDING)return true;
-        if (property.equals(Property.ATTACK_COUNT) || property.equals(Property.MAXIMUM_HEALTH) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED) || property.equals(Property.TARGET_PRIORITY))
+        if (property.equals(Property.RETALIATION_ALLOWED) || property.equals(Property.RECEIVES_RETALIATION) || property.equals(Property.ATTACK_COUNT) || property.equals(Property.MAXIMUM_HEALTH) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED) || property.equals(Property.TARGET_PRIORITY))
             return card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE;
         return true;
     }
     private boolean bool(Property property) {
-        return property.equals(Property.CLEANUP_ALLOWED) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED)
+        return property.tag() || property.equals(Property.RETALIATION_ALLOWED) || property.equals(Property.RECEIVES_RETALIATION) || property.equals(Property.CLEANUP_ALLOWED) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED)
                 || property.custom() && fields.get(property.name()).type() == ProgramData.Type.BOOLEAN;
     }
     private Object check(Property property, Operation operation, Object value) {
@@ -117,10 +117,9 @@ final class BattleModifiers {
             if (value instanceof Integer number && (number == 0 || number == 1)) value = number == 1;
             if (!(value instanceof Boolean flag) || operation == Operation.ADD || operation != Operation.SET && !flag)
                 throw new IllegalArgumentException("Boolean property needs SET boolean or GRANT/DENY true");
-        } else if (property.equals(Property.ATTACK_MODE) || property.equals(Property.DEPARTURE)) {
+        } else if (property.equals(Property.DEPARTURE)) {
             if (operation != Operation.SET || !(value instanceof String text)) throw new IllegalArgumentException("Structural property needs SET string");
-            if (property.equals(Property.ATTACK_MODE)) CardDefinition.AttackMode.valueOf(text.toUpperCase(Locale.ROOT));
-            else CardDefinition.Departure.valueOf(text.toUpperCase(Locale.ROOT));
+            CardDefinition.Departure.valueOf(text.toUpperCase(Locale.ROOT));
             value = text.toLowerCase(Locale.ROOT);
         } else {
             if (operation == Operation.GRANT || operation == Operation.DENY) throw new IllegalArgumentException("Grant/deny needs a boolean property");
@@ -161,8 +160,8 @@ final class BattleModifiers {
         for (var source : sources) {
             work.step(); var player = state.players.get(source.controller); String resource = source.definition.programs().get(CardDefinition.Hook.CONTINUOUS);
             var context = new Context(battle, source.controller, state.active, player.hero, source.id, null, null, "CONTINUOUS", player.resources(),
-                    Battle.ruleCards(state, source.controller), null, null, null, source.definition.data(), state.turn, state.rulesStage(),
-                    state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, source.controller, true),
+                    Battle.ruleCards(state, source.controller,source.definition.continuousAccess()), null, null, null, source.definition.data(), state.turn, state.rulesStage(),
+                    state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, source.controller,source.definition.continuousAccess()),
                     state.programs.read(source.id, source.form, content.programs().get(resource), runtime, work));
             try {
                 for(int layer=1;layer<=(source.type()==CardDefinition.Type.BUILDING?source.buildingLevel:1);layer++)
@@ -190,7 +189,7 @@ final class BattleModifiers {
         values.put("attack", card.attack); values.put("maximum_health", card.maximumHealth); values.put("health", card.health);
         values.put("attack_count", card.attackCount); values.put("cleanup_allowed", card.cleanupAllowed);
         values.put("cost", card.cost); values.put("durability", card.durability); values.put("target_priority", card.targetPriority);
-        values.put("attack_mode", card.attackMode.name().toLowerCase(Locale.ROOT)); values.put("departure", card.departure.name().toLowerCase(Locale.ROOT));
+        values.put("tags",card.tags.stream().sorted().toList());values.put("receives_retaliation",card.receivesRetaliation);values.put("retaliation_allowed",card.retaliationAllowed); values.put("departure", card.departure.name().toLowerCase(Locale.ROOT));
         values.put("attack_allowed", card.attackAllowed); values.put("entry_attack_allowed", card.entryAttackAllowed); return Map.copyOf(values);
     }
     void refresh() {
@@ -209,7 +208,7 @@ final class BattleModifiers {
                 calculated.putAll(Map.of("attack", card.definition.attack(), "maximum_health", Math.addExact(card.definition.maxHealth(),card.buildingHealthBonus), "cost", card.definition.cost(),
                         "durability", card.definition.durability(), "target_priority", 0, "attack_allowed", true, "entry_attack_allowed", false));
                 calculated.put("attack_count", 1); calculated.put("cleanup_allowed", card.definition.cleanup());
-                calculated.put("attack_mode", card.definition.attackMode().name().toLowerCase(Locale.ROOT)); calculated.put("departure", card.definition.departure().name().toLowerCase(Locale.ROOT));
+                card.definition.tags().forEach(tag -> calculated.put("tag/"+tag,true));calculated.put("receives_retaliation",true);calculated.put("retaliation_allowed",card.type()==CardDefinition.Type.CREATURE); calculated.put("departure", card.definition.departure().name().toLowerCase(Locale.ROOT));
                 Set<String> grants = new HashSet<>(), denials = new HashSet<>();
                 for (var modifier : ordered.getOrDefault(card.id, List.of())) {
                     work.step(); String key = modifier.property().key();
@@ -227,7 +226,13 @@ final class BattleModifiers {
                 Map<String, Object> old = values(card), baseline = before.get(card.id);
                 card.attack = (Integer) calculated.remove("attack"); card.maximumHealth = Math.max(0, (Integer) calculated.remove("maximum_health"));
                 card.cost = (Integer) calculated.remove("cost"); card.durability = (Integer) calculated.remove("durability"); card.targetPriority = (Integer) calculated.remove("target_priority");
-                card.attackMode = CardDefinition.AttackMode.valueOf(((String) calculated.remove("attack_mode")).toUpperCase(Locale.ROOT));
+                Set<String> tags=new HashSet<>();
+                calculated.entrySet().removeIf(entry -> {
+                    if(!entry.getKey().startsWith("tag/"))return false;
+                    if(Boolean.TRUE.equals(entry.getValue()))tags.add(entry.getKey().substring(4));return true;
+                });
+                if(tags.size()>64)throw new IllegalStateException("Card tag count exceeded");
+                card.tags=Set.copyOf(tags);card.receivesRetaliation=(Boolean)calculated.remove("receives_retaliation");card.retaliationAllowed=(Boolean)calculated.remove("retaliation_allowed");
                 card.departure = CardDefinition.Departure.valueOf(((String) calculated.remove("departure")).toUpperCase(Locale.ROOT));
                 card.attackCount = Math.clamp((Integer) calculated.remove("attack_count"), 0, 64); card.cleanupAllowed = (Boolean) calculated.remove("cleanup_allowed");
                 card.attackAllowed = (Boolean) calculated.remove("attack_allowed"); card.entryAttackAllowed = (Boolean) calculated.remove("entry_attack_allowed");

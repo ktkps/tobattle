@@ -43,7 +43,7 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "api", "type", "cost", "attack", "max_health", "durability", "departure", "attack_mode", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup").containsAll(json.keySet())) {
+                if (!Set.of("schema", "api", "type", "cost", "attack", "max_health", "durability", "departure", "tags", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup", "continuous_access").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -87,11 +87,11 @@ public final class MinecraftBattleContent {
                 cards.put(id, new CardDefinition(id, CardDefinition.Type.valueOf(string(json.get("type")).toUpperCase(Locale.ROOT)),
                         integer(json, "cost"), integer(json, "attack"), integer(json, "max_health"), integer(json, "durability"),
                         CardDefinition.Departure.valueOf(string(json.get("departure")).toUpperCase(Locale.ROOT)),
-                        json.has("attack_mode") ? CardDefinition.AttackMode.valueOf(string(json.get("attack_mode")).toUpperCase(Locale.ROOT))
-                                : CardDefinition.AttackMode.MELEE,
+                        tags(json),
                         json.has("name") ? string(json.get("name")) : id,
                         json.has("description") ? string(json.get("description")) : "", hooks, listeners,
-                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of(), properties(json.getAsJsonObject("properties")), bool(json, "concealed"), !json.has("cleanup") || bool(json, "cleanup")));
+                        json.has("data") ? data(json.getAsJsonObject("data")) : Map.of(), properties(json.getAsJsonObject("properties")), bool(json, "concealed"), !json.has("cleanup") || bool(json, "cleanup"),
+                        json.has("continuous_access")?EffectRuntime.Access.valueOf(string(json.get("continuous_access")).toUpperCase(Locale.ROOT)):EffectRuntime.Access.OWN));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }
@@ -99,6 +99,16 @@ public final class MinecraftBattleContent {
         return new BattleContent(cards, programs);
     }
 
+    private static Set<String> tags(JsonObject json){
+        var result=new java.util.LinkedHashSet<String>();
+        if(json.has("tags")){
+            var entries=json.getAsJsonArray("tags");if(entries.size()>64)throw new IllegalArgumentException("Too many card tags");
+            for(var entry:entries){String tag=string(entry);CardDefinition.requireId(tag);
+                if(!result.add(tag))throw new IllegalArgumentException("Duplicate card tag: "+tag);
+            }
+        }
+        return Set.copyOf(result);
+    }
     private static ProgramData.Schema properties(JsonObject json) {
         Map<String, ProgramData.Field> fields = new LinkedHashMap<>();
         if (json != null) for (var entry : json.entrySet()) {

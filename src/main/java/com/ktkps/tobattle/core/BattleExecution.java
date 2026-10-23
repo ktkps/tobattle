@@ -136,7 +136,7 @@ final class BattleExecution {
         return new Context(id, frame.actor(), state.active, player.hero, frame.source(), frame.sacrificed(), frame.target(),
                 frame.trigger(), player.resources(), Battle.visibleCards(state, frame.actor()), frame.event(), frame.lastKnown(),
                 new Invocation(state.programs.root, state.programs.action, frame.id(), frame.parent(), instance.id(), instance.revision(), instance.values(), frame.handler(), frame.registration(), frame.targets()),
-                frame.parameters(), state.turn, state.rulesStage(), opponent(frame.actor()), Battle.attributes(state, frame.actor(), false), instance.values());
+                frame.parameters(), state.turn, state.rulesStage(), opponent(frame.actor()), Battle.attributes(state, frame.actor(), Access.VISIBLE), instance.values());
     }
     long currentExecution() { return currentExecution; }
     void completeChoice(BattlePrograms.Waiting waiting, List<ProgramData.Reference> selected, String status) {
@@ -150,7 +150,7 @@ final class BattleExecution {
         return new Context(id, actor, state.active, state.players.get(actor).hero, reg.source(), null, null, reg.spec().event(),
                 state.players.get(actor).resources(), Battle.visibleCards(state, actor), null, candidate.source(),
                 new Invocation(state.programs.root, state.programs.action, 0, currentExecution, reg.program(), Math.addExact(instance.revision(), changes), reserved, reg.spec().handler(), reg.id()),
-                reg.parameters(), state.turn, state.rulesStage(), opponent(actor), Battle.attributes(state, actor, false), reserved);
+                reg.parameters(), state.turn, state.rulesStage(), opponent(actor), Battle.attributes(state, actor, Access.VISIBLE), reserved);
     }
     private boolean stopExecution(long id) {
         if (!state.programs.frames.containsKey(id)) return false;

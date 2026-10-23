@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "building",
+  "name": "Сторожевая башня",
+  "description": "Союзники с дальней атакой не получают ответного урона.",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "void",
+  "tags": [],
+  "programs": {
+    "continuous": "tobattle:tower"
+  },
+  "data": {
+    "tobattle:scope": "allies",
+    "tobattle:appearance": {
+      "item": "minecraft:chiseled_stone_bricks",
+      "frame": "rare",
+      "keywords": [
+        {
+          "title": "Дальняя атака",
+          "description": "Тег атаки. Сам по себе не отменяет ответный удар; может учитываться эффектами карт и построек."
+        }
+      ]
+    }
+  },
+  "continuous_access": "rules"
+}

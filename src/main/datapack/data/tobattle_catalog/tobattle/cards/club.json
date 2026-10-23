@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "creature",
   "name": "Наглый клубок",
   "description": "Провокация.",
@@ -26,5 +26,8 @@
       "type": "integer",
       "default": 0
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

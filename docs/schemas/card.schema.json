@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ToBattle card, JSON schema 1 / author API 1",
+  "title": "ToBattle card, JSON schema 1 / author API 2",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,14 +17,15 @@
       "const": 1
     },
     "api": {
-      "const": 1
+      "const": 2
     },
     "type": {
       "enum": [
         "spell",
         "creature",
         "hero",
-        "weapon"
+        "weapon",
+        "building"
       ]
     },
     "cost": {
@@ -52,13 +53,6 @@
         "default",
         "ash",
         "void"
-      ]
-    },
-    "attack_mode": {
-      "enum": [
-        "melee",
-        "ranged",
-        "hybrid"
       ]
     },
     "name": {
@@ -226,6 +220,23 @@
           }
         }
       }
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?!.*\\.\\.)[a-z0-9_.-]+:[a-z0-9_./-]+$"
+      }
+    },
+    "continuous_access": {
+      "enum": [
+        "visible",
+        "own",
+        "rules"
+      ],
+      "default": "own"
     }
   },
   "allOf": [
@@ -235,7 +246,8 @@
           "type": {
             "enum": [
               "hero",
-              "creature"
+              "creature",
+              "building"
             ]
           }
         }
@@ -260,6 +272,38 @@
         "properties": {
           "attack": {
             "const": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "building"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "attack": {
+            "const": 0
+          },
+          "durability": {
+            "const": 0
+          },
+          "departure": {
+            "enum": [
+              "default",
+              "void"
+            ]
+          },
+          "programs": {
+            "properties": {
+              "play": false,
+              "enter_board": false,
+              "death": false
+            }
           }
         }
       }

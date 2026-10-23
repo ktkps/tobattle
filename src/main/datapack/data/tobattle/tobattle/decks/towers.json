@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "hero": "tobattle:standard_hero",
+  "cards": [
+    "tobattle:basic_energy",
+    "tobattle:archer",
+    "tobattle:tower_allies",
+    "tobattle:training_bow",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:angry_pig",
+    "tobattle:tower_allies",
+    "tobattle:archer",
+    "tobattle:tower_enemies",
+    "tobattle:draw_two",
+    "tobattle:tower_all",
+    "tobattle:basic_energy",
+    "tobattle:arcane_bolt",
+    "tobattle:tower_allies",
+    "tobattle:archer",
+    "tobattle:training_bow",
+    "tobattle:tower_allies",
+    "tobattle:draw_two",
+    "tobattle:tower_all"
+  ]
+}

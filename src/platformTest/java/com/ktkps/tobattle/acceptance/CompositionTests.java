@@ -54,7 +54,7 @@ final class CompositionTests {
                 handlers={later=function(c) return api.perform('damage',{targets={{target=c.hero,amount=1}}},function(hit) return api.finish() end) end}}
                 """);
             var definitions=new LinkedHashMap<>(pack.cards());var old=definitions.get("test:late_bonus");
-            definitions.put(old.id(),new CardDefinition(old.id(),old.type(),old.cost(),old.attack(),old.maxHealth(),old.durability(),CardDefinition.Departure.VOID,old.attackMode(),old.name(),old.description(),old.programs(),old.listeners(),old.data(),old.properties(),false,true));
+            definitions.put(old.id(),new CardDefinition(old.id(),old.type(),old.cost(),old.attack(),old.maxHealth(),old.durability(),CardDefinition.Departure.VOID,old.tags(),old.name(),old.description(),old.programs(),old.listeners(),old.data(),old.properties(),false,true,old.continuousAccess()));
             try(var f=new BattleFixture(new BattleContent(definitions,pack.programs()),"tobattle_catalog:frost","test:late_bonus")) {
                 f.play(A,"tobattle_catalog:frost");f.play(A,"test:late_bonus");equal(33,f.heroHealth(A));f.end();f.end();equal(32,f.heroHealth(A));
             }
@@ -143,8 +143,8 @@ final class CompositionTests {
                     return api.perform('change_resource',{resource='token',token='test:deaths',operation='add',value=1},function(r) return api.finish() end)
                 end) end
                 """));
-            cards.put("test:dying",new CardDefinition("test:dying",CardDefinition.Type.CREATURE,0,1,2,0,CardDefinition.Departure.ASH,CardDefinition.AttackMode.MELEE,"dying","",
-                    Map.of(CardDefinition.Hook.DEATH,"test:death_probe"),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true));
+            cards.put("test:dying",new CardDefinition("test:dying",CardDefinition.Type.CREATURE,0,1,2,0,CardDefinition.Departure.ASH,java.util.Set.of("tobattle:melee"),"dying","",
+                    Map.of(CardDefinition.Hook.DEATH,"test:death_probe"),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true,EffectRuntime.Access.OWN));
             var pack=withScript(new BattleContent(cards,programs),"test:kill_group","""
                 return function(c) return api.perform('create_card',{definition='test:dying',zone='play_area'},function(a)
                     return api.perform('create_card',{definition='test:dying',zone='play_area'},function(b)

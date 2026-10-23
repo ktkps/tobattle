@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         return api.perform("query_cards", {participant = c.actor_ref, zones = {"draw"}, access = "own"}, function(query)
             local pool = {}

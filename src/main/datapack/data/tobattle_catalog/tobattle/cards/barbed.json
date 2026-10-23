@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "creature",
   "name": "Колкость",
   "description": "Явление: 2 магического урона выбранному существу.",
@@ -24,5 +24,8 @@
       "type": "integer",
       "default": 0
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

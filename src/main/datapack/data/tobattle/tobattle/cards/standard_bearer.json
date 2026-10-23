@@ -8,7 +8,6 @@
   "max_health": 4,
   "durability": 0,
   "departure": "default",
-  "attack_mode": "melee",
   "programs": {
     "continuous": "tobattle:standard_bearer"
   },
@@ -17,5 +16,8 @@
       "frame": "common",
       "entity": "minecraft:pillager"
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

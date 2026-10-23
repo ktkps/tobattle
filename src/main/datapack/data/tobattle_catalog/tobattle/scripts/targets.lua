@@ -1,6 +1,6 @@
 -- This selector is an ordinary, replaceable datapack library, not a Java mechanic.
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         local options = {}
         for _, card in ipairs(c.objects) do

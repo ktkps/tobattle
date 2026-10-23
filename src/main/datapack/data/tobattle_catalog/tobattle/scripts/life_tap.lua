@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         return api.perform("query_cards", {access = "rules"}, function(query)
             local changes = {}

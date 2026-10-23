@@ -83,6 +83,7 @@ public final class BattleHistory {
     private static boolean sameStats(Battle.Stats a, Battle.Stats b) {
         return a == null ? b == null : b != null && a.type() == b.type() && a.attack() == b.attack()
                 && a.health() == b.health() && a.maximumHealth() == b.maximumHealth() && a.durability() == b.durability()
-                && a.attackAllowed() == b.attackAllowed() && a.entryAttackAllowed() == b.entryAttackAllowed() && a.targetPriority() == b.targetPriority();
+                && a.attackAllowed() == b.attackAllowed() && a.entryAttackAllowed() == b.entryAttackAllowed() && a.targetPriority() == b.targetPriority()
+                && a.level()==b.level() && a.tags().equals(b.tags());
     }
 }

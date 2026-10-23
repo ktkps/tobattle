@@ -108,7 +108,7 @@ final class BattleCards {
         card.attack = original.attack; card.maximumHealth = original.maximumHealth;
         card.health = original.zone == Battle.Zone.PLAY_AREA ? original.health : original.maximumHealth;
         card.revealed = original.revealed; card.cleanupAllowed = original.cleanupAllowed; card.attackCount = original.attackCount;
-        card.attackMode = original.attackMode; card.departure = original.departure; card.cost = original.cost; card.properties = original.properties; card.durability = original.durability; card.attackAllowed = original.attackAllowed; card.entryAttackAllowed = original.entryAttackAllowed; card.targetPriority = original.targetPriority;
+        card.tags=original.tags;card.receivesRetaliation=original.receivesRetaliation;card.retaliationAllowed=original.retaliationAllowed; card.departure = original.departure; card.cost = original.cost; card.properties = original.properties; card.durability = original.durability; card.attackAllowed = original.attackAllowed; card.entryAttackAllowed = original.entryAttackAllowed; card.targetPriority = original.targetPriority;
         var modifiers = execution.modifiers.copyTo(sourceId, card.id, destination == Battle.Zone.PLAY_AREA);
         var programs = state.programs.copyInstances(sourceId, original.form, card.id, destination == Battle.Zone.PLAY_AREA);
         var registrations = execution.triggers.copyRegistrations(sourceId, original.form, card.id, programs, modifiers);
@@ -184,7 +184,7 @@ final class BattleCards {
         if(capacityError!=null)return skipped(id,capacityError);
         String previous = card.definition.id(); execution.triggers.transformed(id); execution.modifiers.transformed(id);
         card.form++; card.buildingLevel=1;card.buildingHealthBonus=0;card.demolition=false;card.buildingSlot=Battle.BuildingSlot.NONE;card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
-        card.attackMode = template.attackMode(); card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;
+        card.tags=template.tags();card.receivesRetaliation=true;card.retaliationAllowed=template.type()==Type.CREATURE; card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;
         card.healthSource = card.healthGroup = 0; card.healthActor = null; card.healthCause = "TRANSFORM";
         installDefinition(card); if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
         execution.change(CARD_UPDATED, card.id, "CHANGE");

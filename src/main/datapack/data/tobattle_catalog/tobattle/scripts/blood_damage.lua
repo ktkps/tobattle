@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         if not c.target then return api.finish() end
         local amount = 1

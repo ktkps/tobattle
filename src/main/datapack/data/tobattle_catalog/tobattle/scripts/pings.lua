@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         local function ping(index)
             if index > 3 then return api.finish() end

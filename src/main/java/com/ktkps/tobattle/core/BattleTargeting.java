@@ -22,7 +22,7 @@ final class BattleTargeting {
         var player = e.state.players.get(actor);
         return new EffectRuntime.Context(e.id, actor, e.state.active, player.hero, card.id, null, null,
                 trigger, player.resources(), Battle.visibleCards(e.state, actor), null, null, null,
-                definition.data(), e.state.turn, e.state.rulesStage(), e.opponent(actor), Battle.attributes(e.state, actor, false),
+                definition.data(), e.state.turn, e.state.rulesStage(), e.opponent(actor), Battle.attributes(e.state, actor, EffectRuntime.Access.VISIBLE),
                 e.state.programs.read(card.id, form, e.content.programs().get(resource), e.runtime, e.work));
     }
 

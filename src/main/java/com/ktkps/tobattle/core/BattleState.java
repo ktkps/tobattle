@@ -19,7 +19,9 @@ final class BattleState {
         Battle.BuildingSlot buildingSlot=Battle.BuildingSlot.NONE;
         boolean demolition;
         Map<String, Object> properties = Map.of();
-        CardDefinition.AttackMode attackMode;
+        java.util.Set<String> tags;
+        boolean receivesRetaliation=true;
+        boolean retaliationAllowed;
         CardDefinition.Departure departure;
         long enteredTurn, automaticAttemptTurn, skippedAttackTurn, continuousSince;
         long healthSource;
@@ -32,7 +34,8 @@ final class BattleState {
         Card(long id, UUID owner, CardDefinition definition, Battle.Zone zone, BoardGeometry.Pose pose, long turn) {
             this.id = id; this.owner = owner; this.controller = owner; this.definition = definition; this.zone = zone; this.pose = pose;
             attack = definition.attack(); health = maximumHealth = definition.maxHealth();
-            attackMode = definition.attackMode(); departure = definition.departure();
+            tags = definition.tags(); departure = definition.departure();
+            retaliationAllowed=definition.type()==CardDefinition.Type.CREATURE;
             revealed = !definition.concealed(); cleanupAllowed = definition.cleanup();
             durability = definition.durability(); cost = definition.cost(); properties = definition.properties().initial(); enteredTurn = turn;
         }
@@ -40,7 +43,7 @@ final class BattleState {
             Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
             copy.controller = controller; copy.created = created; copy.order = order; copy.form = form;
             copy.attackCount = attackCount; copy.automaticAttempts = automaticAttempts; copy.revealed = revealed; copy.cleanupAllowed = cleanupAllowed;
-            copy.cost = cost; copy.properties = properties; copy.attackMode = attackMode; copy.departure = departure;
+            copy.cost = cost; copy.properties = properties; copy.tags=tags;copy.receivesRetaliation=receivesRetaliation;copy.retaliationAllowed=retaliationAllowed; copy.departure = departure;
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.automaticAttemptTurn = automaticAttemptTurn;
             copy.skippedAttackTurn = skippedAttackTurn;

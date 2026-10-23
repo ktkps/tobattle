@@ -84,7 +84,7 @@ final class BattleChoices {
                 options.add(new Battle.ChoiceOption(index, 0,
                         spec.reveal() ? Battle.face(definition, definition.cost()) : null,
                         spec.reveal() ? new Battle.Stats(definition.type(), definition.attack(), definition.maxHealth(), definition.maxHealth(), definition.durability(),
-                                true, false, 0, false, false) : null));
+                                true, false, 0, false, false,1,Battle.BuildingSlot.NONE,false,definition.tags()) : null));
             }
         }
         return new Battle.ChoiceView(wait.token(), spec.prompt(), spec.minimum(), spec.maximum(), spec.ordered(), spec.cancelable(), spec.timeoutTicks(), options);

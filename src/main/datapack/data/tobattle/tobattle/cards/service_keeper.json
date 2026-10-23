@@ -16,5 +16,8 @@
       "frame": "common",
       "entity": "minecraft:iron_golem"
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

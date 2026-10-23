@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "creature",
   "name": "Жмякательная слизь",
   "description": "Явление: прочность вражеского оружия становится 0.",
@@ -20,5 +20,8 @@
       "type": "integer",
       "default": 0
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

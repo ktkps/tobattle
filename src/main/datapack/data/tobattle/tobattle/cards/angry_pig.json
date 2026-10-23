@@ -8,7 +8,6 @@
   "max_health": 1,
   "durability": 0,
   "departure": "default",
-  "attack_mode": "melee",
   "programs": {
     "enter_board": "tobattle:entry_attack"
   },
@@ -23,5 +22,8 @@
         }
       ]
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

@@ -19,9 +19,9 @@ final class BattleCombat {
         if (card.type() != Type.HERO) return Math.max(0, card.attack);
         Card weapon = weapon(card.controller); return weapon == null ? 0 : Math.max(0, weapon.attack);
     }
-    CardDefinition.AttackMode attackMode(Card card) {
-        Card weapon = card.type() == Type.HERO ? weapon(card.controller) : null;
-        return weapon == null ? card.attackMode : weapon.attackMode;
+    boolean canRetaliate(Card card){
+        return card.zone==Battle.Zone.PLAY_AREA && card.health>0 && card.retaliationAllowed
+                && (card.type()==Type.CREATURE || card.type()==Type.HERO) && attack(card)>0;
     }
     boolean canAutoAttack(Card card) {
         return readyToAttack(card) && !attackSkipped(card);

@@ -29,7 +29,7 @@ final class ResourceTests {
             pack.put("test:tobattle/decks/bad.json", "{\"schema\":1,\"hero\":\"tobattle_lab:hero\",\"cards\":[\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\"]}");
             rejects(() -> MinecraftBattleDecks.loadAll(pack, content), "Unknown card: test:missing");
         });
-        c.run("Lua: incompatible API rejected", () -> rejects(() -> BattleFixture.withScript(content, "test:bad_version", "return {api_version=2,run=function(c) return api.finish() end}"), "Unsupported author API"));
+        c.run("Lua: incompatible API rejected", () -> rejects(() -> BattleFixture.withScript(content, "test:bad_version", "return {api_version=999,run=function(c) return api.finish() end}"), "Unsupported author API"));
         c.run("Lua: declared dynamic dependency rejected", () -> rejects(() -> BattleFixture.withScript(content, "test:bad_ref", "return {requires={definitions={'test:absent'}},run=function(c) return api.finish() end}"), "test:absent"));
         c.run("Lua: syntax error diagnosed", () -> rejects(() -> BattleFixture.withScript(content, "test:bad_lua", "return function("), "test:bad_lua"));
         c.run("Lua: module handler must be function", () -> rejects(() -> BattleFixture.withScript(content, "test:bad_handler", "return {run=function(c) return api.finish() end,handlers={bad=3}}"), "function"));

@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     state = { serial = { type = "integer", default = 0 } },
     run = function(context)
         if not context.target then return api.finish() end

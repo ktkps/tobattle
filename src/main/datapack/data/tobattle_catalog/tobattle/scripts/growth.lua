@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         if c.data["catalog:growth"] == "spell" then
             if c.event.actor ~= c.actor or c.event.card.type ~= "spell" then return api.finish() end

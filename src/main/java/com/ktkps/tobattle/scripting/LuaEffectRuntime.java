@@ -473,6 +473,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         }
         if (card.visibleStats() != null) {
             Battle.Stats stats = card.visibleStats();
+            object.set("tags",value(stats.tags().stream().sorted().toList()));
             object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack", stats.attack());
             object.set("health", stats.health()); object.set("maximum_health", stats.maximumHealth());
             object.set("level",stats.level());object.set("building_slot",stats.buildingSlot().name().toLowerCase(Locale.ROOT));
@@ -693,7 +694,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
                     item.set("ref", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.DEFINITION, def.id())));
                     item.set("id", def.id()); item.set("type", def.type().name().toLowerCase(Locale.ROOT));
                     item.set("cost", def.cost()); item.set("attack", def.attack()); item.set("maximum_health", def.maxHealth()); item.set("durability", def.durability());
-                    item.set("departure", def.departure().name().toLowerCase(Locale.ROOT)); item.set("attack_mode", def.attackMode().name().toLowerCase(Locale.ROOT));
+                    item.set("departure", def.departure().name().toLowerCase(Locale.ROOT)); item.set("tags",value(def.tags().stream().sorted().toList()));item.set("continuous_access",def.continuousAccess().name().toLowerCase(Locale.ROOT));
                     item.set("properties", value(def.properties().initial()));
                     item.set("name", def.name()); item.set("description", def.description()); item.set("data", value(def.data())); results.set(++index, item);
                 }

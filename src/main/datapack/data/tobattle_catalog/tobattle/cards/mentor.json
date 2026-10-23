@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "creature",
   "name": "Тёплый наставник",
   "description": "Дальняя атака. Пока на столе: ваши чары наносят на 1 больше урона и стоят на 1 меньше.",
@@ -27,5 +27,7 @@
       "default": 0
     }
   },
-  "attack_mode": "ranged"
+  "tags": [
+    "tobattle:ranged"
+  ]
 }

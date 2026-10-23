@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         local function apply(index)
             local entry = c.data["catalog:entry"][index]

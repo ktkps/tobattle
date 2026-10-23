@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "creature",
   "name": "Летописец",
   "description": "Явление: +2 к максимуму здоровья до второго вашего начала хода. Каждое ваше начало хода: +N атаки, N — число активаций этого экземпляра.",
@@ -14,5 +14,8 @@
   },
   "listeners": {
     "turn_step": "tobattle_lab:chronicle"
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }

@@ -29,7 +29,7 @@ local function freeze(c, targets)
     end, finish)
 end
 return {
-    api_version = 1,
+    api_version = 2,
     requires = {definitions = {"tobattle_catalog:useless"}},
     run = function(c)
         local kind = c.data["catalog:effect"]

@@ -60,8 +60,7 @@ final class BattleAttacks {
         var attacker = e.card(ticket.attacker()); var target = e.card(ticket.target());
         var hits = new ArrayList<Hit>();
         hits.add(new Hit(target.id, quote == null ? e.combat.attack(attacker) : quote, attacker.id, Map.of("origin", "attack", "forced", ticket.forced()), ticket.actor()));
-        if (e.combat.attackMode(attacker) == CardDefinition.AttackMode.MELEE
-                && e.combat.attackMode(target) != CardDefinition.AttackMode.RANGED && e.combat.attack(target) > 0)
+        if (attacker.receivesRetaliation && e.combat.canRetaliate(target))
             hits.add(new Hit(attacker.id, e.combat.attack(target), target.id, Map.of("origin", "retaliation"), ticket.defender()));
         // Damage, retaliation and the equipped weapon's wear share the health transaction.
         var results = new ArrayList<HealthResult>();

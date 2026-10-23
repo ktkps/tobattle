@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     run = function(c)
         return api.perform("end_scope", {scope = "conversion"}, function(ended)
             return api.perform("subscribe", {key = "conversion", scope = "conversion", event = "action_replace", handler = "convert", active = "same_turn",

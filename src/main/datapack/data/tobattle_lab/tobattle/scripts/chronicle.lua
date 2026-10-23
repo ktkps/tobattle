@@ -1,5 +1,5 @@
 return {
-    api_version = 1,
+    api_version = 2,
     state = {activations = {type = "integer", default = 0}},
     run = function(c)
         if c.trigger == "PLAY" then

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "api": 1,
+  "api": 2,
   "type": "spell",
   "name": "Решимость",
   "description": "+2 к жетонам решимости.",

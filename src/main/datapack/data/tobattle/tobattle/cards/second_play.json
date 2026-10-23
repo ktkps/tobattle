@@ -17,5 +17,8 @@
       "frame": "common",
       "item": "minecraft:echo_shard"
     }
-  }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
 }
