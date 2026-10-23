@@ -102,6 +102,7 @@ final class BattleModifiers {
         if (card.zone == Battle.Zone.VOID) return false;
         if (property.equals(Property.ATTACK)) return card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.WEAPON;
         if (property.equals(Property.DURABILITY)) return card.type() == CardDefinition.Type.WEAPON;
+        if(property.equals(Property.MAXIMUM_HEALTH) && card.type()==CardDefinition.Type.BUILDING)return true;
         if (property.equals(Property.ATTACK_COUNT) || property.equals(Property.MAXIMUM_HEALTH) || property.equals(Property.ATTACK_ALLOWED) || property.equals(Property.ENTRY_ATTACK_ALLOWED) || property.equals(Property.TARGET_PRIORITY))
             return card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE;
         return true;
@@ -136,7 +137,7 @@ final class BattleModifiers {
     private static boolean active(Card card, Set<Battle.Zone> zones) {
         if (card == null || !zones.contains(card.zone) || card.zone == Battle.Zone.VOID) return false;
         if (card.zone != Battle.Zone.PLAY_AREA) return true;
-        return switch (card.type()) { case HERO, CREATURE -> card.health > 0; case WEAPON -> card.durability > 0; case SPELL -> true; };
+        return switch (card.type()) { case HERO, CREATURE, BUILDING -> card.health > 0; case WEAPON -> card.durability > 0; case SPELL -> true; };
     }
     private boolean linked(Modifier modifier) {
         if (modifier.sourceZones().isEmpty()) return true;
@@ -164,15 +165,17 @@ final class BattleModifiers {
                     state.players.keySet().stream().filter(id -> !id.equals(source.controller)).findFirst().orElseThrow(), Battle.attributes(state, source.controller, true),
                     state.programs.read(source.id, source.form, content.programs().get(resource), runtime, work));
             try {
+                for(int layer=1;layer<=(source.type()==CardDefinition.Type.BUILDING?source.buildingLevel:1);layer++)
                 for (var effect : runtime.continuous(content.programs().get(resource), context, work)) {
                     work.step(); var target = requireCard(effect.target());
                     if (effect.sourceZones().isEmpty() || !available.containsAll(effect.sourceZones())) throw new IllegalArgumentException("Continuous source zones must be play_area/hand/draw");
                     if (!active(source, effect.sourceZones()) || !eligible(target, effect.property())) continue;
                     if (effect.key() == null || effect.key().isBlank() || effect.key().length() > 128) throw new IllegalArgumentException("Invalid continuous key");
-                    var key = new Key(source.id, target.id, effect.property(), effect.key()); var old = previous.get(key);
+                    String contribution=source.type()==CardDefinition.Type.BUILDING?effect.key()+"/level/"+layer:effect.key();
+                    var key = new Key(source.id, target.id, effect.property(), contribution); var old = previous.get(key);
                     long identity = old == null ? next() : old.sequence();
                     var modifier = new Modifier(identity, old == null ? identity : old.order(), source.id, target.id, effect.property(), effect.operation(),
-                            check(effect.property(), effect.operation(), effect.value()), null, effect.key(), target.zone == Battle.Zone.PLAY_AREA, false,
+                            check(effect.property(), effect.operation(), effect.value()), null, contribution, target.zone == Battle.Zone.PLAY_AREA, false,
                             effect.sourceZones(), source.form, source.controller);
                     if (expected.put(key, modifier) != null) throw new IllegalArgumentException("Duplicate continuous key/target/property");
                 }
@@ -183,6 +186,7 @@ final class BattleModifiers {
     }
     static Map<String, Object> values(Card card) {
         Map<String, Object> values = new LinkedHashMap<>(card.properties);
+        values.put("level",card.buildingLevel);
         values.put("attack", card.attack); values.put("maximum_health", card.maximumHealth); values.put("health", card.health);
         values.put("attack_count", card.attackCount); values.put("cleanup_allowed", card.cleanupAllowed);
         values.put("cost", card.cost); values.put("durability", card.durability); values.put("target_priority", card.targetPriority);
@@ -202,7 +206,7 @@ final class BattleModifiers {
             for (var card : state.cards.values()) {
                 work.step(); if (card.zone == Battle.Zone.VOID) continue;
                 Map<String, Object> calculated = new LinkedHashMap<>(card.definition.properties().initial());
-                calculated.putAll(Map.of("attack", card.definition.attack(), "maximum_health", card.definition.maxHealth(), "cost", card.definition.cost(),
+                calculated.putAll(Map.of("attack", card.definition.attack(), "maximum_health", Math.addExact(card.definition.maxHealth(),card.buildingHealthBonus), "cost", card.definition.cost(),
                         "durability", card.definition.durability(), "target_priority", 0, "attack_allowed", true, "entry_attack_allowed", false));
                 calculated.put("attack_count", 1); calculated.put("cleanup_allowed", card.definition.cleanup());
                 calculated.put("attack_mode", card.definition.attackMode().name().toLowerCase(Locale.ROOT)); calculated.put("departure", card.definition.departure().name().toLowerCase(Locale.ROOT));
@@ -240,7 +244,7 @@ final class BattleModifiers {
                 .filter(card -> card.continuousSince != 0).map(card -> card.id + ":" + card.definition.programs().get(CardDefinition.Hook.CONTINUOUS)).toList());
         for (var card : state.cards.values()) if (!before.get(card.id).equals(values(card))) changed.accept(card, before.get(card.id));
     }
-    private static boolean lethal(Card card) { return card.zone == Battle.Zone.PLAY_AREA && (card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE) && card.health <= 0; }
+    private static boolean lethal(Card card) { return card.zone == Battle.Zone.PLAY_AREA && (card.type() == CardDefinition.Type.HERO || card.type() == CardDefinition.Type.CREATURE || card.type()==CardDefinition.Type.BUILDING) && card.health <= 0; }
     void resetSource(long source) { resetSource(source, true); }
     void resetSource(long source, boolean endLinks) {
         state.modifiers.values().removeIf(modifier -> modifier.source() == source && (modifier.key() != null || endLinks && !modifier.sourceZones().isEmpty()));

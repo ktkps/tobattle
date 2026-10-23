@@ -138,6 +138,6 @@ final class BattleActions {
         }
         if (!Set.of("damage", "heal").contains(intent.kind())) return true;
         var card = execution.card(intent.target());
-        return card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.HERO);
+        return card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.HERO || card.type()==CardDefinition.Type.BUILDING);
     }
 }

@@ -130,6 +130,9 @@ public final class BattleInteraction {
         return switch (reason) {
             case "insufficient_energy" -> "Недостаточно энергии.";
             case "creature_limit" -> "Достигнут предел существ на столе.";
+            case "building_limit" -> "Личный и общий слоты построек заняты.";
+            case "building_maximum_level" -> "Постройка уже достигла максимального уровня.";
+            case "duplicate_building" -> "Такая постройка уже есть на столе.";
             case "not_active_player" -> "Сейчас нельзя разыграть эту карту.";
             case "stale_command", "invalid_choice_token", "stale_gesture" -> "Ситуация на столе изменилась. Повторите действие.";
             case "table_locked" -> "Дождитесь завершения текущего действия.";

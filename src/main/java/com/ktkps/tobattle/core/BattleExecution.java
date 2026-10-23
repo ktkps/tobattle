@@ -23,6 +23,7 @@ final class BattleExecution {
     final Work work;
     final BattleCombat combat;
     final BattleCards cards;
+    final BattleBuildings buildings;
     final BattleRandom random;
     final BattleActions actions;
     final UUID id;
@@ -40,6 +41,7 @@ final class BattleExecution {
         this.triggers = new BattleTriggers(state, work); this.cards = new BattleCards(this); this.random = new BattleRandom(state, work); this.actions = new BattleActions(this);
         this.modifiers = new BattleModifiers(id, state, content, runtime, work,
                 this::recalculated);
+        this.buildings=new BattleBuildings(this);
     }
     boolean finished() { return state.stage == Battle.Stage.FINISHED || state.stage == Battle.Stage.FAULTED; }
     void failure(String reason) { events.add(new Battle.Event(++state.sequence, EXECUTION_FAILED, Map.of(), reason)); }
@@ -369,7 +371,12 @@ final class BattleExecution {
             long sourceId = card.id;
             return (BattlePrograms.Task) execution -> {
                 Card current = execution.card(sourceId);
-                if (current.zone == Battle.Zone.PLAY_AREA) execution.hook(current, hook, null);
+                if (current.zone == Battle.Zone.PLAY_AREA) {
+                    int count=current.type()==Type.BUILDING?current.buildingLevel:1;
+                    execution.schedule(java.util.stream.IntStream.range(0,count).mapToObj(layer ->
+                        (BattlePrograms.Task) next -> {var live=next.card(sourceId);if(live.zone==Battle.Zone.PLAY_AREA)next.hook(live,hook,null);}
+                    ).toArray(BattlePrograms.Task[]::new));
+                }
             };
         }).toArray(BattlePrograms.Task[]::new));
     }
@@ -385,7 +392,7 @@ final class BattleExecution {
                 || card.zone == Battle.Zone.PLAY_AREA || card.zone == Battle.Zone.VOID || card.zone == Battle.Zone.SACRIFICE_AREA) return "card_not_in_permitted_zone";
         if (!free && state.players.get(actor).energy < card.cost) return "insufficient_energy";
         if (card.type() == Type.CREATURE && Battle.creatureCount(state, actor) >= state.players.get(actor).creatureLimit) return "creature_limit";
-        return null;
+        return BattleBuildings.error(state,actor,card.definition,card.id,true,card.buildingLevel);
     }
     void requestPlay(UUID actor, long id, Set<Battle.Zone> from, boolean free, BoardGeometry.Pose pose, java.util.function.Consumer<CardResult> complete) {
         String error = playError(state, actor, id, from, free);
@@ -829,7 +836,7 @@ final class BattleExecution {
         for (var change : changes) {
             work.step(); var card = card(change.target());
             if (!Set.of("add", "set").contains(change.kind())) throw new IllegalArgumentException("Direct health needs ADD/SET");
-            boolean eligible = card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == Type.HERO || card.type() == Type.CREATURE);
+            boolean eligible = card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == Type.HERO || card.type() == Type.CREATURE || card.type()==Type.BUILDING);
             int next = eligible ? Math.min(card.maximumHealth, change.kind().equals("add") ? Math.addExact(card.health, change.amount()) : change.amount()) : card.health;
             results.add(new HealthResult(card.id, Math.subtractExact(next, card.health), card.health, next,
                     eligible ? Outcome.APPLIED : Outcome.SKIPPED, "health", card.id, change.amount()));
@@ -919,7 +926,7 @@ final class BattleExecution {
         List<String> extra = new ArrayList<>();
         if (destination == Battle.Zone.ASH) extra.add(BattleSignal.Kind.CARD_BURNED.key());
         if (destination == Battle.Zone.VOID && (cause.equals("HAND_LIMIT") || cause.equals("HAND_OVERFLOW")
-                || cause.equals("DESTROY") || card.departure == CardDefinition.Departure.VOID)) extra.add(BattleSignal.Kind.CARD_DESTROYED.key());
+                || cause.equals("DESTROY") || card.type()==Type.BUILDING || card.departure == CardDefinition.Departure.VOID)) extra.add(BattleSignal.Kind.CARD_DESTROYED.key());
         var moved = move(card, destination, cause, extra.toArray(String[]::new));
         change(CARD_DEPARTED, card.id, cause);
         publish(moved.toArray(BattleTriggers.Delivery[]::new));
@@ -957,6 +964,10 @@ final class BattleExecution {
             if (card.zone == Battle.Zone.PLAY_AREA && card.type() == Type.WEAPON && card.durability <= 0) {
                 depart(card, card.departure(), "DURABILITY");
             }
+        }
+        for(var building:List.copyOf(state.cards.values())){
+            if(building.zone==Battle.Zone.PLAY_AREA && building.type()==Type.BUILDING && building.health<=0)
+                depart(building,Battle.Zone.VOID,"BUILDING_DESTROYED");
         }
         List<UUID> defeated = state.players.entrySet().stream()
                 .filter(entry -> state.cards.get(entry.getValue().hero).health <= 0).map(Map.Entry::getKey).toList();

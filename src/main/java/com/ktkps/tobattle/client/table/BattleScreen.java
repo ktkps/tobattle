@@ -287,6 +287,10 @@ public final class BattleScreen extends Screen {
             if (frame.dragging()) { input.cancelGesture(); return true; }
             if (frame.choice() != null) { input.choose(true); return true; }
             var card = pick(mx, my);
+            if(card!=null && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(frame.viewer())
+                    && card.shown().visibleStats()!=null && card.shown().visibleStats().type()==com.ktkps.tobattle.core.CardDefinition.Type.BUILDING){
+                input.send(Action.TOGGLE_DEMOLITION,card.id(),null);return true;
+            }
             if (card != null && card.shown().zone() == Battle.Zone.PLAY_AREA && card.shown().controller().equals(frame.viewer())
                     && card.shown().visibleStats() != null && (card.shown().visibleStats().attackReady() || card.shown().visibleStats().attackSkipped()))
                 input.send(Action.TOGGLE_ATTACK_SKIP, card.id(), null);

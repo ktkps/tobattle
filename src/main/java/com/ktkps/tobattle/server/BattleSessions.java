@@ -152,6 +152,7 @@ public final class BattleSessions {
             case SACRIFICE -> session.battle.sacrifice(player.getUUID(), request.card(), request.revision());
             case END_TURN -> session.battle.endTurn(player.getUUID(), request.revision());
             case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(player.getUUID(), request.card(), request.revision());
+            case TOGGLE_DEMOLITION -> session.battle.toggleDemolition(player.getUUID(),request.card(),request.revision());
             case SURRENDER -> session.battle.surrender(player.getUUID(), request.revision());
             case SYNC, ACKNOWLEDGE_RESULT -> throw new IllegalStateException("Session action already handled");
         };

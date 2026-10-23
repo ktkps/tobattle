@@ -10,7 +10,7 @@ public record BattleChange(long sequence, long root, Trace action, long group, K
     public enum Kind { ACTION_STARTED, ACTION_FINISHED, CARD_CREATED, CARD_MOVED, CARD_UPDATED,
         CARD_REVEALED, CARD_VISIBILITY_CHANGED, CARD_ENTERED_BOARD, CARD_DRAWN, CARD_BURNED, CARD_DEPARTED, CARD_CHANGED,
         CARD_RECALCULATED, CARD_RETURNED, CARD_POSITIONED, ATTACK_SKIP_CHANGED, WEAPON_WORN,
-        HERO_REPLACED, CREATURE_DIED, DAMAGE_APPLIED, HEALTH_RESTORED, RESOURCE_CHANGED,
+        HERO_REPLACED, CREATURE_DIED, BUILDING_UPGRADED, DEMOLITION_CHANGED, DAMAGE_APPLIED, HEALTH_RESTORED, RESOURCE_CHANGED,
         FATIGUE, STAGE_CHANGED, CHOICE_OPENED, CHOICE_CLOSED, BATTLE_FINISHED, EXECUTION_FAILED }
     public enum ActionKind { PLAY, SACRIFICE, ATTACK, EFFECT }
     public record Trace(long id, long parent, long root, ActionKind kind, UUID actor, long source, long target, long execution) {
@@ -47,7 +47,7 @@ public record BattleChange(long sequence, long root, Trace action, long group, K
         if (switch (kind) {
             case CARD_CREATED, CARD_MOVED, CARD_UPDATED, CARD_REVEALED, CARD_VISIBILITY_CHANGED, CARD_ENTERED_BOARD, CARD_DRAWN,
                 CARD_BURNED, CARD_DEPARTED, CARD_RECALCULATED, CARD_RETURNED, CARD_POSITIONED,
-                ATTACK_SKIP_CHANGED, WEAPON_WORN, HERO_REPLACED, CREATURE_DIED -> card == null;
+                ATTACK_SKIP_CHANGED, WEAPON_WORN, HERO_REPLACED, CREATURE_DIED, BUILDING_UPGRADED, DEMOLITION_CHANGED -> card == null;
             default -> false;
         }) throw new IllegalArgumentException("Missing card delta");
     }

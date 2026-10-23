@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "building",
+  "name": "Гарнизон",
+  "description": "Союзные существа получают +1/+1 за каждый уровень, пока Гарнизон на столе.",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "void",
+  "programs": {
+    "continuous": "tobattle:standard_bearer"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "item": "minecraft:stone_bricks",
+      "frame": "common"
+    }
+  }
+}

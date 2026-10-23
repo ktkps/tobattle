@@ -124,7 +124,7 @@ final class BattleTriggers {
         var card = state.cards.get(reg.source());
         if (card == null || reg.spec().cardBound() && reg.form() != card.form) return null;
         boolean live = reg.status() == Status.ACTIVE && reg.spec().zones().contains(card.zone)
-                && (!reg.spec().cardBound() || card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO || card.health > 0);
+                && (!reg.spec().cardBound() || card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO && card.type()!=CardDefinition.Type.BUILDING || card.health > 0);
         // Only explicitly retained source-zone reactions survive departure. Execution end is a hard boundary.
         if (reg.status() == Status.EXPIRED && reg.spec().lifetime() == EffectRuntime.Lifetime.EXECUTION) return null;
         if (!live && !reg.spec().lastKnown()) return null;

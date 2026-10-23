@@ -17,8 +17,11 @@ final class BattleCards {
     private CardResult applied(BattleState.Card card) { return new CardResult(Outcome.APPLIED, card.id, card.zone == Battle.Zone.VOID ? "void" : ""); }
     private void participant(UUID id) { if (!state.players.containsKey(id)) throw new IllegalArgumentException("Unknown participant"); }
     private boolean face(BattleState.Card card) { return card.zone == Battle.Zone.PLAY_AREA && card.id == state.players.get(card.controller).hero; }
-    private boolean capacity(UUID controller, Type type, long excluding) {
-        return type != Type.CREATURE || zones.cards(controller, Battle.Zone.PLAY_AREA).stream().filter(card -> card.id != excluding && card.type() == Type.CREATURE).count() < state.players.get(controller).creatureLimit;
+    private String admission(UUID controller, CardDefinition definition, long excluding) {
+        var building=BattleBuildings.error(state,controller,definition,excluding,false,1);
+        if(building!=null)return building;
+        return definition.type()==Type.CREATURE && zones.cards(controller,Battle.Zone.PLAY_AREA).stream()
+                .filter(card -> card.id!=excluding && card.type()==Type.CREATURE).count()>=state.players.get(controller).creatureLimit?"creature_limit":null;
     }
     private BattleState.Card allocate(UUID controller, CardDefinition definition, Battle.Zone requested, com.ktkps.tobattle.core.BoardGeometry.Pose pose) {
         execution.work.step(); participant(controller);
@@ -31,10 +34,14 @@ final class BattleCards {
         var card = allocate(controller, definition, zone, pose); installDefinition(card); return card;
     }
     void installDefinition(BattleState.Card card) {
+        for(int layer=1;layer<=(card.type()==Type.BUILDING?card.buildingLevel:1);layer++)
         for (var entry : card.definition.listeners().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
             var listener = entry.getValue(); var resource = execution.content.programs().get(listener.program());
             var instance = state.programs.instance(card.id, card.form, resource, execution.runtime, execution.work);
             var subscription = listener.subscription(entry.getKey());
+            if(card.type()==Type.BUILDING)subscription=new Subscription(subscription.key()+"/level/"+layer,subscription.event(),subscription.handler(),
+                    subscription.condition(),subscription.active(),subscription.zones(),subscription.once(),subscription.lastKnown(),subscription.lifetime(),
+                    subscription.scope(),subscription.cardBound(),subscription.retainOnReturn(),subscription.priority());
             if (execution.triggers.hasDefinition(card.id, instance.id(), subscription.key())) continue;
             execution.runtime.validateSubscription(resource, subscription, execution.work);
             execution.triggers.register(card.id, instance.id(), resource.id(), 0, subscription, card.form, card.controller, card.definition.data(), true, 0, 0);
@@ -43,7 +50,8 @@ final class BattleCards {
     CardResult create(String definition, UUID controller, Battle.Zone destination, boolean top) {
         participant(controller); var template = execution.content.card(definition);
         if (destination == Battle.Zone.SACRIFICE_AREA || destination == Battle.Zone.VOID) throw new IllegalArgumentException("Invalid creation destination");
-        if (destination == Battle.Zone.PLAY_AREA && !capacity(controller, template.type(), 0)) return skipped(0, "creature_limit");
+        String capacityError=destination == Battle.Zone.PLAY_AREA?admission(controller, template, 0):null;
+        if(capacityError!=null)return skipped(0,capacityError);
         var card = allocate(controller, template, destination, execution.placement(controller)); installDefinition(card);
         finishCreation(card, destination, top, "CREATE"); return applied(card);
     }
@@ -58,7 +66,8 @@ final class BattleCards {
         execution.settle();
     }
     private void activate(BattleState.Card card) {
-        if (card.type() == Type.HERO) {
+        if(card.type()==Type.BUILDING){execution.buildings.enter(card);}
+        else if (card.type() == Type.HERO) {
             var player = state.players.get(card.controller); var old = state.cards.get(player.hero);
             if (old != null && old.id != card.id) {
                 old.health = 0; execution.depart(old, Battle.Zone.VOID, "HERO_REPLACED");
@@ -72,6 +81,7 @@ final class BattleCards {
         }
     }
     void placeOnBoard(BattleState.Card card, BoardGeometry.Pose pose) {
+        if(execution.buildings.absorb(card))return;
         Battle.Zone from = card.zone;
         card.revealed = !card.definition.concealed();
         // Retire the hero through the participant pointer; settle weapons with the incoming card already on the board.
@@ -91,8 +101,10 @@ final class BattleCards {
         participant(controller); var original = execution.card(sourceId);
         if (original.zone == Battle.Zone.VOID) return skipped(sourceId, "terminal_zone");
         if (destination == Battle.Zone.SACRIFICE_AREA || destination == Battle.Zone.VOID) throw new IllegalArgumentException("Invalid copy destination");
-        if (destination == Battle.Zone.PLAY_AREA && !capacity(controller, original.type(), 0)) return skipped(0, "creature_limit");
+        String capacityError=destination == Battle.Zone.PLAY_AREA?admission(controller, original.definition, 0):null;
+        if(capacityError!=null)return skipped(0,capacityError);
         var card = allocate(controller, original.definition, destination, execution.placement(controller));
+        card.buildingLevel=original.buildingLevel;card.buildingHealthBonus=original.buildingHealthBonus;
         card.attack = original.attack; card.maximumHealth = original.maximumHealth;
         card.health = original.zone == Battle.Zone.PLAY_AREA ? original.health : original.maximumHealth;
         card.revealed = original.revealed; card.cleanupAllowed = original.cleanupAllowed; card.attackCount = original.attackCount;
@@ -139,7 +151,8 @@ final class BattleCards {
             var result = returned(id); if (top && card.zone == Battle.Zone.HAND) zones.top(card); return result;
         }
         if (destination == Battle.Zone.PLAY_AREA) {
-            if (!capacity(card.controller, card.type(), id)) return skipped(id, "creature_limit");
+            String capacityError=admission(card.controller, card.definition, id);
+        if(capacityError!=null)return skipped(id,capacityError);
             placeOnBoard(card, null);
         } else {
             var moved = execution.move(card, destination, cause);
@@ -153,7 +166,8 @@ final class BattleCards {
         participant(controller); var card = execution.card(id);
         if (face(card) || card.zone == Battle.Zone.VOID) return skipped(id, "protected_card");
         if (card.controller.equals(controller)) return applied(card);
-        if (card.zone == Battle.Zone.PLAY_AREA && !capacity(controller, card.type(), id)) return skipped(id, "creature_limit");
+        String capacityError=card.zone == Battle.Zone.PLAY_AREA?admission(controller, card.definition, id):null;
+        if(capacityError!=null)return skipped(id,capacityError);
         UUID previous = card.controller; card.controller = controller; zones.place(card, card.zone); execution.modifiers.resetSource(id); execution.triggers.reactivate(id);
         if (card.zone == Battle.Zone.PLAY_AREA) activate(card);
         if (card.zone == Battle.Zone.HAND && zones.admit(controller, card.zone, id) == Battle.Zone.VOID) execution.depart(card, Battle.Zone.VOID, "HAND_OVERFLOW");
@@ -166,9 +180,10 @@ final class BattleCards {
         var card = execution.card(id); var template = execution.content.card(definition);
         if (card.zone == Battle.Zone.VOID) return skipped(id, "terminal_zone");
         if (face(card) && template.type() != Type.HERO) return skipped(id, "hero_type_required");
-        if (card.zone == Battle.Zone.PLAY_AREA && !capacity(card.controller, template.type(), id)) return skipped(id, "creature_limit");
+        String capacityError=card.zone == Battle.Zone.PLAY_AREA?admission(card.controller, template, id):null;
+        if(capacityError!=null)return skipped(id,capacityError);
         String previous = card.definition.id(); execution.triggers.transformed(id); execution.modifiers.transformed(id);
-        card.form++; card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
+        card.form++; card.buildingLevel=1;card.buildingHealthBonus=0;card.demolition=false;card.buildingSlot=Battle.BuildingSlot.NONE;card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
         card.attackMode = template.attackMode(); card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;
         card.healthSource = card.healthGroup = 0; card.healthActor = null; card.healthCause = "TRANSFORM";
         installDefinition(card); if (card.zone == Battle.Zone.PLAY_AREA) activate(card);

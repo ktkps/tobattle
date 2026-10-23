@@ -58,6 +58,8 @@ public final class BattleCardRenderer {
             if(visual.burn()>0)CardBurnRenderer.face(g,texture,visual.id(),visual.burn());
             else if(edge>0)RoundedArtQuad.draw(g,texture,0,0,144,edge,0,0,1,1,1-edge/200);
             RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
+            if(visual.shown().visibleStats()!=null && visual.shown().visibleStats().demolition())
+                fitted(g,font,"СНОС",72,202,130,0xFFB8A49B,.9f,true);
         }
     }
     /** A permitted historical snapshot, rendered without creating another live card object. */
@@ -118,7 +120,7 @@ public final class BattleCardRenderer {
             int x = 136 - stars * 6 + i * 6;
             g.fill(x + 2, 103, x + 3, 108, 0xFFFFFFFF); g.fill(x, 105, x + 5, 106, 0xFFFFFFFF);
         }
-        String type = stats == null ? "" : switch (stats.type()) { case CREATURE -> "СУЩЕСТВО"; case HERO -> "ГЕРОЙ"; case WEAPON -> "ОРУЖИЕ"; case SPELL -> "ЧАРЫ"; };
+        String type = stats == null ? "" : switch (stats.type()) { case CREATURE -> "СУЩЕСТВО"; case HERO -> "ГЕРОЙ"; case WEAPON -> "ОРУЖИЕ"; case SPELL -> "ЧАРЫ"; case BUILDING -> "ПОСТРОЙКА · "+stats.level(); };
         fitted(g, font, "• " + type + " •", 72, 118, 120, 0xFF1B8020, .82f, false);
         float textScale = 1.3f;
         List<FormattedCharSequence> lines;
@@ -135,7 +137,7 @@ public final class BattleCardRenderer {
             if (stats.type() == CardDefinition.Type.CREATURE || stats.type() == CardDefinition.Type.WEAPON)
                 stat(g, font, 23, oldStats==null?stats.attack():oldStats.attack(),stats.attack(),progress,0xFF493820,0xFFB18C45);
             if (stats.type() != CardDefinition.Type.SPELL)
-                stat(g,font,stats.type()==CardDefinition.Type.HERO?72:121,
+                stat(g,font,stats.type()==CardDefinition.Type.HERO || stats.type()==CardDefinition.Type.BUILDING?72:121,
                         oldStats==null?(stats.type()==CardDefinition.Type.WEAPON?stats.durability():stats.health())
                                 :stats.type()==CardDefinition.Type.WEAPON?oldStats.durability():oldStats.health(),
                         stats.type()==CardDefinition.Type.WEAPON?stats.durability():stats.health(),progress,0xFF4A2531,0xFFA35B70);

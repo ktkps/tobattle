@@ -475,6 +475,8 @@ public final class LuaEffectRuntime implements EffectRuntime {
             Battle.Stats stats = card.visibleStats();
             object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack", stats.attack());
             object.set("health", stats.health()); object.set("maximum_health", stats.maximumHealth());
+            object.set("level",stats.level());object.set("building_slot",stats.buildingSlot().name().toLowerCase(Locale.ROOT));
+            object.set("demolition",LuaValue.valueOf(stats.demolition()));
             object.set("durability", stats.durability()); object.set("attack_allowed", LuaValue.valueOf(stats.attackAllowed()));
             object.set("entry_attack_allowed", LuaValue.valueOf(stats.entryAttackAllowed())); object.set("target_priority", stats.targetPriority());
         }

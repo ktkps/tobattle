@@ -35,12 +35,13 @@ final class TurnFlow {
         execution.stage(Battle.Stage.END_LOCK);
     }
     private void nextAttack() {
-        Card attacker = state.cards.values().stream().filter(execution.combat::canAutoAttack)
+        Card attacker = state.cards.values().stream().filter(card -> execution.combat.canAutoAttack(card) || execution.buildings.queued(card))
                 .min(Comparator.comparingDouble((Card card) -> card.pose.x())
                         .thenComparingDouble(card -> card.pose.y()).thenComparingLong(card -> card.id)).orElse(null);
         if (attacker != null) {
             execution.schedule(e -> new TurnFlow(e).nextAttack());
-            new BattleAttacks(execution).attack(attacker.id, null, false, ignored -> {});
+            if(execution.buildings.queued(attacker))execution.buildings.demolish(attacker);
+            else new BattleAttacks(execution).attack(attacker.id, null, false, ignored -> {});
             return;
         }
         execution.schedule(e -> e.turnStep("attacks", false), e -> new TurnFlow(e).beginEndEffects());

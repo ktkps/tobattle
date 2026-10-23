@@ -1,7 +1,13 @@
-# Сетевой протокол ToBattle — версия 27
+# Сетевой протокол ToBattle — версия 28
 
 22.10.2026. Этапы1–2 пересборки клиента: типизированные результаты, независимая история и движение.
 Реализация и граница перехода: [CLIENT_STAGE1.md](CLIENT_STAGE1.md), [CLIENT_STAGE2.md](CLIENT_STAGE2.md).
+
+Версия 28: тип BUILDING, команда TOGGLE_DEMOLITION, факты BUILDING_UPGRADED и
+DEMOLITION_CHANGED. Разрешённые Stats дополнены level (1–4), buildingSlot
+(NONE/PERSONAL/SHARED) и demolition. Для остальных типов значения 1/NONE/false.
+Слоты и уровень определяет ядро; клиент не выбирает слот. Нужны обновлённые
+сервер и клиенты. Стандартный ZIP — 13; API Lua пока сохраняется.
 
 Версия 27 расширяет только разрешённое лицо `Battle.Face`: `keywords` — список
 до 12 записей `{title, description}` (до 64 и 1024 символов соответственно).

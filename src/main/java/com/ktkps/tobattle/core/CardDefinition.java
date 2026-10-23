@@ -16,7 +16,7 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
                     once, lastKnown, EffectRuntime.Lifetime.PROGRAM, "definition", true, true, priority);
         }
     }
-    public enum Type { SPELL, CREATURE, HERO, WEAPON }
+    public enum Type { SPELL, CREATURE, HERO, WEAPON, BUILDING }
     public enum Departure { DEFAULT, ASH, VOID }
     public enum AttackMode { MELEE, RANGED, HYBRID }
     public enum Hook { BATTLE_START, ENTER_BOARD, PLAY, SACRIFICE, TURN_START, TURN_END, DEATH, PLAY_TARGETS, PLAY_CHECK, ATTACK_COST, CONTINUOUS }
@@ -36,7 +36,13 @@ public record CardDefinition(String id, Type type, int cost, int attack, int max
         data = ProgramData.record(data);
         data.keySet().forEach(CardDefinition::requireId);
         if (cost < 0 || attack < 0 || maxHealth < 0 || durability < 0) throw new IllegalArgumentException("Negative card parameter");
-        if ((type == Type.HERO || type == Type.CREATURE) && maxHealth == 0) throw new IllegalArgumentException("Living card needs health");
+        if ((type == Type.HERO || type == Type.CREATURE || type == Type.BUILDING) && maxHealth == 0) throw new IllegalArgumentException("Living card needs health");
+        if(type==Type.BUILDING){
+            if(attack!=0 || durability!=0)throw new IllegalArgumentException("Building has health, no attack or durability");
+            if(departure!=Departure.DEFAULT && departure!=Departure.VOID)throw new IllegalArgumentException("Buildings depart to void");
+            if(programs.containsKey(Hook.PLAY) || programs.containsKey(Hook.ENTER_BOARD) || programs.containsKey(Hook.DEATH))
+                throw new IllegalArgumentException("Buildings have no play/entry/death programs");
+        }
         if (type == Type.HERO && attack != 0) throw new IllegalArgumentException("Hero has no intrinsic attack");
     }
 

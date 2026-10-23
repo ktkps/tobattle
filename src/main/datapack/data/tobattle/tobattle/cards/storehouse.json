@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "building",
+  "name": "Склад",
+  "description": "В начале вашего хода получите 1 жетон припасов за каждый уровень.",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "void",
+  "programs": {
+    "turn_start": "tobattle:storehouse"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "item": "minecraft:chest",
+      "frame": "common"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "hero": "tobattle:standard_hero",
+  "cards": [
+    "tobattle:garrison",
+    "tobattle:storehouse",
+    "tobattle:garrison",
+    "tobattle:angry_pig",
+    "tobattle:basic_energy",
+    "tobattle:garrison",
+    "tobattle:storehouse",
+    "tobattle:arcane_bolt",
+    "tobattle:garrison",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:training_blade",
+    "tobattle:angry_pig",
+    "tobattle:draw_two",
+    "tobattle:storehouse",
+    "tobattle:garrison"
+  ]
+}

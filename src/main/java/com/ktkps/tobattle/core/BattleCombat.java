@@ -15,6 +15,7 @@ final class BattleCombat {
                 && card.type() == Type.WEAPON && card.durability > 0).findFirst().orElse(null);
     }
     int attack(Card card) {
+        if(card.type()==Type.BUILDING)return 0;
         if (card.type() != Type.HERO) return Math.max(0, card.attack);
         Card weapon = weapon(card.controller); return weapon == null ? 0 : Math.max(0, weapon.attack);
     }
@@ -45,7 +46,7 @@ final class BattleCombat {
                 || attacker.type() == Type.HERO && state.players.get(attacker.controller).hero != attacker.id) return "attacker_unavailable";
         if (!attacker.attackAllowed || attack(attacker) <= 0) return "attack_forbidden";
         if (!forced && !canAutoAttack(attacker)) return "automatic_attack_unavailable";
-        if (target == null || target.zone != Battle.Zone.PLAY_AREA || target.health <= 0 || target.type() != Type.HERO && target.type() != Type.CREATURE
+        if (target == null || target.zone != Battle.Zone.PLAY_AREA || target.health <= 0 || target.type() != Type.HERO && target.type() != Type.CREATURE && target.type()!=Type.BUILDING
                 || target.controller.equals(attacker.controller)) return "invalid_attack_target";
         if (!forced && target.id != target(attacker).id) return "automatic_target_required";
         return null;
@@ -63,7 +64,7 @@ final class BattleCombat {
     Card target(Card attacker) {
         UUID opponent = state.players.keySet().stream().filter(player -> !player.equals(attacker.controller)).findFirst().orElseThrow();
         List<Card> creatures = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
-                && card.type() == Type.CREATURE && card.health > 0 && card.controller.equals(opponent)).toList();
+                && (card.type() == Type.CREATURE || card.type()==Type.BUILDING) && card.health > 0 && card.controller.equals(opponent)).toList();
         Comparator<Card> nearest = Comparator.comparingDouble((Card card) -> BoardGeometry.distanceSquared(attacker.pose, card.pose))
                 .thenComparingLong(card -> card.id);
         int priority = creatures.stream().mapToInt(card -> card.targetPriority).max().orElse(0);

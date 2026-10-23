@@ -24,9 +24,20 @@ public final class Battle {
     public record Transition(Status status, String reason, long revision, List<Event> events) {
         public Transition { events = List.copyOf(events); }
     }
+    public enum BuildingSlot { NONE, PERSONAL, SHARED }
     public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
                         boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
-                        boolean attackReady, boolean attackSkipped) {}
+                        boolean attackReady, boolean attackSkipped,int level,BuildingSlot buildingSlot,boolean demolition) {
+        public Stats {
+            Objects.requireNonNull(type);Objects.requireNonNull(buildingSlot);
+            if(level<1 || level>4 || type!=CardDefinition.Type.BUILDING && (level!=1 || buildingSlot!=BuildingSlot.NONE || demolition))
+                throw new IllegalArgumentException("Invalid building attributes");
+        }
+        public Stats(CardDefinition.Type type,int attack,int health,int maximumHealth,int durability,boolean attackAllowed,
+                     boolean entryAttackAllowed,int targetPriority,boolean attackReady,boolean attackSkipped){
+            this(type,attack,health,maximumHealth,durability,attackAllowed,entryAttackAllowed,targetPriority,attackReady,attackSkipped,1,BuildingSlot.NONE,false);
+        }
+    }
     public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
                            BoardGeometry.Pose pose, Face face, Long attackTarget, long zoneOrder) {}
     /** Allowlisted visual data only. Definition data and executable programs never enter the face. */
@@ -156,6 +167,14 @@ public final class Battle {
         checkThread();
         String error = activeCommand(actor, expectedRevision);
         return error == null ? accept(execution -> new TurnFlow(execution).end()) : refusal(error);
+    }
+    public Transition toggleDemolition(UUID actor,long cardId,long expectedRevision){
+        checkThread();String error=activeCommand(actor,expectedRevision);
+        if(error!=null)return refusal(error);
+        var card=state.cards.get(cardId);
+        if(card==null || card.zone!=Zone.PLAY_AREA || card.type()!=CardDefinition.Type.BUILDING || !card.controller.equals(actor))
+            return refusal("not_an_allied_building");
+        return accept(e -> e.buildings.toggle(e.card(cardId)));
     }
 
     /** Changes only the voluntary automatic-attack choice for this turn, not effect-imposed attack rules. */
@@ -307,7 +326,9 @@ public final class Battle {
         return new CardView(card.id, card.controller, card.zone, visible ? card.definition.id() : null,
                 visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
                         card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
-                        (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card)) : null,
+                        (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card),
+                        card.type()==CardDefinition.Type.BUILDING?card.buildingLevel:1,
+                        card.zone==Zone.PLAY_AREA && card.type()==CardDefinition.Type.BUILDING?card.buildingSlot:BuildingSlot.NONE,card.demolition) : null,
                 card.zone == Zone.PLAY_AREA ? card.pose : null,
                 visible ? face(card.definition, card.cost) : null,
                 visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
