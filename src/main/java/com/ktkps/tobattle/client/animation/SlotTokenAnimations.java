@@ -1,7 +1,6 @@
 package com.ktkps.tobattle.client.animation;
 
 import com.ktkps.tobattle.client.ClientBattleState;
-import com.ktkps.tobattle.client.table.SlotTokenLayout;
 import com.ktkps.tobattle.client.table.TableMovement;
 import com.ktkps.tobattle.core.BattleChange;
 import com.ktkps.tobattle.core.BoardGeometry;
@@ -35,7 +34,7 @@ public final class SlotTokenAnimations {
         model.tokens().forEach((id,object) -> {
             var token=object.displayed();if(token==null)return;
             var body=movement.body(id);
-            var home=SlotTokenLayout.home(token,arrangement.layout(),arrangement.reversed());
+            var home=movement.tokenHome(token);
             result.put(id,new Snapshot(token,body.placed()?body.visualPose():home));
         });
         return result;
@@ -57,7 +56,7 @@ public final class SlotTokenAnimations {
                 var object=model.cards().get(card);
                 BoardGeometry.Pose cardPose=object==null?null:movement.body(card).placed()?movement.body(card).visualPose()
                         :object.displayed()==null?null:object.displayed().pose();
-                var home=SlotTokenLayout.home(token,arrangement.layout(),arrangement.reversed());
+                var home=movement.tokenHome(token);
                 var saved=model.tokens().get(id);
                 var target=now?(saved!=null && saved.pose()!=null?saved.pose():home):cardPose==null?a.pose:cardPose;
                 var origin=now?(cardPose==null?home:cardPose):a.pose;
@@ -73,7 +72,7 @@ public final class SlotTokenAnimations {
             flights.forEach((id,flight) -> {
                 var target=flight.to;
                 var object=model.tokens().get(id);
-                if(flight.returning && object!=null && object.pose()!=null)target=object.pose();
+                if(flight.returning)target=object!=null && object.pose()!=null?object.pose():movement.tokenHome(flight.token);
                 // The played card can still be travelling when the slot disappears from the display cursor.
                 if(!flight.returning && flight.card>0 && movement.body(flight.card).placed())target=movement.body(flight.card).visualPose();
                 movement.animationPose(id,flight.from,target,p);

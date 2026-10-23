@@ -4,7 +4,7 @@ import com.ktkps.tobattle.core.BoardGeometry;
 
 /** Shared presentation geometry and analytic drag. No game rules or platform clock. */
 public final class SceneMotion {
-    public static final double HALF_WIDTH = 130, HALF_HEIGHT = 50;
+    public static final double HALF_WIDTH = 130, HALF_HEIGHT = 64;
     public static final double DRAG = 3, REST_SPEED = 4, REST_SPIN = 3, MAX_SPEED = 1400;
     // Legacy PhysicalCard: 20 time units/s, 72px card width; sampled at a fixed 60Hz.
     public static final double ROTATION_STEP=1.0/60, LEGACY_PIXELS_PER_UNIT=72/BoardGeometry.WIDTH;

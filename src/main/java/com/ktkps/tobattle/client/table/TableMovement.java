@@ -58,8 +58,16 @@ public final class TableMovement {
     });}
     public void raise(long id){body(id).order=++nextOrder;}
     public void synchronize(){send.accept(new SceneProtocol.Command(battle,0,UUID.randomUUID(),0,0,SceneProtocol.Operation.SYNC,
-            SceneMotion.State.still(new BoardGeometry.Pose(0,0,0)),SceneMotion.BOARD_BOUNDS));}
-    public void arrangeTokens(){
+            SceneMotion.State.still(new BoardGeometry.Pose(0,0,0)),SceneMotion.BOARD_BOUNDS,false));}
+    private List<SlotTokens.Token> homeResidents(){
+        return model.tokens().entrySet().stream().filter(e -> e.getValue().pose()==null)
+                .filter(e -> {var body=bodies.get(e.getKey());return body==null || body.owner==Owner.LAYOUT || body.owner==Owner.ANIMATED;})
+                .map(e -> e.getValue().displayed()).filter(Objects::nonNull).filter(SlotTokens.Token::available).toList();
+    }
+    public BoardGeometry.Pose tokenHome(SlotTokens.Token token){
+        return SlotTokenLayout.home(token,layout,reversed,homeResidents());
+    }
+    public void arrangeTokens(double dt){
         for(var entry:model.tokens().entrySet()){
             long id=entry.getKey();var token=entry.getValue();var shown=token.displayed();
             var animated=bodies.get(id);
@@ -68,7 +76,7 @@ public final class TableMovement {
                 var body=bodies.get(id);
                 if(model.motion(id)==null && body!=null && body.owner!=Owner.LAYOUT){cancel(id,false);settle(id);}continue;
             }
-            var b=body(id);var target=token.pose()==null?SlotTokenLayout.home(shown,layout,reversed):token.pose();
+            var b=body(id);var target=token.pose()==null?tokenHome(shown):token.pose();
             if(b.tokenEpoch!=token.displayEpoch()){
                 if(b.owner!=Owner.REMOTE){
                     if(b.locallyOwned)cancel(id,false);
@@ -76,7 +84,11 @@ public final class TableMovement {
                 }
                 b.tokenEpoch=token.displayEpoch();
             }
-            if(b.owner==Owner.LAYOUT){b.state=SceneMotion.State.still(target);b.placed=true;}
+            if(b.owner==Owner.LAYOUT){
+                b.state=!b.placed || token.pose()!=null?SceneMotion.State.still(target)
+                        :SceneMotion.interpolate(b.state,SceneMotion.State.still(target),1-Math.exp(-18*dt));
+                b.placed=true;
+            }
         }
     }
     public void project(BattleLayout layout,boolean reversed) {this.layout=layout;this.reversed=reversed;}
@@ -224,7 +236,10 @@ public final class TableMovement {
     }
     private void transmit(Body b,SceneProtocol.Operation operation) {
         var sample=operation==SceneProtocol.Operation.SAMPLE?pointerVelocity(b,System.nanoTime()):b.state;
-        send.accept(new SceneProtocol.Command(battle,b.id,b.gesture,b.generation,++b.sequence,operation,sample,b.bounds));
+        var token=model.tokens().get(b.id);var point=b.projected();
+        boolean docked=operation==SceneProtocol.Operation.SETTLE && token!=null && token.confirmed()!=null
+                && SlotTokenLayout.nearHome(token.confirmed(),layout,reversed,point.x(),point.y(),homeResidents());
+        send.accept(new SceneProtocol.Command(battle,b.id,b.gesture,b.generation,++b.sequence,operation,sample,b.bounds,docked));
         b.sent=System.nanoTime();
     }
     public void receive(SceneProtocol.Update update) {
@@ -233,7 +248,7 @@ public final class TableMovement {
         var b=body(update.object());
         if(update.status()==SceneProtocol.Status.RESTORED){
             if(!SlotTokens.isToken(b.id) || update.generation()<b.generation || b.locallyOwned)return;
-            model.tokenPose(b.id,update.state().pose(),update.generation());
+            model.tokenPose(b.id,update.docked()?null:update.state().pose(),update.generation());
             b.generation=update.generation();b.sequence=update.sequence();b.bounds=update.bounds();
             if(b.owner==Owner.ANIMATED){b.afterAnimation=null;b.samples.clear();return;}
             settle(b.id);return;
@@ -249,12 +264,12 @@ public final class TableMovement {
         if(update.owner().equals(viewer) && !mine){
             if(update.status()==SceneProtocol.Status.GRANTED)
                 send.accept(new SceneProtocol.Command(battle,update.object(),update.gesture(),update.generation(),update.sequence()+1,
-                        SceneProtocol.Operation.CANCEL,update.state(),update.bounds()));
+                        SceneProtocol.Operation.CANCEL,update.state(),update.bounds(),false));
             return;
         }
         if(update.status()==SceneProtocol.Status.SETTLED){
             if(!SlotTokens.isToken(b.id) || update.generation()!=b.generation)return;
-            model.tokenPose(b.id,mine?b.pose():update.state().pose(),update.generation());
+            model.tokenPose(b.id,update.docked()?null:mine?b.pose():update.state().pose(),update.generation());
             if(b.owner==Owner.ANIMATED){b.afterAnimation=null;b.samples.clear();return;}
             settle(b.id);return;
         }

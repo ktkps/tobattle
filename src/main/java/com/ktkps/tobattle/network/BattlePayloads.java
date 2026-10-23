@@ -71,9 +71,9 @@ public final class BattlePayloads {
     public record MotionCommand(SceneProtocol.Command value) implements CustomPacketPayload {
         public static final Type<MotionCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "motion_command"));
         public static final StreamCodec<FriendlyByteBuf, MotionCommand> CODEC = new StreamCodec<>() {
-            public MotionCommand decode(FriendlyByteBuf b) { return new MotionCommand(new SceneProtocol.Command(b.readUUID(), b.readVarLong(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Operation.class), readMotion(b),new com.ktkps.tobattle.scene.SceneMotion.Bounds(b.readDouble(),b.readDouble()))); }
+            public MotionCommand decode(FriendlyByteBuf b) { return new MotionCommand(new SceneProtocol.Command(b.readUUID(), b.readVarLong(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Operation.class), readMotion(b),new com.ktkps.tobattle.scene.SceneMotion.Bounds(b.readDouble(),b.readDouble()),b.readBoolean())); }
             public void encode(FriendlyByteBuf b, MotionCommand p) {
-                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeEnum(v.operation()); writeMotion(b,v.state()); b.writeDouble(v.bounds().halfWidth()); b.writeDouble(v.bounds().halfHeight());
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeEnum(v.operation()); writeMotion(b,v.state()); b.writeDouble(v.bounds().halfWidth()); b.writeDouble(v.bounds().halfHeight()); b.writeBoolean(v.docked());
             }
         };
         public MotionCommand { Objects.requireNonNull(value); }
@@ -82,9 +82,9 @@ public final class BattlePayloads {
     public record MotionUpdate(SceneProtocol.Update value) implements CustomPacketPayload {
         public static final Type<MotionUpdate> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "motion_update"));
         public static final StreamCodec<FriendlyByteBuf, MotionUpdate> CODEC = new StreamCodec<>() {
-            public MotionUpdate decode(FriendlyByteBuf b) { return new MotionUpdate(new SceneProtocol.Update(b.readUUID(), b.readVarLong(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Status.class), b.readBoolean()?b.readUUID():null, readMotion(b),new com.ktkps.tobattle.scene.SceneMotion.Bounds(b.readDouble(),b.readDouble()))); }
+            public MotionUpdate decode(FriendlyByteBuf b) { return new MotionUpdate(new SceneProtocol.Update(b.readUUID(), b.readVarLong(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Status.class), b.readBoolean()?b.readUUID():null, readMotion(b),new com.ktkps.tobattle.scene.SceneMotion.Bounds(b.readDouble(),b.readDouble()),b.readBoolean())); }
             public void encode(FriendlyByteBuf b, MotionUpdate p) {
-                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state()); b.writeDouble(v.bounds().halfWidth()); b.writeDouble(v.bounds().halfHeight());
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state()); b.writeDouble(v.bounds().halfWidth()); b.writeDouble(v.bounds().halfHeight()); b.writeBoolean(v.docked());
             }
         };
         public MotionUpdate { Objects.requireNonNull(value); }

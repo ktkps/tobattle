@@ -166,7 +166,7 @@ public final class BattleScreen extends Screen {
     }
     private List<BattleFrame.Card> pileCards(Battle.Zone zone,boolean own) {return frame.pile(zone,own);}
     private void piles(GuiGraphics g) {
-        for (boolean own : List.of(true, false)) for (Battle.Zone zone : List.of(Battle.Zone.DRAW, Battle.Zone.DISCARD)) {
+        for (boolean own : List.of(true, false)) for (Battle.Zone zone : List.of(Battle.Zone.DRAW)) {
             var point = layout.pile(zone, own); var pile = pileCards(zone, own);
             if (!pile.isEmpty()) drawCard(g,pile.getLast(),BattleUiTheme.PILES);
             else if (zone == Battle.Zone.DRAW) BattleCardRenderer.emptyDraw(g, point.x(), point.y(),
@@ -174,9 +174,8 @@ public final class BattleScreen extends Screen {
         }
     }
     private void pileTooltip(GuiGraphics g) {
-        for (boolean own : List.of(true, false)) for (Battle.Zone zone : List.of(Battle.Zone.DRAW, Battle.Zone.DISCARD)) {
+        for (boolean own : List.of(true, false)) for (Battle.Zone zone : List.of(Battle.Zone.DRAW)) {
             var point = layout.pile(zone, own); int count = pileCards(zone, own).size();
-            if (zone == Battle.Zone.DISCARD && count == 0) continue;
             if (!BattleLayout.hit(mouseX, mouseY, point.x(), point.y(), point.angle(), layout.cardWidth, layout.cardHeight)) continue;
             int rem100 = count % 100, rem10 = count % 10;
             String word = rem100 >= 11 && rem100 <= 14 ? "карт" : rem10 == 1 ? "карта" : rem10 >= 2 && rem10 <= 4 ? "карты" : "карт";

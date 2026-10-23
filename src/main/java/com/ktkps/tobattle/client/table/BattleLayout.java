@@ -43,7 +43,7 @@ public final class BattleLayout {
                 own ? (hover == index ? 0 : angle) : 180 - angle);
     }
     public Point pile(Battle.Zone zone, boolean own) {
-        return new Point(zone == Battle.Zone.DRAW ? 42 : width - 78,
+        return new Point(zone == Battle.Zone.DISCARD?width+cardWidth+16:zone == Battle.Zone.DRAW ? 42 : width - 78,
                 height / 2 + (own ? 72 : -72), own ? 0 : 180);
     }
     public boolean ownHand(float y) { return y > height - 105; }

@@ -73,8 +73,8 @@ public final class ClientBattleSession {
             int hover=frames.hover(animator,layout,mouseX,mouseY,interactive && !interaction.dragging() && interaction.choice()==null);
             interaction.advanceMotion();
             animator.arrange(layout,hover,dt);
-            movement.arrangeTokens();
-        }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);movement.arrangeTokens();}
+            movement.arrangeTokens(dt);
+        }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);movement.arrangeTokens(0);}
         currentFrame=frames.capture(connection.state(),animator,interaction,layout,mouseX,mouseY,interactive);
         var info=connection.state().sessionInfo();var displayed=currentFrame.view();
         audio.timer(displayed!=null && displayed.activePlayer().equals(currentFrame.viewer()) && displayed.stage()==Battle.Stage.ACTIVE

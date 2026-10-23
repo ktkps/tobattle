@@ -13,7 +13,7 @@ final class BattleScene {
     private static final class Flight {
         UUID owner,gesture,request;
         long generation,sequence,tick;
-        boolean released;
+        boolean released,docked;
         Battle.Zone zone;
         SceneMotion.State state;
         SceneMotion.Bounds bounds;
@@ -41,7 +41,7 @@ final class BattleScene {
     }
     private Update update(long object,Flight f,long tick,Status status){
         return new Update(battle.view(f.owner).id(),object,f.gesture,f.owner,f.generation,f.sequence,tick,status,
-                status==Status.ENDED?f.request:null,f.state,f.bounds);
+                status==Status.ENDED?f.request:null,f.state,f.bounds,f.docked);
     }
     private void broadcast(long id,Flight f,long tick,Status status){
         for(UUID member:members){
@@ -61,7 +61,7 @@ final class BattleScene {
         long id=command.object();var zone=movable(actor,id);var current=flights.get(id);
         if(command.operation()==Operation.CLAIM){
             if(zone==null || current!=null && !current.released){
-                send.accept(actor,new Update(command.battle(),id,command.gesture(),actor,0,0,tick,Status.DENIED,null,command.state(),command.bounds()));return;
+                send.accept(actor,new Update(command.battle(),id,command.gesture(),actor,0,0,tick,Status.DENIED,null,command.state(),command.bounds(),false));return;
             }
             if(current!=null)broadcast(id,current,tick,Status.REVOKED);
             var f=new Flight();f.owner=actor;f.gesture=command.gesture();f.generation=++generation;f.tick=tick;f.zone=zone;
@@ -75,6 +75,7 @@ final class BattleScene {
         if(command.operation()==Operation.CANCEL || zone==null || zone!=current.zone){revoke(id,tick);return;}
         if(command.operation()==Operation.SETTLE){
             if(!SlotTokens.isToken(id) || !current.released)return;
+            current.docked=command.docked();
             current.sequence=command.sequence();current.state=SceneMotion.State.still(SceneMotion.bound(command.state().pose(),SceneMotion.Shape.TOKEN,current.bounds));
             restedTokens.put(id,current);flights.remove(id);broadcast(id,current,tick,Status.SETTLED);return;
         }
