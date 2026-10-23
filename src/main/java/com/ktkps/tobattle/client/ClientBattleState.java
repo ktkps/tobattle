@@ -169,6 +169,7 @@ public final class ClientBattleState {
             }
             var choice = message.snapshot().choice();
             if (choice != null) {
+                if(choice.source()<0 || choice.source()!=0 && !incoming.containsKey(choice.source()))throw new IllegalArgumentException("Invalid choice source");
                 if (message.snapshot().stage() != Battle.Stage.WAITING || choice.token() == null || choice.options().size() > 256
                         || choice.minimum() < 0 || choice.maximum() < choice.minimum() || choice.maximum() > 256)
                     throw new IllegalArgumentException("Invalid pending choice");

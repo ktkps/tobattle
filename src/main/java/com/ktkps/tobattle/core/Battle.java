@@ -88,7 +88,7 @@ public final class Battle {
     }
     public record ChoiceOption(int index, long card, Face face, Stats stats) {}
     public record ChoiceView(UUID token, String prompt, int minimum, int maximum, boolean ordered,
-                             boolean cancelable, int timeoutTicks, List<ChoiceOption> options) {
+                             boolean cancelable, int timeoutTicks, List<ChoiceOption> options,long source) {
         public ChoiceView { options = List.copyOf(options); }
     }
     public record View(UUID id, long revision, Stage stage, long turn, UUID activePlayer, long hero, boolean reversed,

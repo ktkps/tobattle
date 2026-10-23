@@ -269,7 +269,7 @@ final class BattleExecution {
             }
             else if (step instanceof Await wait) {
                 if (wait.choice() != null) {
-                    BattleChoices.open(this, executionId, wait.choice(), (e, selected, status) ->
+                    BattleChoices.open(this, executionId,frame.source(), wait.choice(), (e, selected, status) ->
                             e.state.programs.frames.get(executionId).fiber().resume(Map.of("selected", selected, "status", status)));
                     return;
                 }
@@ -403,7 +403,7 @@ final class BattleExecution {
         var choice = BattleTargeting.query(this, source);
         if (choice == null) { commitPlay(id, from, free, pose, List.of(), complete); return; }
         long parent = currentExecution;
-        BattleChoices.open(this, parent, choice, (e, selected, status) -> {
+        BattleChoices.open(this, parent,id, choice, (e, selected, status) -> {
             if (status.equals("cancelled")) { complete.accept(new CardResult(Outcome.SKIPPED, id, "cancelled")); return; }
             var current = e.card(id);
             if (current.form != form || current.zone != zone || !current.controller.equals(actor)) { complete.accept(new CardResult(Outcome.SKIPPED, id, "source_changed")); return; }

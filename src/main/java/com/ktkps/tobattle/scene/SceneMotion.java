@@ -14,6 +14,10 @@ public final class SceneMotion {
     private SceneMotion() {}
     public enum Shape { CARD, TOKEN }
     public static final double TOKEN_RADIUS=4;
+    public record Bounds(double halfWidth,double halfHeight){
+        public Bounds{if(!Double.isFinite(halfWidth) || !Double.isFinite(halfHeight) || halfWidth<16 || halfHeight<16 || halfWidth>500 || halfHeight>500)throw new IllegalArgumentException("Invalid motion bounds");}
+    }
+    public static final Bounds BOARD_BOUNDS=new Bounds(HALF_WIDTH,HALF_HEIGHT);
     public static Shape shape(long object){return SlotTokens.isToken(object)?Shape.TOKEN:Shape.CARD;}
     public record State(BoardGeometry.Pose pose, double vx, double vy, double spin, double rotationPhase) {
         public State(BoardGeometry.Pose pose,double vx,double vy,double spin){this(pose,vx,vy,spin,0);}
@@ -30,17 +34,23 @@ public final class SceneMotion {
         return bound(pose,Shape.CARD);
     }
     public static BoardGeometry.Pose bound(BoardGeometry.Pose pose,Shape shape) {
+        return bound(pose,shape,BOARD_BOUNDS);
+    }
+    public static BoardGeometry.Pose bound(BoardGeometry.Pose pose,Shape shape,Bounds bounds) {
         double rad = Math.toRadians(pose.angle()), c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
         double hx = (BoardGeometry.WIDTH * c + BoardGeometry.HEIGHT * s) / 2;
         double hy = (BoardGeometry.WIDTH * s + BoardGeometry.HEIGHT * c) / 2;
         if(shape==Shape.TOKEN)hx=hy=TOKEN_RADIUS;
-        return new BoardGeometry.Pose(Math.clamp(pose.x(), -HALF_WIDTH + hx, HALF_WIDTH - hx),
-                Math.clamp(pose.y(), -HALF_HEIGHT + hy, HALF_HEIGHT - hy), pose.angle());
+        return new BoardGeometry.Pose(Math.clamp(pose.x(), -bounds.halfWidth + hx, bounds.halfWidth - hx),
+                Math.clamp(pose.y(), -bounds.halfHeight + hy, bounds.halfHeight - hy), pose.angle());
     }
     public static State advance(State state, double seconds, boolean bounded) {
         return advance(state,seconds,bounded,Shape.CARD);
     }
     public static State advance(State state, double seconds, boolean bounded,Shape shape) {
+        return advance(state,seconds,bounded,shape,BOARD_BOUNDS);
+    }
+    public static State advance(State state, double seconds, boolean bounded,Shape shape,Bounds bounds) {
         double decay = Math.exp(-DRAG * Math.max(0, seconds)), distance = (1 - decay) / DRAG;
         double x = Math.clamp(state.pose.x() + state.vx * distance, -500, 500);
         double y = Math.clamp(state.pose.y() + state.vy * distance, -500, 500);
@@ -58,7 +68,7 @@ public final class SceneMotion {
         if(spin==0)remaining=0;
         angle+=spin*remaining;
         var pose = new BoardGeometry.Pose(x, y, angle);
-        var result = bounded ? bound(pose,shape) : pose;
+        var result = bounded ? bound(pose,shape,bounds) : pose;
         return new State(result, result.x() != x ? 0 : state.vx * decay,
                 result.y() != y ? 0 : state.vy * decay, spin,remaining);
     }

@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Version 30 transport values. Never contains Lua source or an unfiltered kernel transition. */
+/** Version 31 transport values. Never contains Lua source or an unfiltered kernel transition. */
 public final class BattleProtocol {
     public static final UUID NO_BATTLE = new UUID(0, 0);
     private BattleProtocol() {}

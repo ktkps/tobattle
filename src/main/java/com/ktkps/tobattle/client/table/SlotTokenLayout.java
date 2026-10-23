@@ -14,12 +14,12 @@ public final class SlotTokenLayout {
             return SceneMotion.bound(layout.unproject(end.x()-20,layout.height/2,0,reversed),SceneMotion.Shape.TOKEN);
         }
         boolean own=token.side()==(reversed?1:0);
-        float y=layout.height/2+(own?1:-1)*(float)((SceneMotion.HALF_HEIGHT-8)*layout.boardScale);
-        float x=layout.width-50;
+        float y=layout.resourceLine(own);
+        float x=layout.width-56;
         if(token.kind()==Battle.SlotKind.CREATURE){
-            x=layout.width-134+(token.index()%4)*20;
-            y+=(own?-1:1)*(token.index()/4%3)*16;
+            x=layout.width-24;
+            y+=(own?-1:1)*Math.min(token.index(),8)*2.5f;
         }
-        return SceneMotion.bound(layout.unproject(x,y,own?0:180,reversed),SceneMotion.Shape.TOKEN);
+        return SceneMotion.bound(layout.unproject(x,y,own?0:180,reversed),SceneMotion.Shape.TOKEN,layout.tokenBounds());
     }
 }

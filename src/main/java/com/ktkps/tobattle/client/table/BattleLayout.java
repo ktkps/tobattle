@@ -21,6 +21,10 @@ public final class BattleLayout {
         return new Point(width / 2 + (float)pose.x() * boardScale,
                 height / 2 + (float)pose.y() * sign * boardScale, reversed ? 180 - (float)pose.angle() : (float)pose.angle());
     }
+    public float resourceLine(boolean own){return own?height-18:15;}
+    public com.ktkps.tobattle.scene.SceneMotion.Bounds tokenBounds(){
+        return new com.ktkps.tobattle.scene.SceneMotion.Bounds(Math.min(500,width/2/boardScale),Math.min(500,height/2/boardScale));
+    }
     public BoardGeometry.Pose pose(float x, float y, float angle, boolean reversed) {
         return com.ktkps.tobattle.scene.SceneMotion.bound(unproject(x,y,angle,reversed));
     }

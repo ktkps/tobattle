@@ -27,7 +27,7 @@ public final class BattleCardRenderer {
     private static final ArtSurface FACE_SURFACE=new ArtSurface(CARD_WIDTH*3,CARD_HEIGHT*3);
     private static final ItemStack BOW_ICON=new ItemStack(Items.BOW);
     public static void clear(){try{FACE_SURFACE.clear();}finally{BattleCardArt.clear();}}
-    public static void render(GuiGraphics g,Font font,BattleFrame.Card visual,boolean highlight,boolean selected,float layer,String participantName,boolean reverseFace){
+    public static void render(GuiGraphics g,Font font,BattleFrame.Card visual,boolean highlight,boolean selected,float layer,String participantName,boolean reverseFace,float brightness){
         if(visual.width()<=.01f || visual.height()<=.01f)return;
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
@@ -57,13 +57,19 @@ public final class BattleCardRenderer {
             float edge=Math.clamp(200*(1-visual.burn()),0,200);
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
             RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            float alpha=1-visual.dissolve();RenderSystem.setShaderColor(alpha,alpha,alpha,alpha);
+            float alpha=1-visual.dissolve();RenderSystem.setShaderColor(alpha*brightness,alpha*brightness,alpha*brightness,alpha);
             if(visual.burn()>0)CardBurnRenderer.face(g,texture,visual.id(),visual.burn());
             else if(edge>0)RoundedArtQuad.draw(g,texture,0,0,144,edge,0,0,1,1,1-edge/200);
             RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
-            if(visual.shown().visibleStats()!=null && visual.shown().visibleStats().demolition())
-                fitted(g,font,"СНОС",72,202,130,0xFFB8A49B,.9f,true);
         }
+    }
+    private static void demolitionCross(GuiGraphics g){
+        for(int y=12;y<188;y++){
+            int x=12+(y-12)*120/176;
+            g.fill(x-4,y,x+5,y+1,0x88ED3333);
+            g.fill(144-x-4,y,144-x+5,y+1,0x88ED3333);
+        }
+        g.flush();
     }
     /** A permitted historical snapshot, rendered without creating another live card object. */
     public static void cardFace(GuiGraphics g, Font font, Battle.CardView card, String participantName) {
@@ -146,6 +152,7 @@ public final class BattleCardRenderer {
                                 :stats.type()==CardDefinition.Type.WEAPON?oldStats.durability():oldStats.health(),
                         stats.type()==CardDefinition.Type.WEAPON?stats.durability():stats.health(),progress,0xFF4A2531,0xFFA35B70,false);
         }
+        if(stats!=null && stats.demolition())demolitionCross(g);
         g.flush();
     }
     private static void stat(GuiGraphics g, Font font, int center, int previous,int number,float progress,int fill,int border,boolean bow) {

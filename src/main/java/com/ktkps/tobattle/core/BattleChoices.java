@@ -8,7 +8,7 @@ final class BattleChoices {
         void complete(BattleExecution execution, List<ProgramData.Reference> selected, String status);
     }
     record Candidate(ProgramData.Reference reference, Battle.Zone zone, UUID controller, long form) {}
-    record Pending(EffectRuntime.Choice spec, List<Candidate> candidates, Completion completion, String expiration) {}
+    record Pending(EffectRuntime.Choice spec, List<Candidate> candidates, Completion completion, String expiration,long source) {}
 
     static List<Candidate> capture(BattleExecution e, List<ProgramData.Reference> options) {
         List<Candidate> candidates = new ArrayList<>();
@@ -25,10 +25,10 @@ final class BattleChoices {
         }
         return List.copyOf(candidates);
     }
-    static void open(BattleExecution e, long execution, EffectRuntime.Choice spec, Completion completion) {
-        open(e, execution, spec, completion, "expired");
+    static void open(BattleExecution e, long execution,long source, EffectRuntime.Choice spec, Completion completion) {
+        open(e, execution,source,spec,completion,"expired");
     }
-    static void open(BattleExecution e, long execution, EffectRuntime.Choice spec, Completion completion, String expiration) {
+    static void open(BattleExecution e, long execution,long source, EffectRuntime.Choice spec, Completion completion, String expiration) {
         if (!e.state.players.containsKey(spec.participant())) throw new IllegalArgumentException("Unknown choice participant");
         var candidates = capture(e, spec.options());
         var participant = spec.participant();
@@ -38,7 +38,7 @@ final class BattleChoices {
                         && !e.state.cards.get(Long.parseLong(ref.identity())).faceVisibleTo(participant));
         if (disclosure && spec.cancelable()) spec = new EffectRuntime.Choice(spec.participant(), spec.prompt(), spec.options(),
                 spec.minimum(), spec.maximum(), spec.ordered(), false, spec.reveal(), spec.timeoutTicks());
-        var pending = new Pending(spec, candidates, completion, expiration);
+        var pending = new Pending(spec, candidates, completion, expiration,source);
         if (spec.options().size() < spec.minimum() || spec.options().isEmpty() || spec.maximum() == 0) {
             completion.complete(e, List.of(), "skipped"); return;
         }
@@ -87,6 +87,8 @@ final class BattleChoices {
                                 true, false, 0, false, false,1,Battle.BuildingSlot.NONE,false,definition.tags()) : null));
             }
         }
-        return new Battle.ChoiceView(wait.token(), spec.prompt(), spec.minimum(), spec.maximum(), spec.ordered(), spec.cancelable(), spec.timeoutTicks(), options);
+        var source=state.cards.get(pending.source());
+        long visibleSource=source!=null && (source.zone==Battle.Zone.PLAY_AREA || source.controller.equals(viewer) && source.zone!=Battle.Zone.VOID)?source.id:0;
+        return new Battle.ChoiceView(wait.token(), spec.prompt(), spec.minimum(), spec.maximum(), spec.ordered(), spec.cancelable(), spec.timeoutTicks(), options,visibleSource);
     }
 }

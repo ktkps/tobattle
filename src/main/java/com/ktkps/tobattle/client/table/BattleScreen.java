@@ -9,6 +9,7 @@ import com.ktkps.tobattle.client.render.BattleResultRenderer;
 import com.ktkps.tobattle.client.render.CardStateEffectRenderer;
 import com.ktkps.tobattle.client.render.CardInspectionRenderer;
 import com.ktkps.tobattle.client.render.SlotTokenRenderer;
+import com.ktkps.tobattle.client.render.TargetChoiceRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
@@ -102,6 +103,7 @@ public final class BattleScreen extends Screen {
             if(!menu && frame.choice()==null && !frame.dragging())pileTooltip(g);
             try(var choiceLayer=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.CHOICE);
+                TargetChoiceRenderer.render(g,frame);
                 if(!menu)choices(g);
             }
             try(var outcomeLayer=GuiRenderScope.pose(g)){
@@ -121,7 +123,8 @@ public final class BattleScreen extends Screen {
     private String participantName(UUID participant) {return frame.participantName(participant);}
     private void drawCard(GuiGraphics g, BattleFrame.Card card, float layer) {
         String name = participantName(card.shown().controller());
-        BattleCardRenderer.render(g, font, card, frame.candidate(card.id()), frame.selectedCard(card.id()), layer, name, !card.shown().controller().equals(frame.viewer()));
+        boolean dimmed=frame.boardChoice() && frame.choice()!=null && !frame.busy() && !frame.candidate(card.id());
+        BattleCardRenderer.render(g, font, card, frame.candidate(card.id()), frame.selectedCard(card.id()), layer, name, !card.shown().controller().equals(frame.viewer()),dimmed?.38f:1);
         float detail=BattleUiTheme.OBJECT_SPAN/Math.max(1,frame.drawOrder().size());
         attackMarker(g,card,layer+Math.min(1,detail*.1f));
         try(var guiPose1=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, layer+Math.min(2,detail*.2f));
@@ -188,7 +191,7 @@ public final class BattleScreen extends Screen {
         }
     }
     private void resources(GuiGraphics g, Map<String, Integer> values, boolean own) {
-        float x = 8, y = own ? layout.height - 25 : 8;
+        float x = 8, y = layout.resourceLine(own)-7;
         int energy = Math.max(0, values.getOrDefault("energy", 0)), maximum = Math.max(0, values.getOrDefault("maximum_energy", 0));
         int slots = Math.max(energy, maximum);
         String text = energy + "/" + maximum;

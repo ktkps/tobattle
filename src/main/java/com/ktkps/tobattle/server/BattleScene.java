@@ -16,6 +16,7 @@ final class BattleScene {
         boolean released;
         Battle.Zone zone;
         SceneMotion.State state;
+        SceneMotion.Bounds bounds;
         final Set<UUID> viewers=new HashSet<>();
     }
     private static final class Rate {long window;int packets,claims;}
@@ -40,7 +41,7 @@ final class BattleScene {
     }
     private Update update(long object,Flight f,long tick,Status status){
         return new Update(battle.view(f.owner).id(),object,f.gesture,f.owner,f.generation,f.sequence,tick,status,
-                status==Status.ENDED?f.request:null,f.state);
+                status==Status.ENDED?f.request:null,f.state,f.bounds);
     }
     private void broadcast(long id,Flight f,long tick,Status status){
         for(UUID member:members){
@@ -60,11 +61,12 @@ final class BattleScene {
         long id=command.object();var zone=movable(actor,id);var current=flights.get(id);
         if(command.operation()==Operation.CLAIM){
             if(zone==null || current!=null && !current.released){
-                send.accept(actor,new Update(command.battle(),id,command.gesture(),actor,0,0,tick,Status.DENIED,null,command.state()));return;
+                send.accept(actor,new Update(command.battle(),id,command.gesture(),actor,0,0,tick,Status.DENIED,null,command.state(),command.bounds()));return;
             }
             if(current!=null)broadcast(id,current,tick,Status.REVOKED);
             var f=new Flight();f.owner=actor;f.gesture=command.gesture();f.generation=++generation;f.tick=tick;f.zone=zone;
-            f.state=SceneMotion.State.still(zone==Battle.Zone.PLAY_AREA?SceneMotion.bound(command.state().pose(),SceneMotion.shape(id)):command.state().pose());
+            f.bounds=SlotTokens.isToken(id)?command.bounds():SceneMotion.BOARD_BOUNDS;
+            f.state=SceneMotion.State.still(zone==Battle.Zone.PLAY_AREA?SceneMotion.bound(command.state().pose(),SceneMotion.shape(id),f.bounds):command.state().pose());
             flights.put(id,f);broadcast(id,f,tick,Status.GRANTED);return;
         }
         if(current==null || !current.owner.equals(actor) || !current.gesture.equals(command.gesture()))return;
@@ -73,12 +75,12 @@ final class BattleScene {
         if(command.operation()==Operation.CANCEL || zone==null || zone!=current.zone){revoke(id,tick);return;}
         if(command.operation()==Operation.SETTLE){
             if(!SlotTokens.isToken(id) || !current.released)return;
-            current.sequence=command.sequence();current.state=SceneMotion.State.still(SceneMotion.bound(command.state().pose(),SceneMotion.Shape.TOKEN));
+            current.sequence=command.sequence();current.state=SceneMotion.State.still(SceneMotion.bound(command.state().pose(),SceneMotion.Shape.TOKEN,current.bounds));
             restedTokens.put(id,current);flights.remove(id);broadcast(id,current,tick,Status.SETTLED);return;
         }
         if(current.released)return;
         current.sequence=command.sequence();current.tick=tick;var value=command.state();
-        current.state=zone==Battle.Zone.PLAY_AREA?new SceneMotion.State(SceneMotion.bound(value.pose(),SceneMotion.shape(id)),
+        current.state=zone==Battle.Zone.PLAY_AREA?new SceneMotion.State(SceneMotion.bound(value.pose(),SceneMotion.shape(id),current.bounds),
                 value.vx(),value.vy(),value.spin(),value.rotationPhase()):value;
         current.released=command.operation()==Operation.RELEASE;
         broadcast(id,current,tick,current.released?Status.RELEASED:Status.SAMPLE);
@@ -110,7 +112,7 @@ final class BattleScene {
     void tick(long tick){
         refresh(tick);
         for(var entry:flights.entrySet())if(entry.getValue().released){
-            var f=entry.getValue();f.state=SceneMotion.advance(f.state,.05,f.zone==Battle.Zone.PLAY_AREA,SceneMotion.shape(entry.getKey()));
+            var f=entry.getValue();f.state=SceneMotion.advance(f.state,.05,f.zone==Battle.Zone.PLAY_AREA,SceneMotion.shape(entry.getKey()),f.bounds);
         }
     }
     void cancel(UUID actor,long tick){for(var entry:List.copyOf(flights.entrySet()))if(entry.getValue().owner.equals(actor))revoke(entry.getKey(),tick);}
