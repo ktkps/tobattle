@@ -23,6 +23,12 @@ final class BattleRandom {
         do { bits = next() >>> 1; value = bits % bound; } while (bits - value + bound - 1 < 0);
         return (int) value;
     }
+    /** Fisher–Yates on a private copy; preserves duplicate entries and never changes content lists. */
+    <T> List<T> shuffled(List<T> input){
+        List<T> result=new ArrayList<>(input);
+        for(int i=result.size()-1;i>0;i--)java.util.Collections.swap(result,i,index(i+1));
+        return result;
+    }
     List<ProgramData.Reference> sample(List<ProgramData.Reference> choices, int count, boolean replacement) {
         if (count < 0 || count > 2048 || choices.size() > 2048 || new java.util.HashSet<>(choices).size() != choices.size()) throw new IllegalArgumentException("Invalid random sample");
         List<ProgramData.Reference> pool = new ArrayList<>(choices), selected = new ArrayList<>();

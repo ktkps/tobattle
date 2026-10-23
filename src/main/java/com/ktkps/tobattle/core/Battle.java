@@ -132,12 +132,16 @@ public final class Battle {
         CardDefinition hero = content.card(participant.hero);
         if (hero.type() != CardDefinition.Type.HERO) throw new IllegalArgumentException("Expected a hero definition");
         if (participant.deck.size() < 6) throw new IllegalArgumentException("Initial deck needs at least six cards");
+        var definitions=participant.deck.stream().map(content::card).toList();
+        var shuffled=execution.random.shuffled(definitions);
+        execution.random.remember("initial_shuffle/"+participant.id,shuffled.stream()
+                .map(definition -> new ProgramData.Reference(id,ProgramData.Kind.DEFINITION,definition.id())).toList());
         BattleState.Player player = new BattleState.Player();
         state.players.put(participant.id, player);
         player.hero = execution.cards.initial(participant.id, hero, Zone.PLAY_AREA, new BoardGeometry.Pose(-84, y, angle)).id;
         int index = 0;
-        for (String definition : participant.deck) {
-            execution.cards.initial(participant.id, content.card(definition), index++ < 6 ? Zone.HAND : Zone.DRAW,
+        for (CardDefinition definition : shuffled) {
+            execution.cards.initial(participant.id, definition, index++ < 6 ? Zone.HAND : Zone.DRAW,
                     new BoardGeometry.Pose(0, y, angle));
         }
     }

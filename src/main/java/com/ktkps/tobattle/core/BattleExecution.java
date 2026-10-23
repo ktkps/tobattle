@@ -785,8 +785,7 @@ final class BattleExecution {
     private void shufflePile(UUID controller, Battle.Zone zone) {
         if (!state.players.containsKey(controller)) throw new IllegalArgumentException("Unknown participant");
         if (!Set.of(Battle.Zone.HAND, Battle.Zone.DRAW, Battle.Zone.DISCARD).contains(zone)) throw new IllegalArgumentException("Zone cannot be shuffled");
-        var pile = new ArrayList<>(zone(controller, zone));
-        for (int i = pile.size() - 1; i > 0; i--) java.util.Collections.swap(pile, i, random.index(i + 1));
+        var pile = random.shuffled(zone(controller, zone));
         cards.zones.reorder(pile);
         random.remember("shuffle", pile.stream().map(card -> new ProgramData.Reference(id, ProgramData.Kind.CARD, Long.toString(card.id))).toList());
         publish(fact(BattleSignal.Kind.ZONE_REORDERED.key(), null, zone, zone, "SHUFFLE", 0,
