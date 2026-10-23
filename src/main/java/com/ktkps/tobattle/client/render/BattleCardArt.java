@@ -35,16 +35,17 @@ public final class BattleCardArt {
         return PARTICIPANTS.computeIfAbsent(id, ignored -> new net.minecraft.client.player.RemotePlayer(mc.level, info.getProfile()));
     }
     public static void render(GuiGraphics graphics, Battle.Art art, LivingEntity participant) {
-        if (art == null) return;
-        graphics.blit(background(art.seed()), 6, 6, 0, 0, 132, 90, 132, 90);
-        subject(graphics, art, participant, 6, 6, 132, 90, 48, 0);
+        var background = background(art == null ? 0 : art.seed());
+        RoundedArtQuad.draw(graphics, Minecraft.getInstance().getTextureManager().getTexture(background).getId(),
+                0, 0, 144, 200, 8, 0, 0, 1, 1);
+        if(art!=null)subject(graphics, art, participant, 0, 0, 144, 200, 94, 8);
     }
-    /** Legacy miniature: central 90x90 background crop, with the whole subject fitted separately. */
+    /** History keeps a square crop around the upper artwork and a separately fitted subject. */
     public static void thumbnail(GuiGraphics graphics, Battle.Art art, LivingEntity participant, int x, int y, int size, float radius) {
         if (art == null) return;
         var background = background(art.seed());
         RoundedArtQuad.draw(graphics, Minecraft.getInstance().getTextureManager().getTexture(background).getId(),
-                x, y, size, size, radius, 21f / 132, 0, 111f / 132, 1);
+                x, y, size, size, radius, 0, 0, 1, 144f / 200);
         subject(graphics, art, participant, x, y, size, size, Math.round(size * .6f), radius);
     }
     private static ResourceLocation background(long seed) {
@@ -65,7 +66,9 @@ public final class BattleCardArt {
     private static void subject(GuiGraphics graphics, Battle.Art art, LivingEntity participant,
                                 int x, int y, int w, int h, int itemSize, float radius) {
         var mc = Minecraft.getInstance();
-        if (participant != null) { CreaturePortraitRenderer.render(graphics, participant, x, y, w, h, radius); return; }
+        boolean portrait = h > w;
+        float centerY = portrait ? .43f : .5f;
+        if (participant != null) { CreaturePortraitRenderer.render(graphics, participant, x, y, w, h, radius, centerY); return; }
         if (!art.entity().isEmpty() && mc.level != null) {
             if (!ENTITIES.containsKey(art.entity()) && ENTITIES.size() < 128) {
                 var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(art.entity())).orElse(null);
@@ -73,11 +76,12 @@ public final class BattleCardArt {
                 ENTITIES.put(art.entity(), entity instanceof LivingEntity living ? living : null);
             }
             var entity = ENTITIES.get(art.entity());
-            if (entity != null) { CreaturePortraitRenderer.render(graphics, entity, x, y, w, h, radius); return; }
+            if (entity != null) { CreaturePortraitRenderer.render(graphics, entity, x, y, w, h, radius, centerY); return; }
         }
         if (art.item().isEmpty() && art.entity().isEmpty()) return;
         var item = art.item().isEmpty() ? Items.PAPER : BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(art.item())).orElse(Items.PAPER);
-        FlatItemArt.render(graphics, new ItemStack(item), x + w / 2, y + h / 2, itemSize, CardBgGenerator.getItemRotation(Long.toString(art.seed()), true), radius == 0);
+        FlatItemArt.render(graphics, new ItemStack(item), x + w / 2, y + Math.round(h * (portrait ? .38f : .5f)),
+                itemSize, CardBgGenerator.getItemRotation(Long.toString(art.seed()), true), portrait);
     }
     public static void clear() {
         var manager = Minecraft.getInstance().getTextureManager();

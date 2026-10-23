@@ -10,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import com.mojang.math.Axis;
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.*;
 
 /** Adapted legacy flat sprite art: no inventory depth offset can escape the card's Z band. */
@@ -21,7 +22,10 @@ public final class FlatItemArt {
          Minecraft mc = Minecraft.getInstance();
          BakedModel model = mc.getItemRenderer().getModel(stack, null, null, 0);
          if (model != null) {
-            try(var guiPose1=GuiRenderScope.pose(g)){
+            try(var state=GuiRenderScope.state(g);var guiPose1=GuiRenderScope.pose(g)){
+            // Tinted GuiGraphics.blit disables blending after each sprite. Restore the caller's
+            // blend state so the card's translucent overlay can still reveal the entire artwork.
+            RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
             if (rotationDeg != 0.0F) {
                g.pose().translate((float)cx, (float)cy, 0.0F);
                g.pose().mulPose(Axis.ZP.rotationDegrees(rotationDeg));

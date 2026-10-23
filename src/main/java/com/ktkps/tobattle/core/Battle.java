@@ -61,7 +61,7 @@ public final class Battle {
     public record Keyword(String title,String description) {
         public Keyword {
             Objects.requireNonNull(title);Objects.requireNonNull(description);
-            if(title.isBlank() || title.length()>64 || description.isBlank() || description.length()>1024)
+            if(title.isBlank() || title.length()>64 || description.length()>1024)
                 throw new IllegalArgumentException("Invalid keyword text");
         }
     }

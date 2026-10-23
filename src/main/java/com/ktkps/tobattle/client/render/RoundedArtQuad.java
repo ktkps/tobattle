@@ -14,11 +14,12 @@ final class RoundedArtQuad {
         if(w<=0 || h<=0)return;
         try(var state=GuiRenderScope.state(g)){
         g.flush();
+        state.enableCapturedBlend();
         RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, texture);
         float r = Math.clamp(radius, 0, Math.min(w, h) / 2);
-        // Four arcs share the same contour used by the one-pixel frame.
+        // Four arcs follow the rounded artwork contour beneath the card's overlay rim.
         float[] px = new float[36], py = new float[36];
         for (int corner = 0; corner < 4; corner++) {
             float cx = corner < 2 ? x + w - r : x + r;

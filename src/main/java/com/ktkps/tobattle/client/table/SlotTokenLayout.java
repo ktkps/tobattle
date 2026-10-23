@@ -19,16 +19,15 @@ public final class SlotTokenLayout {
         while(grouped.get(rank).id()!=token.id())rank++;
         float span=Math.min(140,Math.max(0,grouped.size()-1)*17),step=grouped.size()<2?0:span/(grouped.size()-1);
         boolean own=token.side()==(reversed?1:0);
-        var end=BattleUiTheme.endTurn(layout);
-        float right=token.participant()==null?end.x()+end.width()+26+span:BattleUiTheme.historyStrip(layout).x()-18;
+        float right=BattleUiTheme.historyStrip(layout).x()-18;
         float y=token.participant()==null?layout.height/2:layout.resourceLine(own);
         float x=right-rank*step;
         return SceneMotion.bound(layout.unproject(x,y,own?0:180,reversed),SceneMotion.Shape.TOKEN,layout.tokenBounds());
     }
     public static boolean nearHome(SlotTokens.Token token,BattleLayout layout,boolean reversed,float x,float y,Collection<SlotTokens.Token> residents){
-        boolean own=token.side()==(reversed?1:0);var end=BattleUiTheme.endTurn(layout);
+        boolean own=token.side()==(reversed?1:0);
         float span=Math.min(140,Math.max(0,group(token,residents).size()-1)*17);
-        float right=token.participant()==null?end.x()+end.width()+26+span:BattleUiTheme.historyStrip(layout).x()-18;
+        float right=BattleUiTheme.historyStrip(layout).x()-18;
         float center=token.participant()==null?layout.height/2:layout.resourceLine(own);
         return x>=right-span-14 && x<=right+14 && Math.abs(y-center)<=22;
     }

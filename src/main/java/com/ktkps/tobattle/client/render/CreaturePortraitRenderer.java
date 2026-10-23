@@ -9,10 +9,14 @@ import net.minecraft.world.entity.LivingEntity;
 
 /** A model owns its depth buffer; callers receive a flat, premultiplied transparent quad. */
 public final class CreaturePortraitRenderer {
-    private static final ArtSurface SURFACE=new ArtSurface(528,360);
+    private static final ArtSurface SURFACE=new ArtSurface(576,800);
     private CreaturePortraitRenderer(){}
     public static void clear(){SURFACE.clear();}
     public static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius){
+        render(output,entity,x,y,w,h,radius,.5f);
+    }
+    /** centerY is a presentation anchor; card art leaves room below the subject for its text. */
+    public static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius,float centerY){
         if(entity==null || w<=0 || h<=0)return;
         var mc=Minecraft.getInstance();var dispatcher=mc.getEntityRenderDispatcher();
         float body=entity.yBodyRot,oldBody=entity.yBodyRotO,head=entity.yHeadRot,oldHead=entity.yHeadRotO;
@@ -30,8 +34,9 @@ public final class CreaturePortraitRenderer {
                     float spanX=(float)(Math.abs(Math.cos(a))*bw+Math.abs(Math.sin(a))*bd);
                     float spanZ=(float)(Math.abs(Math.sin(a))*bw+Math.abs(Math.cos(a))*bd);
                     float spanY=(float)(Math.cos(t)*bh+Math.abs(Math.sin(t))*spanZ);
-                    float scale=Math.min(w*.78f/spanX,h*.78f/spanY);
-                    art.pose().translate(w*.5f,h*.5f,0);art.pose().scale(scale,-scale,-scale);
+                    float verticalRoom=Math.min(centerY,1-centerY)*2;
+                    float scale=Math.min(w*.88f/spanX,h*verticalRoom*.94f/spanY);
+                    art.pose().translate(w*.5f,h*centerY,0);art.pose().scale(scale,-scale,-scale);
                     art.pose().mulPose(new org.joml.Quaternionf().rotateX((float)t));art.pose().translate(0,-bh/2,0);
                     Lighting.setupForEntityInInventory();var renderer=dispatcher.getRenderer(entity);
                     RenderSystem.runAsFancy(() -> renderer.render(entity,angle,1,art.pose(),art.bufferSource(),15728880));

@@ -16,7 +16,27 @@ public final class CardInspectionRenderer {
     private CardInspectionRenderer() {}
     public static void clear(){try{BattleBackdropRenderer.clear();}finally{FACE.clear();}}
     private record Block(List<FormattedCharSequence> title,List<FormattedCharSequence> text,int height) {}
-    public static void render(GuiGraphics g,Font font,Battle.CardView card,String name,int width,int height,float scroll,float partialTick){
+    private static List<Battle.Keyword> details(Battle.CardView card){
+        List<Battle.Keyword> result=new ArrayList<>();
+        if(card.visibleStats()!=null){
+            result.add(switch(card.visibleStats().type()){
+                case SPELL -> new Battle.Keyword("Чары","Карта с эффектом.");
+                case BUILDING -> new Battle.Keyword("Постройка","Занимает слот постройки и действует, пока стоит на столе.");
+                case HERO -> new Battle.Keyword("Герой","Если его здоровье закончится, бой проигран.");
+                case CREATURE -> new Battle.Keyword("Существо","Сражается на столе.");
+                case WEAPON -> new Battle.Keyword("Оружие","Даёт герою атаку. Атаки расходуют прочность.");
+            });
+        }
+        boolean ranged=false;
+        for(var keyword:card.face().keywords()){
+            if(keyword.title().equalsIgnoreCase("Дальняя атака") || keyword.title().equalsIgnoreCase("Дальний тип атаки")){
+                if(!ranged)result.add(new Battle.Keyword("Дальний тип атаки",""));ranged=true;
+            }else result.add(keyword);
+        }
+        if(!ranged && card.visibleStats()!=null && card.visibleStats().rangedAttack())result.add(new Battle.Keyword("Дальний тип атаки",""));
+        return result;
+    }
+    public static void render(GuiGraphics g,Font font,Battle.CardView card,String name,int width,int height,float scroll,float partialTick,java.util.UUID viewer){
         if(card==null || card.face()==null)return;
         BattleBackdropRenderer.render(g,partialTick,1);
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
@@ -24,11 +44,11 @@ public final class CardInspectionRenderer {
             RenderSystem.setShaderColor(1,1,1,1);
             g.pose().translate(0,0,1950);
             g.fill(0,0,width,height,0x75080C12);
-            boolean hasKeywords=!card.face().keywords().isEmpty();
+            var details=details(card);boolean hasKeywords=!details.isEmpty();
             float reserve=hasKeywords?Math.min(180,width*.24f)+24:18;
             float cw=Math.min((height-24)*144f/200,Math.max(48,width-2*reserve));
             float ch=cw*200/144,left=(width-cw)/2,top=(height-ch)/2;
-            int texture=FACE.render(g,144,200,local -> BattleCardRenderer.cardFace(local,font,card,name));
+            int texture=FACE.render(g,144,200,local -> BattleCardRenderer.cardFace(local,font,card,name,viewer));
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
             RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RoundedArtQuad.draw(g,texture,left,top,cw,ch,0,0,1,1,0);
@@ -37,10 +57,10 @@ public final class CardInspectionRenderer {
             int x=(int)(left+cw+16),panelWidth=Math.max(32,Math.min(220,width-x-12));
             int available=Math.max(30,height-24),total=0;
             List<Block> blocks=new ArrayList<>();
-            for(var keyword:card.face().keywords()){
+            for(var keyword:details){
                 var title=font.split(Component.literal(keyword.title()),Math.max(16,panelWidth-20));
-                var text=font.split(Component.literal(keyword.description()),Math.max(16,panelWidth-20));
-                int blockHeight=20+(title.size()+text.size())*font.lineHeight+5;
+                var text=keyword.description().isBlank()?List.<FormattedCharSequence>of():font.split(Component.literal(keyword.description()),Math.max(16,panelWidth-20));
+                int blockHeight=20+(title.size()+text.size())*font.lineHeight+(text.isEmpty()?0:5);
                 blocks.add(new Block(title,text,blockHeight));total+=blockHeight+8;
             }
             total-=8;
@@ -53,7 +73,7 @@ public final class CardInspectionRenderer {
                     g.fill(x+8,py+9,x+10,py+block.height()-9,0xFF9E8455);
                     int ty=py+10;
                     for(var line:block.title()){g.drawString(font,line,x+15,ty,0xFFFFDC9A,false);ty+=font.lineHeight;}
-                    ty+=5;
+                    if(!block.text().isEmpty())ty+=5;
                     for(var line:block.text()){g.drawString(font,line,x+15,ty,0xFFE4E3DD,false);ty+=font.lineHeight;}
                     y+=block.height()+8;
                 }

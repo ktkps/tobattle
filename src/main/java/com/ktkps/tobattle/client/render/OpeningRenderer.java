@@ -10,8 +10,8 @@ import net.minecraft.client.gui.GuiGraphics;
 /** Draws the same frame card objects over a blurred scene; no hand copies, decisions or timers. */
 public final class OpeningRenderer {
     private OpeningRenderer(){}
-    public static BattleFrame.Rect replaceButton(BattleLayout l){return new BattleFrame.Rect(l.width/2-145,l.height-57,155,30);}
-    public static BattleFrame.Rect keepButton(BattleLayout l){return new BattleFrame.Rect(l.width/2+22,l.height-57,100,30);}
+    public static BattleFrame.Rect replaceButton(BattleLayout l){return new BattleFrame.Rect(l.width/2-104,l.height-53,120,24);}
+    public static BattleFrame.Rect keepButton(BattleLayout l){return new BattleFrame.Rect(l.width/2+28,l.height-53,76,24);}
     public static boolean card(BattleFrame.Card card,BattleFrame frame){
         return card.shown().controller().equals(frame.viewer()) && (card.shown().zone()==com.ktkps.tobattle.core.Battle.Zone.HAND || card.inFlight());
     }

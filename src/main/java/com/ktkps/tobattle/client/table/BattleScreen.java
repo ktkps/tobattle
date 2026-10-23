@@ -121,7 +121,7 @@ public final class BattleScreen extends Screen {
         OpeningRenderer.render(g,font,frame,width,height,partialTick);
         var inspected=inspection.card(frame);
         if(inspected!=null)CardInspectionRenderer.render(g,font,inspected.shown(),participantName(inspected.shown().controller()),
-                width,height,inspection.scroll(),partialTick);
+                width,height,inspection.scroll(),partialTick,frame.viewer());
     }
     private String participantName(UUID participant) {return frame.participantName(participant);}
     private void drawCard(GuiGraphics g, BattleFrame.Card card, float layer) {
@@ -151,7 +151,7 @@ public final class BattleScreen extends Screen {
             markerBand(g, left, -1, w, 3, 0xFF92999F);
         } else {
             float half = w / 2f;
-            int color=card.shown().controller().equals(frame.viewer())?0xFF72DB8C:0xFFF07170;
+            int color=card.shown().controller().equals(frame.viewer())?BattleUiTheme.ALLY_COLOR:BattleUiTheme.ENEMY_COLOR;
             for (int x = left; x < left + w; x++) {
                 int y = Math.round(Math.abs(x + .5f) / half * 5 - 3);
                 g.fill(x, y, x + 1, y + 2, color);

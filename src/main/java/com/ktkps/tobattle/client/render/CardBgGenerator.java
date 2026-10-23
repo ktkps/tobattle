@@ -4,15 +4,15 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.util.FastColor;
 
 /**
- * Процедурный генератор фонов арта карт (размер 132x90).
+ * Процедурный генератор фонов арта на всю карту (размер 144x200).
  * Использует байеровский дизеринг (Bayer 4x4 matrix), 14 выверенных трехцветных палитр,
  * световое гало в центре (Gaussian glow), виньетку и 7 семейств процедурных узоров.
  * Детерминирован по сиду (Java String.hashCode + SplitMix64).
  */
 public final class CardBgGenerator {
 
-    public static final int AW = 132;
-    public static final int AH = 90;
+    public static final int AW = 144;
+    public static final int AH = 200;
 
     private static final float[][] B4 = {
         { 0f / 16f,  8f / 16f,  2f / 16f, 10f / 16f },
@@ -113,7 +113,7 @@ public final class CardBgGenerator {
     }
 
     /**
-     * Генерирует пиксельный фон окна арта в виде NativeImage 132x90.
+     * Генерирует пиксельный фон всей карты в виде NativeImage 144x200.
      */
     public static NativeImage generate(String cardId) {
         Rng r = new Rng(javaHash(cardId));
@@ -122,7 +122,7 @@ public final class CardBgGenerator {
         int fam = r.i(7); // 7 типов узоров
 
         float cx = AW / 2f + r.rng(-6f, 6f);
-        float cy = AH / 2f + r.rng(-3f, 3f);
+        float cy = AH * .36f + r.rng(-5f, 5f);
 
         float th = r.rng(0f, (float) (2 * Math.PI));
         float cosTh = (float) Math.cos(th);

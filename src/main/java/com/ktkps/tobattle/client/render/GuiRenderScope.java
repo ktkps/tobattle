@@ -35,6 +35,10 @@ public final class GuiRenderScope implements AutoCloseable {
     public static GuiRenderScope state(GuiGraphics graphics){return new GuiRenderScope(graphics);}
     public static Pose pose(GuiGraphics graphics){return new Pose(graphics);}
     public static Clip clipLocal(GuiGraphics graphics,int x,int y,int width,int height){return new Clip(graphics,x,y,width,height);}
+    /** GUI batch flushes can clear blending; direct meshes still need the caller's alpha convention. */
+    public void enableCapturedBlend(){
+        RenderSystem.enableBlend();GlStateManager._blendFuncSeparate(sourceRgb,destinationRgb,sourceAlpha,destinationAlpha);
+    }
     @Override public void close(){
         try{graphics.flush();}
         finally{
