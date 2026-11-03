@@ -21,6 +21,9 @@ public final class CreaturePortraitRenderer {
     }
     /** Animation is scoped to the portrait render; world entities are never ticked here. */
     public static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius,float centerY,float liveSeconds){
+        render(output,entity,x,y,w,h,radius,centerY,liveSeconds,false);
+    }
+    public static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius,float centerY,float liveSeconds,boolean upperBody){
         if(entity==null || w<=0 || h<=0)return;
         var mc=Minecraft.getInstance();var dispatcher=mc.getEntityRenderDispatcher();
         float body=entity.yBodyRot,oldBody=entity.yBodyRotO,head=entity.yHeadRot,oldHead=entity.yHeadRotO;
@@ -51,9 +54,10 @@ public final class CreaturePortraitRenderer {
                     float spanY=(float)(Math.cos(t)*bh+Math.abs(Math.sin(t))*spanZ);
                     float verticalRoom=Math.min(centerY,1-centerY)*2;
                     float scale=Math.min(w*.88f/spanX,h*verticalRoom*.94f/spanY);
+                    if(upperBody)scale*=1.35f;
                     float breath=living?1+(float)Math.sin(liveSeconds*1.7)*.008f:1;
                     art.pose().translate(w*.5f,h*centerY,0);art.pose().scale(scale,-scale*breath,-scale);
-                    art.pose().mulPose(new org.joml.Quaternionf().rotateX((float)t));art.pose().translate(0,-bh/2,0);
+                    art.pose().mulPose(new org.joml.Quaternionf().rotateX((float)t));art.pose().translate(0,-bh*(upperBody?.68f:.5f),0);
                     Lighting.setupForEntityInInventory();var renderer=dispatcher.getRenderer(entity);
                     float framePartial=partial;
                     RenderSystem.runAsFancy(() -> renderer.render(entity,angle,framePartial,art.pose(),art.bufferSource(),15728880));

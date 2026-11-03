@@ -9,7 +9,11 @@ import org.joml.Matrix4f;
 /** A thin rounded rim over the baked face, without tinting artwork or text. */
 final class CardRimRenderer {
     private CardRimRenderer(){}
+    static void white(GuiGraphics g){draw(g,0xFFF5F6F2,0,2);}
     static void render(GuiGraphics g,int color){
+        draw(g,color,2,1);
+    }
+    private static void draw(GuiGraphics g,int color,float inset,float thickness){
         if(color==0)return;
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();
@@ -20,7 +24,9 @@ final class CardRimRenderer {
             g.pose().translate(0,0,48);Matrix4f matrix=g.pose().last().pose();
             var mesh=Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
             for(int i=0;i<36;i++){
-                int next=(i+1)%36;float[] a=point(i,0,8),b=point(next,0,8),c=point(i,2,6),d=point(next,2,6);
+                int next=(i+1)%36;
+                float[] a=point(i,inset,8-inset),b=point(next,inset,8-inset),
+                        c=point(i,inset+thickness,8-inset-thickness),d=point(next,inset+thickness,8-inset-thickness);
                 vertex(mesh,matrix,a,color);vertex(mesh,matrix,b,color);vertex(mesh,matrix,c,color);
                 vertex(mesh,matrix,c,color);vertex(mesh,matrix,b,color);vertex(mesh,matrix,d,color);
             }
