@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "hero",
+  "name": "Герой",
+  "description": "При жертвовании: +1 к максимальной энергии.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 30,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "sacrifice": "tobattle:standard_sacrifice"
+  },
+  "listeners": {},
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:player"
+    },
+    "tobattle:base_hero": true
+  }
+}

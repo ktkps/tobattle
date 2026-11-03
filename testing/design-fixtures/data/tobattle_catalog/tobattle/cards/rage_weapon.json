@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Оружие ярости",
+  "description": "Когда ваш герой получает урон, это оружие получает +1 к урону",
+  "cost": 6,
+  "attack": 5,
+  "max_health": 0,
+  "durability": 3,
+  "departure": "default",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:golden_sword"
+    }
+  },
+  "listeners": {
+    "health_changed": "tobattle_catalog:weapon_growth"
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

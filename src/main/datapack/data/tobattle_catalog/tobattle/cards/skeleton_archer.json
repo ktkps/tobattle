@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Шкелет",
+  "description": "",
+  "cost": 4,
+  "attack": 5,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {},
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:skeleton"
+    }
+  },
+  "tags": [
+    "tobattle:ranged"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

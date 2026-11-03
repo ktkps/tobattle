@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "building",
+  "name": "Дом Хусика",
+  "description": "Ответный урон по вашему герою всегда {-1}",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "void",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:oak_log"
+    }
+  },
+  "listeners": {
+    "action_incoming": {
+      "program": "tobattle_catalog:husic_house",
+      "handler": "action_incoming"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

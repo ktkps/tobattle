@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Незнакомые союзники",
+  "description": "Призывает два случайных существа за 5 энергии",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:random_summon"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ender_eye"
+    }
+  }
+}

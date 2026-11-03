@@ -94,7 +94,7 @@ public class EndTurnButton extends AbstractWidget {
         g.pose().translate(-cx, -cy, 0);
 
         Font font = Minecraft.getInstance().font;
-        if (showEnemy) {
+        if (showEnemy && !isRopeActive) {
             // Задняя сторона: Ход противника (рисуется прямо, 100% видима и стабильна)
             renderEnemySide(g, font);
         } else {

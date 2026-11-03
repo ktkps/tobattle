@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Учебный клинок",
+  "description": "",
+  "cost": 2,
+  "attack": 3,
+  "max_health": 0,
+  "durability": 2,
+  "departure": "default",
+  "programs": {},
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:iron_sword"
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

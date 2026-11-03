@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Поиск оружия",
+  "description": "Возьмите случайное оружие из добора и увеличьте его прочность на 1.",
+  "cost": 4,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:tutor"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

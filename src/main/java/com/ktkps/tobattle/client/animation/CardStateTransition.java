@@ -36,7 +36,7 @@ public record CardStateTransition(Kind kind, Tone tone, float progress) {
         var a=before.visibleStats();var b=after.visibleStats();
         int[] signs={Integer.compare(b.attack(),a.attack()),Integer.compare(b.health(),a.health()),
                 Integer.compare(b.maximumHealth(),a.maximumHealth()),Integer.compare(b.durability(),a.durability()),
-                Integer.compare(before.face().cost(),after.face().cost())};
+                Integer.compare(before.face().displayCost(),after.face().displayCost())};
         boolean up=false,down=false;
         for(int sign:signs){up|=sign>0;down|=sign<0;}
         return up || down?new CardStateTransition(Kind.STATS,up && down?Tone.MIXED:up?Tone.BOOST:Tone.WEAKEN,0):null;

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "name": {"ru_ru": "Стандартное издание", "en_us": "Standard Edition"},
+  "cards": 5,
+  "holographic_chance": 0.02,
+  "cost": 100,
+  "guarantees": [{"rarity": "rare", "count": 1}],
+  "style": {"background": "#152643", "accent": "#D9E6F0", "pattern": "tobattle:standard"}
+}

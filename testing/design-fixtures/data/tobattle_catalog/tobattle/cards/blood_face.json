@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Кровавая дуэль",
+  "description": "Вражеский герой получает {6} урона. Ваш герой получает лечение {4}",
+  "cost": 6,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:hero": "enemy",
+    "catalog:effect": "siphon",
+    "catalog:amount": 6,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ghast_tear"
+    },
+    "catalog:healing": 4,
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      },
+      {
+        "kind": "heal"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

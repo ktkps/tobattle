@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Удваивающий посох",
+  "description": "+2 к урону чар. Когда вы разыгрываете чары, это оружие теряет 1 прочность",
+  "cost": 6,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 4,
+  "departure": "default",
+  "data": {
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:mace"
+    }
+  },
+  "listeners": {
+    "action_outgoing": {
+      "program": "tobattle_catalog:spell_power",
+      "handler": "amplify"
+    },
+    "card_played": {
+      "program": "tobattle_catalog:spell_power",
+      "handler": "wear"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

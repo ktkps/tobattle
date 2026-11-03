@@ -117,7 +117,7 @@ final class BattleTriggers {
     private static int zoneOrder(Battle.Zone zone) {
         return switch (zone) { case PLAY_AREA -> 0; case HAND -> 1; case DRAW -> 2; case DISCARD -> 3; case ASH -> 4; default -> 5; };
     }
-    private boolean guarded(Registration reg) { return reg.guard() == 0 || state.modifiers.containsKey(reg.guard()); }
+    private boolean guarded(Registration reg) { return reg.guard() == 0 || state.modifiers.containsKey(reg.guard()) || state.providers.containsKey(reg.guard()); }
     Registration eligible(Candidate candidate) {
         Registration reg = state.triggers.registrations.get(candidate.registration());
         if (reg == null || !guarded(reg) || reg.status() == Status.CANCELLED || reg.status() == Status.SPENT) return null;

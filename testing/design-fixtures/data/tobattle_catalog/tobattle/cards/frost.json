@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Мерзляк",
+  "description": "Явление: чары в вашей руке получают +2 к урону",
+  "cost": 7,
+  "attack": 7,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "empower_hand",
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:strider"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

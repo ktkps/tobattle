@@ -1,0 +1,10 @@
+{
+  "pack": {
+    "pack_format": 48,
+    "description": "ToBattle isolated engine verification fixtures"
+  },
+  "tobattle": {
+    "id": "tobattle:standard",
+    "version": 2147483647
+  }
+}

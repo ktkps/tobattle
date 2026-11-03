@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Верный волк",
+  "description": "Издыхание: ваш герой получает 4 брони.",
+  "cost": 3,
+  "attack": 3,
+  "max_health": 2,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "death": "tobattle_catalog:absorption"
+  },
+  "listeners": {},
+  "data": {
+    "catalog:amount": 4,
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:wolf"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee",
+    "tobattle:beast"
+  ]
+}

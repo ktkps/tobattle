@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Малое благословение",
-  "description": "Союзное существо получает +1/+3.",
+  "description": "Выбранное союзное существо получает +1/+1.",
   "cost": 1,
   "attack": 0,
   "max_health": 0,
@@ -22,14 +22,18 @@
       },
       {
         "property": "maximum_health",
-        "value": 3,
+        "value": 1,
         "operation": "add"
       }
     ],
     "catalog:effect": "buff",
     "catalog:amount": 0,
     "catalog:side": "ally",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:glow_ink_sac"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

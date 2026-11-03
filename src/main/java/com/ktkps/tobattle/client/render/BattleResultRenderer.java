@@ -14,7 +14,7 @@ public final class BattleResultRenderer {
     private BattleResultRenderer() {}
     public static void render(GuiGraphics g,Font font,BattleFrame frame) {
         var result=frame.result();if(result==null)return;
-        float age=result.age(),fade=smooth(age/.35f),arrival=Math.clamp(age/.6f,0,1);
+        float age=result.skipped()?2:result.age(),fade=smooth(age/.35f),arrival=Math.clamp(age/.6f,0,1);
         boolean win=result.kind()==BattleResult.Kind.VICTORY,draw=result.kind()==BattleResult.Kind.DRAW;
         int gold=win?0xE9BF61:draw?0xB2CAD4:0xA85C56;
         int light=win?0xFFF0B8:draw?0xEBF5FA:0xF3B4A2;
@@ -55,7 +55,7 @@ public final class BattleResultRenderer {
                 String title=win?"ПОБЕДА!":draw?"НИЧЬЯ":"ПОРАЖЕНИЕ";
                 text(g,font,title,0,-8,2,218,light,fade*banner);
             }
-            if(win)for(int i=0;i<24;i++){
+        if(win&&!result.skipped())for(int i=0;i<24;i++){
                 float born=i*.035f,t=age-born;
                 if(t<0 || t>1.8f)continue;
                 double a=i*2.39996;
@@ -64,11 +64,80 @@ public final class BattleResultRenderer {
                 diamond(g,(int)x,(int)y,i%3==0?2:1,i%2==0?0xFFE8A0:0xC99542,alpha);
             }
         }
+        var offer=com.ktkps.tobattle.client.BattleRewardClient.offer(frame.view().id());
+        boolean rewardAnimating=offer!=null&&!com.ktkps.tobattle.client.BattleRewardClient.animationComplete(frame.view().id(),System.nanoTime());
         if(result.canConfirm()){
             float alpha=smooth((age-.8f)/.3f);
-            text(g,font,frame.ready()?"Нажмите, чтобы продолжить":"Ожидание подтверждения…",cx,frame.layout().height-32,1,400,0xD1CBC0,alpha);
+            String hint=rewardAnimating?"Нажмите, чтобы пропустить":frame.ready()?"Нажмите, чтобы продолжить":"Ожидание подтверждения…";
+            float hintY=offer!=null&&!offer.boosters().isEmpty()?frame.layout().height-13:frame.layout().height-32;
+            text(g,font,hint,cx,hintY,1,400,0xD1CBC0,alpha);
+        }
+        if(offer!=null)reward(g,font,frame,offer,cx);
+    }
+    private static void reward(GuiGraphics g,Font font,BattleFrame frame,com.ktkps.tobattle.network.BattleRewardNetwork.Offer offer,float cx){
+        var visual=com.ktkps.tobattle.client.BattleRewardClient.visual(offer.battle(),System.nanoTime());
+        if(visual==null)return;
+        float barY=frame.layout().height-68;
+        float iconPosition=cx+visual.iconOffset()*Math.min(1,(frame.layout().width/2-20)/158f);
+        if(visual.barAlpha()>.02f)rewardBar(g,cx,barY,visual.progress(),visual.barAlpha());
+        int count=offer.boosters().size();
+        float reveal=visual.fan(),shake=frame.result().skipped()?0:shake(visual.seconds());
+        if(count==0){
+            if(!offer.nextBooster().isEmpty())drawRewardBooster(g,offer.nextBooster(),iconPosition,barY,40,0,visual.seconds(),.42f);
+            return;
+        }
+        String first=offer.boosters().getFirst();
+        if(reveal<.02f){
+            float size=40*visual.iconScale(),angle=(float)Math.sin(visual.seconds()*35)*.035f*(1-visual.barAlpha());
+            drawRewardBooster(g,first,iconPosition,barY,size,angle,visual.seconds(),.75f);
+            return;
+        }
+        for(int i=0;i<count;i++){
+            float slot=i-(count-1)/2f;
+            float x=cx+slot*58*reveal;
+            float y=barY+Math.abs(slot)*5*reveal;
+            float angle=slot*.08f*reveal+shake;
+            drawRewardBooster(g,offer.boosters().get(i),x,y,48,angle,visual.seconds()+i*.12f,.82f);
+        }
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        String language=mc.getLanguageManager().getSelected();
+        String names=offer.boosters().stream().map(id->com.ktkps.tobattle.client.booster.BoosterAppearance.title(id,language)).collect(java.util.stream.Collectors.joining(" · "));
+        var caption=net.minecraft.network.chat.Component.translatable(count==1?"battle.tobattle.reward_received":"battle.tobattle.reward_received_many",names);
+        var lines=font.split(caption,Math.max(120,(int)frame.layout().width-32));
+        float firstLine=barY+32-(lines.size()-1)*font.lineHeight/2f;
+        for(int i=0;i<lines.size();i++)g.drawCenteredString(font,lines.get(i),(int)cx,Math.round(firstLine+i*font.lineHeight),color(0xFFF0D79B,Math.min(1,reveal*2)));
+    }
+    private static void rewardBar(GuiGraphics g,float center,float y,float progress,float alpha){
+        int width=248,height=18;
+        try(var pose=GuiRenderScope.pose(g)){
+            g.pose().translate(center,y,2);
+            ribbon(g,width,height,0x20180F,alpha);
+            ribbon(g,width-4,height-4,0xE9BF61,alpha);
+            int innerWidth=width-10,innerHeight=height-8;
+            ribbon(g,innerWidth,innerHeight,0x513811,alpha);
+            // Fill the same inner silhouette up to a vertical progress cut. A short
+            // progress segment must not become a second, deformed pointed ribbon.
+            int cut=-innerWidth/2+Math.round(innerWidth*Math.clamp(progress,0,1));
+            for(int row=0;row<innerHeight;row++){
+                int localY=row-innerHeight/2;
+                int inset=(int)(Math.abs(localY)/(innerHeight/2f)*13);
+                int left=-innerWidth/2+inset,right=Math.min(innerWidth/2-inset,cut);
+                if(right>left)g.fill(left,localY,right,localY+1,color(row<3?0xE8B65C:row>=innerHeight-2?0xAA7130:0xD89B43,alpha));
+            }
         }
     }
+
+    private static void drawRewardBooster(GuiGraphics g,String definition,float x,float y,float scale,float angle,float time,float aura){
+        float width=scale*.56f;g.flush();
+        com.ktkps.tobattle.client.booster.BoosterAura.render(g,x,y,width,angle,color(0xFFC45E,aura),time,3,definition.hashCode());
+        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+            RenderSystem.enableDepthTest();
+            g.pose().translate(x,y,160);g.pose().scale(scale,-scale,scale);
+            g.pose().mulPose(new org.joml.Quaternionf().rotateZ(angle));
+            com.ktkps.tobattle.client.booster.BoosterModel.render(g.pose(),g.bufferSource(),0xF000F0,net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,0,0,definition);
+        }
+    }
+    private static float shake(float seconds){float fade=1-smooth((seconds-1.85f)/.6f);return (float)Math.sin(seconds*38)*.04f*fade;}
     private static void text(GuiGraphics g,Font font,String text,float x,float y,float maximum,int width,int rgb,float alpha) {
         if(alpha<.025f)return;
         float scale=Math.min(maximum,width/(float)Math.max(1,font.width(text)));

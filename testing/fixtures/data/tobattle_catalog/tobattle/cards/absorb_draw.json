@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Защита и добор",
+  "description": "Поглощает 6 следующего урона герою. Возьмите карту.",
+  "cost": 5,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:absorption"
+  },
+  "data": {
+    "catalog:amount": 6,
+    "catalog:draw": true
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

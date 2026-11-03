@@ -93,6 +93,15 @@ public final class TableMovement {
     }
     public void project(BattleLayout layout,boolean reversed) {this.layout=layout;this.reversed=reversed;}
     public long captured() {return captured==null?0:captured.id;}
+    /** Only unresolved local hand movement can still turn into a play or sacrifice command. */
+    public boolean unresolvedHandMovement() {
+        return bodies.values().stream().anyMatch(body -> {
+            var card=model.cards().get(body.id);
+            return body.locallyOwned && card!=null && card.confirmed()!=null
+                    && card.confirmed().zone()==Battle.Zone.HAND && card.confirmed().controller().equals(viewer)
+                    && (body.owner==Owner.CAPTURED || body.owner==Owner.INERTIA || body.owner==Owner.AWAITING_RESULT);
+        });
+    }
     public boolean pending(Rest rest) {
         var b=bodies.get(rest.card());
         return b!=null && b.locallyOwned && b.owner==Owner.AWAITING_RESULT

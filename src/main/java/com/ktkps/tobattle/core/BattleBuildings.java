@@ -38,12 +38,16 @@ final class BattleBuildings {
         if(copy.type()!=Type.BUILDING)return false;
         var existing=duplicate(state,copy.controller,copy.definition,copy.id);if(existing==null)return false;
         if(existing.buildingLevel+copy.buildingLevel>4)throw new IllegalStateException("Building level overflow");
+        int previousLevel=existing.buildingLevel;
         existing.buildingLevel+=copy.buildingLevel;
         existing.buildingHealthBonus=Math.addExact(existing.buildingHealthBonus,copy.maximumHealth);
         execution.cards.installDefinition(existing);
         execution.modifiers.refresh();
         execution.change(BUILDING_UPGRADED,existing.id,copy.id,0,null,"UPGRADE");
         execution.depart(copy,Battle.Zone.VOID,"BUILDING_ABSORBED");
+        execution.publish(execution.fact(BattleSignal.Kind.BUILDING_UPGRADED.key(),existing,null,null,"UPGRADE",0,
+                java.util.Map.of("previous_level",previousLevel,"added_levels",copy.buildingLevel,"level",existing.buildingLevel,
+                        "absorbed",new ProgramData.Reference(execution.id,ProgramData.Kind.CARD,Long.toString(copy.id)))));
         return true;
     }
     void toggle(Card card){card.demolition=!card.demolition;execution.change(DEMOLITION_CHANGED,card.id,"DEMOLITION");}

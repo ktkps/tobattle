@@ -247,11 +247,17 @@ public final class ClientBattleState {
             refreshTokens(true);
         }
         if (displayedView == null || change.turn() == null && change.choice() == null && change.resource() == null
-                && change.outcome() == null && change.kind() != BattleChange.Kind.HERO_REPLACED) return;
+                && change.outcome() == null && change.kind() != BattleChange.Kind.HERO_REPLACED && change.kind()!=BattleChange.Kind.FATIGUE) return;
         var old = displayedView;
         var stage = old.stage(); var active = old.activePlayer(); long turn = old.turn(), hero = old.hero();
         var choice = old.choice(); var winner = old.winner(); boolean draw = old.draw();
         Map<String, Integer> own = old.resources(), enemy = old.opponentResources();
+        if(change.kind()==BattleChange.Kind.FATIGUE){
+            var participant=change.card().after()!=null?change.card().after().controller():change.card().before().controller();
+            var values=new LinkedHashMap<>(participant.equals(viewer)?own:enemy);
+            values.put("next_fatigue_damage",Math.addExact(change.health().amount(),1));
+            if(participant.equals(viewer))own=Map.copyOf(values);else enemy=Map.copyOf(values);
+        }
         if (change.turn() != null) { stage = change.turn().after(); active = change.turn().active(); turn = change.turn().number(); }
         if (change.choice() != null) choice = change.choice().after();
         if (change.outcome() != null) { stage = Battle.Stage.FINISHED; winner = change.outcome().winner(); draw = change.outcome().draw(); }

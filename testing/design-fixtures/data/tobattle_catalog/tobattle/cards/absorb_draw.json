@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Поглощение и добор",
+  "description": "Поглощение 6. Возьмите карту",
+  "cost": 5,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:absorption"
+  },
+  "data": {
+    "catalog:amount": 6,
+    "catalog:draw": true,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:golden_apple"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

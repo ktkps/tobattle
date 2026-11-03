@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Опасная клумба",
+  "description": "Провокация.",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "enter_board": "tobattle_catalog:entry"
+  },
+  "data": {
+    "catalog:entry": [
+      {
+        "property": "target_priority",
+        "value": 1,
+        "operation": "set"
+      }
+    ],
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:turtle"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

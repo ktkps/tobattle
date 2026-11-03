@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Оружие берсерка",
+  "description": "При розыгрыше ваш герой немедленно атакует",
+  "cost": 3,
+  "attack": 2,
+  "max_health": 0,
+  "durability": 2,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:attack_on_play"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:iron_axe"
+    },
+    "catalog:amount": 0,
+    "catalog:effect": "attack_draw"
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

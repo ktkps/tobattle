@@ -53,7 +53,7 @@ public final class BattleHistory {
         var before = delta.before(); var after = delta.after();
         // Genuine card changes come from server snapshots, independently of the display cursor.
         boolean stats = before != null && after != null && before.face() != null && after.face() != null
-                && (!sameStats(before.visibleStats(), after.visibleStats()) || !before.face().equals(after.face()));
+                && (!sameStats(before.visibleStats(), after.visibleStats()) || !sameFace(before.face(),after.face()));
         boolean moved = change.kind() == BattleChange.Kind.CARD_MOVED && before != null && after != null && before.zone() != after.zone();
         boolean health = change.kind() == BattleChange.Kind.DAMAGE_APPLIED || change.kind() == BattleChange.Kind.HEALTH_RESTORED || change.kind() == BattleChange.Kind.CARD_CHANGED;
         Mark mark = moved && after.zone() == Battle.Zone.ASH ? change.cause().equals("SACRIFICE") ? Mark.SACRIFICE : Mark.BURN
@@ -63,11 +63,11 @@ public final class BattleHistory {
             // Automatic end-of-life enriches this play's entry; another card's action keeps its own entry.
             if(played!=null && change.cause().equals("TURN_CLEANUP")){
                 if(mark!=null)played.source.marks.add(mark);
-                if(card.face()!=null)played.source.card=card;
+                if(card.face()!=null)played.source.card=playPortrait(card,played.source.card);
                 return;
             }
         }
-        if (record != null && record.source.card.id() == card.id() && after != null && after.face() != null) record.source.card = after;
+        if (record != null && record.source.card.id() == card.id() && after != null && after.face() != null) record.source.card = record.kind.equals("PLAY")?playPortrait(after,record.source.card):after;
         if (!stats && !health && !moved && change.kind() != BattleChange.Kind.CARD_CREATED) return;
         if (record == null) {
             if (trace == null && mark == null && !health && !stats) return;
@@ -75,10 +75,22 @@ public final class BattleHistory {
             record = add(action, trace == null ? 0 : trace.parent(), trace == null ? source.controller() : trace.actor(), trace == null ? "CHANGE" : trace.kind().name(), source);
         }
         var target = record.source.card.id() == card.id() ? record.source : record.targets.computeIfAbsent(card.id(), ignored -> new Target(card));
-        target.card = card;
+        target.card = target==record.source && record.kind.equals("PLAY")?playPortrait(card,target.card):card;
         if (mark != null) target.marks.add(mark);
         if (health && card.face() != null) target.healthDelta += change.kind() == BattleChange.Kind.DAMAGE_APPLIED
                 ? -change.health().amount() : change.kind() == BattleChange.Kind.HEALTH_RESTORED ? change.health().amount() : change.health().after() - change.health().before();
+    }
+    /** Preserve the paid portrait price in an immutable historical play, while recording later stats. */
+    private static Battle.CardView playPortrait(Battle.CardView current,Battle.CardView original){
+        if(current.face()==null || original.face()==null)return current;
+        var face=current.face();var baseline=face.printed();
+        var printed=new Battle.PrintedNumbers(original.face().printed().cost(),baseline.attack(),baseline.health(),baseline.durability());
+        var frozen=new Battle.Face(face.name(),face.description(),face.cost(),face.art(),face.keywords(),printed,original.face().displayCost());
+        return new Battle.CardView(current.id(),current.controller(),current.zone(),current.visibleDefinition(),current.visibleStats(),current.pose(),frozen,current.attackTarget(),current.zoneOrder(),current.slot());
+    }
+    private static boolean sameFace(Battle.Face a,Battle.Face b){
+        return a==null?b==null:b!=null && a.name().equals(b.name()) && a.description().equals(b.description())
+                && a.displayCost()==b.displayCost() && a.art().equals(b.art()) && a.keywords().equals(b.keywords()) && a.printed().equals(b.printed());
     }
     private static boolean sameStats(Battle.Stats a, Battle.Stats b) {
         return a == null ? b == null : b != null && a.type() == b.type() && a.attack() == b.attack()

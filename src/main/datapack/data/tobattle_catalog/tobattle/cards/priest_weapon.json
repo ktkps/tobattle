@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Жезл исцеления",
+  "description": "Бонус лечения {1}. Каждая атака этим оружием увеличивает бонус лечения на 1",
+  "cost": 4,
+  "attack": 1,
+  "max_health": 0,
+  "durability": 4,
+  "departure": "default",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:golden_hoe"
+    },
+    "tobattle:description_values": [
+      {
+        "program": "tobattle_catalog:healing_weapon",
+        "field": "bonus"
+      }
+    ]
+  },
+  "listeners": {
+    "attack_finished": {
+      "program": "tobattle_catalog:healing_weapon",
+      "handler": "attack_finished"
+    },
+    "action_outgoing": {
+      "program": "tobattle_catalog:healing_weapon",
+      "handler": "action_outgoing"
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

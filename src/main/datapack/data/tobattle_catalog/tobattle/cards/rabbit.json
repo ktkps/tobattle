@@ -3,16 +3,19 @@
   "api": 2,
   "type": "creature",
   "name": "Подопытный кролик",
-  "description": "Когда вы разыгрываете чары, получает +1/+1.",
+  "description": "Получает +1 к урону, когда вы разыгрываете чары.",
   "cost": 1,
-  "attack": 1,
+  "attack": 0,
   "max_health": 1,
   "durability": 0,
   "departure": "default",
   "data": {
     "catalog:growth": "spell",
     "catalog:attack_growth": 1,
-    "catalog:health_growth": 1
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:rabbit"
+    }
   },
   "listeners": {
     "card_played": "tobattle_catalog:growth"

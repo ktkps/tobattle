@@ -3,7 +3,7 @@
   "api": 2,
   "type": "creature",
   "name": "Жмякательная слизь",
-  "description": "Явление: прочность вражеского оружия становится 0.",
+  "description": "Явление: прочность вражеского оружия становится 0",
   "cost": 3,
   "attack": 2,
   "max_health": 3,
@@ -13,7 +13,11 @@
     "play": "tobattle_catalog:effects"
   },
   "data": {
-    "catalog:effect": "break_weapon"
+    "catalog:effect": "break_weapon",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:slime"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

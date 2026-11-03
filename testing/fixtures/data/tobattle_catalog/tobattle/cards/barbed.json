@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Колкость",
+  "description": "Явление: 2 магического урона выбранному существу.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "damage",
+    "catalog:amount": 2,
+    "catalog:side": "any",
+    "catalog:target_type": "creature"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

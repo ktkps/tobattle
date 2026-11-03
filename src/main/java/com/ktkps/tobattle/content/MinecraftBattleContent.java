@@ -43,7 +43,7 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "api", "type", "cost", "attack", "max_health", "durability", "departure", "tags", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup", "continuous_access").containsAll(json.keySet())) {
+                if (!Set.of("schema", "api", "type", "cost", "attack", "max_health", "durability", "departure", "tags", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup", "continuous_access", "uncollectible").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
                 if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
@@ -70,7 +70,7 @@ public final class MinecraftBattleContent {
                             listener = new CardDefinition.Listener(string(value), "run", "", "", Set.of(Battle.Zone.PLAY_AREA), false, false, 0);
                         } else {
                             JsonObject fields = value.getAsJsonObject();
-                            if (!Set.of("program", "handler", "condition", "active", "zones", "once", "last_known", "priority").containsAll(fields.keySet())) throw new IllegalArgumentException("Unknown listener field");
+                            if (!Set.of("program", "handler", "condition", "active", "zones", "once", "last_known", "priority", "per_level").containsAll(fields.keySet())) throw new IllegalArgumentException("Unknown listener field");
                             Set<Battle.Zone> zones = new java.util.LinkedHashSet<>();
                             if (fields.has("zones")) for (JsonElement zone : fields.getAsJsonArray("zones")) zones.add(Battle.Zone.valueOf(string(zone).toUpperCase(Locale.ROOT)));
                             else zones.add(Battle.Zone.PLAY_AREA);
@@ -78,7 +78,7 @@ public final class MinecraftBattleContent {
                                     fields.has("handler") ? string(fields.get("handler")) : "run",
                                     fields.has("condition") ? string(fields.get("condition")) : "",
                                     fields.has("active") ? string(fields.get("active")) : "", zones,
-                                    bool(fields, "once"), bool(fields, "last_known"), fields.has("priority") ? signedInteger(fields.get("priority")) : 0);
+                                    bool(fields, "once"), bool(fields, "last_known"), fields.has("priority") ? signedInteger(fields.get("priority")) : 0, !fields.has("per_level") || bool(fields,"per_level"));
                         }
                         listeners.put(kind, listener);
                         loadProgram(manager, programs, listener.program(), remaining);
@@ -91,7 +91,7 @@ public final class MinecraftBattleContent {
                         json.has("name") ? string(json.get("name")) : id,
                         json.has("description") ? string(json.get("description")) : "", hooks, listeners,
                         json.has("data") ? data(json.getAsJsonObject("data")) : Map.of(), properties(json.getAsJsonObject("properties")), bool(json, "concealed"), !json.has("cleanup") || bool(json, "cleanup"),
-                        json.has("continuous_access")?EffectRuntime.Access.valueOf(string(json.get("continuous_access")).toUpperCase(Locale.ROOT)):EffectRuntime.Access.OWN));
+                        json.has("continuous_access")?EffectRuntime.Access.valueOf(string(json.get("continuous_access")).toUpperCase(Locale.ROOT)):EffectRuntime.Access.OWN, !bool(json,"uncollectible")));
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }

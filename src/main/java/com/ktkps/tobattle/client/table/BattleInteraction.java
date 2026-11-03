@@ -37,6 +37,12 @@ public final class BattleInteraction {
         return displayed.choice();
     }
     public boolean ready() { return connection.ready() && !animating && request == null && drops.isEmpty(); }
+    /** Confirmed rules and outstanding commands gate the turn; presentation timing does not. */
+    public boolean canEndTurn() {
+        var state=connection.state().view();
+        return connection.ready() && request==null && drops.isEmpty() && !motion.unresolvedHandMovement()
+                && state!=null && state.stage()==Battle.Stage.ACTIVE && state.activePlayer().equals(viewer) && state.choice()==null;
+    }
     public boolean canSurrender() { return connection.ready() && request == null; }
     public boolean canOpening(){
         var state=connection.state().view();
@@ -159,7 +165,9 @@ public final class BattleInteraction {
         boolean opening=action==BattleProtocol.Action.MULLIGAN_KEEP || action==BattleProtocol.Action.MULLIGAN_REPLACE;
         if(opening){var state=connection.state().view();if(state.stage()!=Battle.Stage.MULLIGAN || state.opening()==null || state.opening().ready()
                 || action==BattleProtocol.Action.MULLIGAN_REPLACE && !state.opening().canReplace())return;}
-        if (action == BattleProtocol.Action.SURRENDER || opening ? !canSurrender() : !ready()) return;
+        boolean allowed=action==BattleProtocol.Action.END_TURN?canEndTurn()
+                :action==BattleProtocol.Action.SURRENDER || opening?canSurrender():ready();
+        if (!allowed) return;
         if (action == BattleProtocol.Action.SURRENDER) cancelGesture();
         try { var sent = connection.send(action, card, pose); request = sent.request(); awaiting = card; feedback = ""; }
         catch (IllegalStateException failure) { feedback = failure.getMessage(); }

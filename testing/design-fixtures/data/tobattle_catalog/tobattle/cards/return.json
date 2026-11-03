@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Возвращение",
+  "description": "Выбранное союзное существо возвращается в руку и дешевеет на 1",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "return",
+    "catalog:amount": 0,
+    "catalog:side": "ally",
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ender_pearl"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

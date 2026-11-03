@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Магический удар",
-  "description": "Нанесите выбранной цели 6 магического урона.",
+  "description": "Нанесите выбранной цели 6 урона.",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -17,7 +17,11 @@
     "catalog:effect": "damage",
     "catalog:amount": 6,
     "catalog:side": "any",
-    "catalog:target_type": "character"
+    "catalog:target_type": "character",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:amethyst_shard"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

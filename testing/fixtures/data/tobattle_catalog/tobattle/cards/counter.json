@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Прерывание",
+  "description": "Секрет: остановите эффект разыгранных противником чар; карта уничтожается, оплата не возвращается.",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play_check": "tobattle:secret_check",
+    "play": "tobattle:counter_secret"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    },
+    "tobattle:armed": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "concealed": true
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "hero": "tobattle:standard_hero",
+  "cards": [
+    "tobattle:basic_energy",
+    "tobattle:basic_energy",
+    "tobattle:angry_pig",
+    "tobattle:angry_pig",
+    "tobattle:archer",
+    "tobattle:archer",
+    "tobattle:arcane_bolt",
+    "tobattle:arcane_bolt",
+    "tobattle:draw_two",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:basic_energy",
+    "tobattle:angry_pig",
+    "tobattle:angry_pig",
+    "tobattle:archer",
+    "tobattle:archer",
+    "tobattle:arcane_bolt",
+    "tobattle:arcane_bolt",
+    "tobattle:draw_two",
+    "tobattle:draw_two"
+  ]
+}

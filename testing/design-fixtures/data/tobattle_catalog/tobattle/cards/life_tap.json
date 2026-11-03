@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Жизнеотвод",
+  "description": "Все существа и герои теряют 1 здоровье. За каждую поражённую цель случайные чары в руке дешевеют на 1",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:life_tap"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "mythic",
+      "item": "minecraft:ominous_bottle"
+    },
+    "catalog:amount": 1
+  }
+}

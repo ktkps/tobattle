@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Подготовка",
-  "description": "Возьмите две карты. Каждая взятая карта дешевеет на 1.",
+  "description": "Возьмите две карты и уменьшите стоимость каждой на 1.",
   "cost": 5,
   "attack": 0,
   "max_health": 0,
@@ -15,7 +15,11 @@
   "data": {
     "catalog:discount": 1,
     "catalog:effect": "draw",
-    "catalog:amount": 2
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:compass"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

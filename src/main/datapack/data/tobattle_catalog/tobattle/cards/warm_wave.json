@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Тёплая волна",
-  "description": "4 магического урона всем врагам. Затем чары в вашей руке дешевеют на 1.",
+  "description": "Все враги получают {4} урона. Чары в вашей руке дешевеют на 1",
   "cost": 6,
   "attack": 0,
   "max_health": 0,
@@ -15,7 +15,16 @@
   "data": {
     "catalog:discount_hand": true,
     "catalog:effect": "all_damage",
-    "catalog:amount": 4
+    "catalog:amount": 4,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:magma_cream"
+    },
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      }
+    ]
   },
   "properties": {
     "catalog:damage_bonus": {

@@ -1,30 +1,20 @@
 return {
-    api_version = 2,
-    run = function(c)
-        return api.perform("query_cards", {access = "rules"}, function(query)
-            local changes = {}
-            for _, card in ipairs(query.cards) do
-                if (card.type == "creature" or card.type == "hero") and card.health > 0 then changes[#changes + 1] = {target = card.ref, operation = "add", value = -1} end
-            end
-            return api.perform("change_health_group", {changes = changes}, function(changed)
-                local count = 0
-                for _, result in ipairs(changed.results) do if result.amount < 0 then count = count + 1 end end
-                local function discount(index)
-                    if index > count then return api.finish() end
-                    return api.perform("query_cards", {participant = c.actor_ref, zones = {"hand"}}, function(hand)
-                        local options = {}
-                        for _, card in ipairs(hand.cards) do
-                            if card.type == "spell" and card.cost > 0 then options[#options + 1] = card.ref end
-                        end
-                        return api.perform("random", {choices = options}, function(random)
-                            if not random.selected[1] then return api.finish() end
-                            return api.perform("change_card", {target = random.selected[1], property = "cost", operation = "add", value = -1},
-                                function(result) return discount(index + 1) end)
-                        end)
-                    end)
-                end
-                return discount(1)
-            end)
-        end)
-    end
+ api_version=2,
+ requires={programs={'tobattle_catalog:spell_cost_halving'}},
+ run=function(c)
+  return api.perform('provide_modifiers',{program='tobattle_catalog:spell_cost_halving',duration={kind='turn_end'}},function(effect)
+   if effect.status~='applied' then return api.finish() end
+   return api.perform('subscribe',{key='payment',event='card_paid',handler='payment',condition='own_spell',card_bound=false,while_modifier=effect.modifier},function(payment) return api.finish() end)
+  end)
+ end,
+ conditions={own_spell=function(c) return c.event.card and c.event.card.controller==c.actor and c.event.card.type=='spell' end},
+ handlers={payment=function(c)
+  local amount=c.event.values.paid
+  if amount<=0 then return api.finish() end
+  local health
+  for _,card in ipairs(c.objects) do if refs.same(card.ref,c.hero) then health=card.health end end
+  return api.perform('change_card',{target=c.hero,property='maximum_health',operation='add',value=-amount},function(maximum)
+   return api.perform('change_health_group',{changes={{target=c.hero,operation='set',value=health-amount}}},function(changed) return api.finish() end)
+  end)
+ end}
 }

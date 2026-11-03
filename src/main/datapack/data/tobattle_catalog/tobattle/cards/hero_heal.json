@@ -3,8 +3,8 @@
   "api": 2,
   "type": "spell",
   "name": "Большое лечение",
-  "description": "Ваш герой восстанавливает 20 здоровья.",
-  "cost": 7,
+  "description": "Ваш герой получает лечение {12}",
+  "cost": 6,
   "attack": 0,
   "max_health": 0,
   "durability": 0,
@@ -15,7 +15,16 @@
   "data": {
     "catalog:hero": "own",
     "catalog:effect": "heal",
-    "catalog:amount": 20
+    "catalog:amount": 12,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:enchanted_golden_apple"
+    },
+    "tobattle:description_values": [
+      {
+        "kind": "heal"
+      }
+    ]
   },
   "properties": {
     "catalog:damage_bonus": {

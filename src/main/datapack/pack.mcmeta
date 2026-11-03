@@ -1,10 +1,10 @@
 {
   "pack": {
     "pack_format": 48,
-    "description": "ToBattle: поставляемые карты и проверочная колода"
+    "description": "ToBattle: релизные карты беты и классовые колоды"
   },
   "tobattle": {
     "id": "tobattle:standard",
-    "version": 17
+    "version": 48
   }
 }

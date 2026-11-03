@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Топливо для плоти",
+  "description": "Выбранное существо получает +2/+2. В начале вашего следующего хода оно уничтожится",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:blood_damage",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:side": "any",
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:redstone"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

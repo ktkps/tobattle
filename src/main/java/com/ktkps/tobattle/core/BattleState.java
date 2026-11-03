@@ -11,16 +11,22 @@ final class BattleState {
         final UUID owner;
         UUID controller;
         CardDefinition definition;
+        Battle.Face presentation;
         boolean created;
+        String finish=CardFinish.STANDARD.id();
+        int foilSeed;
         long order, form;
         // Attack/maximumHealth are derived by BattleModifiers; health stores damage/healing state.
         int attack, health, maximumHealth, durability, targetPriority, cost, attackCount = 1, automaticAttempts;
+        EffectRuntime.InitialCharacteristics initial = EffectRuntime.InitialCharacteristics.DEFAULT;
+        Integer playedDisplayCost;
         int buildingLevel=1,buildingHealthBonus;
         int creatureSlot=-1;
         Battle.BuildingSlot buildingSlot=Battle.BuildingSlot.NONE;
         boolean demolition;
         Map<String, Object> properties = Map.of();
         java.util.Set<String> tags;
+        int minimumHealth;
         boolean receivesRetaliation=true;
         boolean retaliationAllowed;
         CardDefinition.Departure departure;
@@ -42,9 +48,11 @@ final class BattleState {
         }
         Card copy() {
             Card copy = new Card(id, owner, definition, zone, pose, enteredTurn);
-            copy.controller = controller; copy.created = created; copy.order = order; copy.form = form;
+            copy.controller = controller; copy.created = created; copy.finish=finish; copy.foilSeed=foilSeed; copy.order = order; copy.form = form;
+            copy.presentation = presentation;
             copy.attackCount = attackCount; copy.automaticAttempts = automaticAttempts; copy.revealed = revealed; copy.cleanupAllowed = cleanupAllowed;
             copy.cost = cost; copy.properties = properties; copy.tags=tags;copy.receivesRetaliation=receivesRetaliation;copy.retaliationAllowed=retaliationAllowed; copy.departure = departure;
+            copy.initial=initial;copy.playedDisplayCost=playedDisplayCost;copy.minimumHealth=minimumHealth;
             copy.attack = attack; copy.health = health; copy.maximumHealth = maximumHealth; copy.durability = durability;
             copy.targetPriority = targetPriority; copy.automaticAttemptTurn = automaticAttemptTurn;
             copy.skippedAttackTurn = skippedAttackTurn;
@@ -70,6 +78,7 @@ final class BattleState {
         }
     }
     static final class Player {
+        String name;
         boolean openingReady;
         long hero, heroAutomaticAttemptTurn, heroSkippedAttackTurn;
         int heroAutomaticAttempts;
@@ -77,6 +86,7 @@ final class BattleState {
         final Map<String, Integer> tokens = new LinkedHashMap<>();
         Player copy() {
             Player copy = new Player();
+            copy.name = name;
             copy.openingReady=openingReady;
             copy.hero = hero; copy.heroAutomaticAttemptTurn = heroAutomaticAttemptTurn; copy.energy = energy; copy.maximum = maximum;
             copy.heroAutomaticAttempts = heroAutomaticAttempts; copy.heroSkippedAttackTurn = heroSkippedAttackTurn;
@@ -87,6 +97,7 @@ final class BattleState {
             Map<String, Integer> result = new LinkedHashMap<>();
             result.put("energy", energy); result.put("maximum_energy", maximum); result.put("energy_cap", cap);
             result.put("creature_limit", creatureLimit); result.put("hand_limit", handLimit);
+            result.put("next_fatigue_damage", fatigue);
             tokens.forEach((key, value) -> result.put("token:" + key, value)); return result;
         }
     }
@@ -94,10 +105,12 @@ final class BattleState {
     final Map<Long, Card> cards = new LinkedHashMap<>();
     final Map<BattleModifiers.Boundary, Long> boundaries = new LinkedHashMap<>();
     final Map<Long, BattleModifiers.Modifier> modifiers = new LinkedHashMap<>();
+    final Map<Long, BattleModifiers.Provider> providers = new LinkedHashMap<>();
     BattleActions.State actions = new BattleActions.State();
     BattlePrograms programs = new BattlePrograms();
     BattleJournal journal = new BattleJournal();
     BattleTriggers.State triggers = new BattleTriggers.State();
+    String endingReason="";
     Battle.Stage stage = Battle.Stage.START;
     UUID active, winner;
     boolean draw;
@@ -110,10 +123,11 @@ final class BattleState {
         BattleState copy = new BattleState();
         players.forEach((id, player) -> copy.players.put(id, player.copy()));
         cards.forEach((id, card) -> copy.cards.put(id, card.copy()));
-        copy.modifiers.putAll(modifiers); copy.boundaries.putAll(boundaries);
+        copy.modifiers.putAll(modifiers); copy.providers.putAll(providers); copy.boundaries.putAll(boundaries);
         copy.programs = programs.copy(); copy.journal = journal.copy(); copy.actions = actions.copy();
         copy.triggers = triggers.copy(); copy.effectGroup = effectGroup;
         copy.nextOrder = nextOrder; copy.randomSeed = randomSeed; copy.randomState = randomState; copy.randomSequence = randomSequence; copy.randomHistory.addAll(randomHistory); copy.randomHistoryWeight = randomHistoryWeight;
+        copy.endingReason=endingReason;
         copy.stage = stage; copy.active = active; copy.winner = winner; copy.draw = draw;
         copy.initializing = initializing;
         copy.nextCard = nextCard; copy.revision = revision; copy.sequence = sequence; copy.turn = turn;

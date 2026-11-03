@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Вырывание души",
+  "description": "Создаёт на стороне противника душу выбранного врага с его именем и моделью. При создании здоровье души равно половине текущего здоровья цели с округлением вниз. Душа не атакует и наносит оригиналу столько урона, сколько получает сама. В начале вашего следующего хода здоровье души становится 0.",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:soul_link",
+    "play_targets": "tobattle_catalog:soul_targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "mythic",
+      "item": "minecraft:chain"
+    }
+  },
+  "tags": [],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

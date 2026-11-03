@@ -3,10 +3,10 @@
   "api": 2,
   "type": "creature",
   "name": "Осёл",
-  "description": "Ваши чары, направленные на это существо, исполняются ещё раз.",
+  "description": "Ваши чары, направленные на это существо, срабатывают ещё один раз",
   "cost": 6,
   "attack": 4,
-  "max_health": 8,
+  "max_health": 7,
   "durability": 0,
   "departure": "default",
   "listeners": {
@@ -20,5 +20,11 @@
   },
   "tags": [
     "tobattle:melee"
-  ]
+  ],
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:donkey"
+    }
+  }
 }

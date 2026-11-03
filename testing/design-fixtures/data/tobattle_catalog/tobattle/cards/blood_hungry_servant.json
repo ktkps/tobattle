@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Голодный слуга",
+  "description": "Провокация. Восполнение",
+  "cost": 6,
+  "attack": 3,
+  "max_health": 8,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "enter_board": "tobattle_catalog:entry"
+  },
+  "listeners": {
+    "damage_resolved": {
+      "program": "tobattle_catalog:replenish",
+      "handler": "replenish",
+      "condition": "dealt_damage"
+    }
+  },
+  "data": {
+    "catalog:entry": [
+      {
+        "property": "target_priority",
+        "value": 1,
+        "operation": "set"
+      }
+    ],
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:zombified_piglin",
+      "keywords": [
+        {
+          "title": "Провокация",
+          "description": ""
+        },
+        {
+          "title": "Восполнение",
+          "description": "Когда это существо наносит урон, ваш герой получает лечение на величину нанесённого урона."
+        }
+      ]
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

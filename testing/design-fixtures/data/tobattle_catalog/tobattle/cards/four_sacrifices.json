@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Четыре жертвы",
+  "description": "Активирует эффект жертвы четыре раза",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:four_sacrifices"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:bone"
+    }
+  }
+}

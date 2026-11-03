@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Тихоня",
+  "description": "Остальные союзные существа получают +2/+2.",
+  "cost": 8,
+  "attack": 6,
+  "max_health": 6,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle_catalog:aura"
+  },
+  "data": {
+    "catalog:aura": "quiet",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:allay"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

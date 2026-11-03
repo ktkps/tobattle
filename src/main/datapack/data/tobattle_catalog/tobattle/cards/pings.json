@@ -3,8 +3,8 @@
   "api": 2,
   "type": "spell",
   "name": "Три залпа",
-  "description": "Три последовательных удара по 1 магическому урону случайным врагам; пул обновляется после каждого.",
-  "cost": 2,
+  "description": "Наносит 3 урона, случайно распределённых по врагам",
+  "cost": 1,
   "attack": 0,
   "max_health": 0,
   "durability": 0,
@@ -16,6 +16,12 @@
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:fire_charge"
     }
   }
 }

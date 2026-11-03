@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Голодный хоглин",
+  "description": "Когда погибает любое существо, это существо получает +2/+1.",
+  "cost": 4,
+  "attack": 2,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "default",
+  "data": {
+    "catalog:growth": "death",
+    "catalog:attack_growth": 2,
+    "catalog:health_growth": 1,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:hoglin"
+    }
+  },
+  "listeners": {
+    "creature_died": "tobattle_catalog:growth"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

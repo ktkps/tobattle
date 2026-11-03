@@ -17,7 +17,8 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
                           boolean available, String feedback, float secondsRemaining, TurnTransition turnTransition,BattleResult result,
                           Battle.ChoiceView choice, boolean boardChoice, List<Integer> selected, boolean canConfirm,
                           List<BattleHistory.Entry> history,List<DamageImpact> impacts,List<BurnTrail> burns,
-                          Map<UUID,String> names, float mouseX,float mouseY,long timeNanos,com.ktkps.tobattle.client.animation.OpeningPresentation opening,boolean canOpening) {
+                          Map<UUID,String> names, float mouseX,float mouseY,long timeNanos,com.ktkps.tobattle.client.animation.OpeningPresentation opening,boolean canOpening,
+                          boolean confirmedOwnTurn,boolean canEndTurn) {
     public BattleFrame {
         cards=Map.copyOf(cards);tokens=Map.copyOf(tokens);drawOrder=List.copyOf(drawOrder); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
         selected=List.copyOf(selected); history=List.copyOf(history);impacts=List.copyOf(impacts);burns=List.copyOf(burns);names=Map.copyOf(names);
@@ -32,7 +33,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
         public boolean hit(float x,float y){double dx=x-geometry.x(),dy=y-geometry.y();return opacity>.1f && dx*dx+dy*dy<=geometry.width()*geometry.width()/4;}
     }
     public record Card(long id, Battle.CardView shown, Battle.CardView presentationBefore,CardStateTransition transition,
-                       Geometry geometry, float flip,boolean awaitingChoice,float burn,float dissolve,
+                       Geometry geometry, float faceStretch,float flip,boolean awaitingChoice,float burn,float dissolve,
                        long stackOrder,boolean inFlight,float layer,
                        Geometry marker,boolean candidate,boolean selected,int selectionOrder) {
         public float x(){return geometry.x();}

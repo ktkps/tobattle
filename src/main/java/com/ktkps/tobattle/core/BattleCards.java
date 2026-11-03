@@ -34,25 +34,32 @@ final class BattleCards {
         var card = allocate(controller, definition, zone, pose); installDefinition(card); return card;
     }
     void installDefinition(BattleState.Card card) {
-        for(int layer=1;layer<=(card.type()==Type.BUILDING?card.buildingLevel:1);layer++)
         for (var entry : card.definition.listeners().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-            var listener = entry.getValue(); var resource = execution.content.programs().get(listener.program());
-            var instance = state.programs.instance(card.id, card.form, resource, execution.runtime, execution.work);
-            var subscription = listener.subscription(entry.getKey());
-            if(card.type()==Type.BUILDING)subscription=new Subscription(subscription.key()+"/level/"+layer,subscription.event(),subscription.handler(),
-                    subscription.condition(),subscription.active(),subscription.zones(),subscription.once(),subscription.lastKnown(),subscription.lifetime(),
-                    subscription.scope(),subscription.cardBound(),subscription.retainOnReturn(),subscription.priority());
-            if (execution.triggers.hasDefinition(card.id, instance.id(), subscription.key())) continue;
-            execution.runtime.validateSubscription(resource, subscription, execution.work);
-            execution.triggers.register(card.id, instance.id(), resource.id(), 0, subscription, card.form, card.controller, card.definition.data(), true, 0, 0);
+            var listener = entry.getValue();
+            for(int layer=1;layer<=(card.type()==Type.BUILDING && listener.perLevel()?card.buildingLevel:1);layer++) {
+                var resource = execution.content.programs().get(listener.program());
+                var instance = state.programs.instance(card.id, card.form, resource, execution.runtime, execution.work);
+                var subscription = listener.subscription(entry.getKey());
+                if(card.type()==Type.BUILDING && listener.perLevel())subscription=new Subscription(subscription.key()+"/level/"+layer,subscription.event(),subscription.handler(),
+                        subscription.condition(),subscription.active(),subscription.zones(),subscription.once(),subscription.lastKnown(),subscription.lifetime(),
+                        subscription.scope(),subscription.cardBound(),subscription.retainOnReturn(),subscription.priority());
+                if (execution.triggers.hasDefinition(card.id, instance.id(), subscription.key())) continue;
+                execution.runtime.validateSubscription(resource, subscription, execution.work);
+                execution.triggers.register(card.id, instance.id(), resource.id(), 0, subscription, card.form, card.controller, card.definition.data(), true, 0, 0);
+            }
         }
     }
     CardResult create(String definition, UUID controller, Battle.Zone destination, boolean top) {
-        participant(controller); var template = execution.content.card(definition);
+        return create(definition,controller,destination,top,InitialCharacteristics.DEFAULT);
+    }
+    CardResult create(String definition, UUID controller, Battle.Zone destination, boolean top, InitialCharacteristics initial) {
+        participant(controller); var template = execution.content.card(definition); initial.validate(template);
         if (destination == Battle.Zone.SACRIFICE_AREA || destination == Battle.Zone.VOID) throw new IllegalArgumentException("Invalid creation destination");
         String capacityError=destination == Battle.Zone.PLAY_AREA?admission(controller, template, 0):null;
         if(capacityError!=null)return skipped(0,capacityError);
-        var card = allocate(controller, template, destination, execution.placement(controller)); installDefinition(card);
+        var card = allocate(controller, template, destination, execution.placement(controller));
+        card.initial=initial; card.attack=initial.attack(template); card.health=card.maximumHealth=initial.maximumHealth(template);
+        card.durability=initial.durability(template); card.cost=initial.cost(template); installDefinition(card);
         finishCreation(card, destination, top, "CREATE"); return applied(card);
     }
     private void finishCreation(BattleState.Card card, Battle.Zone requested, boolean top, String cause) {
@@ -115,6 +122,10 @@ final class BattleCards {
         String capacityError=destination == Battle.Zone.PLAY_AREA?admission(controller, original.definition, 0):null;
         if(capacityError!=null)return skipped(0,capacityError);
         var card = allocate(controller, original.definition, destination, execution.placement(controller));
+        card.initial=original.initial;
+        card.finish=original.finish;
+        card.presentation=original.presentation;
+        card.foilSeed=original.foilSeed;
         card.buildingLevel=original.buildingLevel;card.buildingHealthBonus=original.buildingHealthBonus;
         card.attack = original.attack; card.maximumHealth = original.maximumHealth;
         card.health = original.zone == Battle.Zone.PLAY_AREA ? original.health : original.maximumHealth;
@@ -194,7 +205,8 @@ final class BattleCards {
         String capacityError=card.zone == Battle.Zone.PLAY_AREA?admission(card.controller, template, id):null;
         if(capacityError!=null)return skipped(id,capacityError);
         String previous = card.definition.id(); execution.triggers.transformed(id); execution.modifiers.transformed(id);
-        card.form++; card.buildingLevel=1;card.buildingHealthBonus=0;card.demolition=false;card.buildingSlot=Battle.BuildingSlot.NONE;card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
+        card.presentation=null;
+        card.form++; card.playedDisplayCost=null; card.initial=InitialCharacteristics.DEFAULT; card.buildingLevel=1;card.buildingHealthBonus=0;card.demolition=false;card.buildingSlot=Battle.BuildingSlot.NONE;card.definition = template; card.revealed = !template.concealed(); card.cleanupAllowed = template.cleanup(); card.attackCount = 1; card.attack = template.attack(); card.health = card.maximumHealth = template.maxHealth(); card.durability = template.durability();
         card.tags=template.tags();card.receivesRetaliation=true;card.retaliationAllowed=template.type()==Type.CREATURE; card.departure = template.departure(); card.cost = template.cost(); card.properties = template.properties().initial(); card.attackAllowed = true; card.entryAttackAllowed = false; card.targetPriority = 0;
         card.healthSource = card.healthGroup = 0; card.healthActor = null; card.healthCause = "TRANSFORM";
         installDefinition(card); if (card.zone == Battle.Zone.PLAY_AREA) activate(card);

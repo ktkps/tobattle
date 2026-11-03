@@ -5,8 +5,8 @@
   "name": "Бесполезникус",
   "description": "Провокация.",
   "cost": 5,
-  "attack": 4,
-  "max_health": 11,
+  "attack": 3,
+  "max_health": 7,
   "durability": 0,
   "departure": "default",
   "programs": {
@@ -19,7 +19,11 @@
         "value": 1,
         "operation": "set"
       }
-    ]
+    ],
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:sniffer"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

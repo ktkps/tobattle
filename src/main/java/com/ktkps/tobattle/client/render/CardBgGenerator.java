@@ -112,21 +112,20 @@ public final class CardBgGenerator {
         return ang;
     }
 
-    /**
-     * Генерирует пиксельный фон всей карты в виде NativeImage 144x200.
-     */
-    public static NativeImage generate(String cardId) {
-        Rng r = new Rng(javaHash(cardId));
+    /** Seeded shape and palette shared by static and living artwork. */
+    public record Profile(int palette,int family,float cx,float cy,float angle,float phase,int rays,
+                          float diamonds,float dots,float wavesF,float wavesG,float rings,float stripes,float glowRadius) {}
+
+    /** One seeded description drives both static printing and the animated material. */
+    public static Profile profile(String cardId){return profile(new Rng(javaHash(cardId)));}
+    private static Profile profile(Rng r){
         int palIdx = r.i(PALETTES.length);
-        int[] pal = PALETTES[palIdx];
         int fam = r.i(7); // 7 типов узоров
 
         float cx = AW / 2f + r.rng(-6f, 6f);
         float cy = AH * .36f + r.rng(-5f, 5f);
 
         float th = r.rng(0f, (float) (2 * Math.PI));
-        float cosTh = (float) Math.cos(th);
-        float sinTh = (float) Math.sin(th);
         float ph = r.rng(0f, 6.28f);
 
         // Параметры для узоров
@@ -139,6 +138,19 @@ public final class CardBgGenerator {
         float stripesS = r.rng(8f, 15f);
 
         float glowRadius = r.rng(30f, 42f);
+        return new Profile(palIdx,fam,cx,cy,th,ph,raysK,diamondS,dotsS,wavesF,wavesG,ringsF,stripesS,glowRadius);
+    }
+
+    /** Генерирует пиксельный фон всей карты в виде NativeImage 144x200. */
+    public static NativeImage generate(String cardId) {
+        Rng r = new Rng(javaHash(cardId));
+        Profile shape=profile(r);
+        int[] pal=PALETTES[shape.palette()];
+        int fam=shape.family(),raysK=shape.rays();
+        float cx=shape.cx(),cy=shape.cy(),ph=shape.phase();
+        float cosTh=(float)Math.cos(shape.angle()),sinTh=(float)Math.sin(shape.angle());
+        float diamondS=shape.diamonds(),dotsS=shape.dots(),wavesF=shape.wavesF(),wavesG=shape.wavesG();
+        float ringsF=shape.rings(),stripesS=shape.stripes(),glowRadius=shape.glowRadius();
 
         int N = 7;
         int[] palArr = new int[N];

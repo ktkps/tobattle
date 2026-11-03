@@ -74,7 +74,7 @@ public final class BattleScreen extends Screen {
         UUID choiceToken=frame.choice()==null?null:frame.choice().token();
         if(!Objects.equals(choiceToken,galleryChoice)){galleryChoice=choiceToken;galleryPage=0;}
         var view=frame.view();
-        endTurn.updateState(view!=null && view.activePlayer().equals(frame.viewer()),frame.ready() && view!=null && view.stage()==Battle.Stage.ACTIVE,
+        endTurn.updateState(frame.confirmedOwnTurn(),frame.canEndTurn(),
                 frame.secondsRemaining(),frame.timeNanos());
         history.update(frame,!menu && frame.choice()==null && !frame.dragging());
         try(var state=GuiRenderScope.state(g);var root=GuiRenderScope.pose(g)){
@@ -172,8 +172,9 @@ public final class BattleScreen extends Screen {
         for (boolean own : List.of(true, false)) for (Battle.Zone zone : List.of(Battle.Zone.DRAW)) {
             var point = layout.pile(zone, own); var pile = pileCards(zone, own);
             if (!pile.isEmpty()) drawCard(g,pile.getLast(),BattleUiTheme.PILES);
-            else if (zone == Battle.Zone.DRAW) BattleCardRenderer.emptyDraw(g, point.x(), point.y(),
-                    layout.cardWidth, layout.cardHeight, point.angle() + (own ? 0 : 180));
+            else if (zone == Battle.Zone.DRAW) com.ktkps.tobattle.client.render.DrawPileRenderer.empty(g,font,point.x(),point.y(),
+                    layout.cardWidth,layout.cardHeight,point.angle()+(own?0:180),
+                    (own?frame.view().resources():frame.view().opponentResources()).get("next_fatigue_damage"));
         }
     }
     private void pileTooltip(GuiGraphics g) {
@@ -236,7 +237,6 @@ public final class BattleScreen extends Screen {
     }
     private void choices(GuiGraphics g) {
         var choice = frame.choice(); if (choice == null || frame.busy()) return;
-        label(g, choice.prompt(), layout.width / 2, 42, 0xFFFFD99A);
         if (!frame.boardChoice()) {
             g.fill(78, 66, (int)layout.width - 78, (int)layout.height - 80, 0xE0141C22);
             int first = galleryPage * GALLERY_SIZE;
@@ -253,9 +253,15 @@ public final class BattleScreen extends Screen {
                 button(g, "›", layout.width / 2 + 215, layout.height / 2 - 30, 30, 30, first + GALLERY_SIZE < choice.options().size());
             }
         }
-        button(g, "Подтвердить " + frame.selected().size() + "/" + choice.maximum(), layout.width / 2 - 90, layout.height - 122, 180, 24, frame.canConfirm());
-        if (choice.cancelable()) button(g, "Отмена · ПКМ", layout.width / 2 - 70, layout.height - 96, 140, 20, frame.ready());
+        if(!frame.boardChoice()){
+            button(g, "Подтвердить " + frame.selected().size() + "/" + choice.maximum(), layout.width / 2 - 90, layout.height - 122, 180, 24, frame.canConfirm());
+            if (choice.cancelable()) button(g, "Отмена · ПКМ", layout.width / 2 - 70, layout.height - 96, 140, 20, frame.ready());
+        }else if(choice.minimum()!=1 || choice.maximum()!=1){
+            var confirm=boardConfirm();
+            button(g,"✓",confirm.x(),confirm.y(),confirm.width(),confirm.height(),frame.canConfirm());
+        }
     }
+    private BattleFrame.Rect boardConfirm(){return new BattleFrame.Rect(layout.width/2-12,layout.height-50,24,24);}
     private void settings(GuiGraphics g) {
         g.fill(0, 0, (int)layout.width, (int)layout.height, 0x88000000);
         int x = (int)layout.width / 2 - 110, y = (int)layout.height / 2 - 45;
@@ -294,6 +300,13 @@ public final class BattleScreen extends Screen {
             return true;
         }
         if (view.stage() == Battle.Stage.FINISHED || view.stage() == Battle.Stage.FAULTED) {
+            if(button==0 && frame.result()==null){session.skipTerminalPresentation();session.clickSound();return true;}
+            if(button==0 && frame.result()!=null && !com.ktkps.tobattle.client.BattleRewardClient.animationComplete(view.id(),System.nanoTime())){
+                session.skipResultAnimation();session.clickSound();return true;
+            }
+            if(button==0 && frame.result()!=null && !frame.result().canConfirm()){
+                session.skipResultAnimation();session.clickSound();return true;
+            }
             if (button==0 && frame.ready() && (view.stage()==Battle.Stage.FAULTED && !frame.busy()
                     || frame.result()!=null && frame.result().canConfirm())) {
                 session.clickSound();input.send(Action.ACKNOWLEDGE_RESULT, 0, null);
@@ -323,9 +336,10 @@ public final class BattleScreen extends Screen {
         }
         var choice = frame.choice();
         if (choice != null && !frame.busy()) {
-            if (inside(mx, my, layout.width / 2 - 90, layout.height - 122, 180, 24)) { input.choose(false); return true; }
-            if (choice.cancelable() && inside(mx, my, layout.width / 2 - 70, layout.height - 96, 140, 20)) { input.choose(true); return true; }
+            if(frame.boardChoice() && (choice.minimum()!=1 || choice.maximum()!=1) && boardConfirm().hit(mx,my)){input.choose(false);return true;}
             if (!frame.boardChoice()) {
+                if (inside(mx, my, layout.width / 2 - 90, layout.height - 122, 180, 24)) { input.choose(false); return true; }
+                if (choice.cancelable() && inside(mx, my, layout.width / 2 - 70, layout.height - 96, 140, 20)) { input.choose(true); return true; }
                 pageClick(mx, my, choice.options().size());
                 for (int i = galleryPage * GALLERY_SIZE; i < Math.min(galleryPage * GALLERY_SIZE + GALLERY_SIZE, choice.options().size()); i++)
                     if(BattleUiTheme.galleryCard(layout,i,choice.options().size(),galleryPage).hit(mx,my)) input.select(i);

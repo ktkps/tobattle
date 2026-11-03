@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Два бесполезникуса",
-  "description": "Призовите двух бесполезникусов.",
+  "description": "Призывает двух бесполезникусов.",
   "cost": 9,
   "attack": 0,
   "max_health": 0,
@@ -15,7 +15,11 @@
   "data": {
     "catalog:definition": "tobattle_catalog:useless",
     "catalog:effect": "summon",
-    "catalog:amount": 2
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:chicken"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

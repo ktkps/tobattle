@@ -18,7 +18,7 @@ return {
             if context.intent.kind ~= "damage" or not refs.same(context.intent.target, context.hero)
                     or context.state.shield <= 0 then return { applies = false } end
             local used = math.min(context.state.shield, context.intent.amount)
-            return { amount = context.intent.amount - used, reserve = { set = { shield = context.state.shield - used } } }
+            return { amount = context.intent.amount - used, absorbed = used, reserve = { set = { shield = context.state.shield - used } } }
         end
     }
 }

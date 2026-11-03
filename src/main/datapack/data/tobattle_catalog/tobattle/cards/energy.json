@@ -15,7 +15,11 @@
   "data": {
     "catalog:resource": "maximum_energy",
     "catalog:effect": "resource",
-    "catalog:amount": 2
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:blaze_powder"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

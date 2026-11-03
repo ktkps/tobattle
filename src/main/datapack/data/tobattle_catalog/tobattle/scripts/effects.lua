@@ -111,8 +111,35 @@ return {
             end)
         elseif kind == "discount_draw" or kind == "empower_hand" then
             return api.perform("query_cards", {participant = c.actor_ref, zones = {kind == "discount_draw" and "draw" or "hand"}, access = "own"}, function(query)
-                return sequence(query.cards, function(card, next)
-                    if card.type ~= "spell" then return next() end
+                local candidates = {}
+                for _, card in ipairs(query.cards) do
+                    local target_type = c.data["catalog:target_card_type"]
+                    if target_type and card.type == target_type then candidates[#candidates + 1] = card end
+                    if not target_type and card.type == "spell" then candidates[#candidates + 1] = card end
+                end
+                if kind == "empower_hand" and c.data["catalog:target_card_type"] then
+                    return api.perform("random", {choices = (function()
+                        local refs = {}
+                        for _, card in ipairs(candidates) do refs[#refs + 1] = card.ref end
+                        return refs
+                    end)()}, function(random)
+                        if not random.selected[1] then return finish() end
+                        local property = c.data["catalog:target_card_type"] == "weapon" and "attack" or "catalog:damage_bonus"
+                        return api.perform("change_card", {target = random.selected[1], property = property,
+                            operation = "add", value = amount}, function(changed)
+                            if property == "attack" then
+                                return api.perform("change_card", {target = random.selected[1], property = "durability",
+                                    operation = "add", value = amount}, finish)
+                            end
+                            if property ~= "catalog:damage_bonus" or changed.status ~= "applied" then return finish() end
+                            return api.perform("subscribe", {target = random.selected[1], key = "card_damage", event = "action_outgoing", handler = "card_damage",
+                                while_modifier = changed.modifier, retain_on_return = true,
+                                zones = {"hand", "draw", "play_area", "discard", "ash", "void"},
+                                parameters = {["catalog:bonus"] = amount}}, finish)
+                        end)
+                    end)
+                end
+                return sequence(candidates, function(card, next)
                     return api.perform("change_card", {target = card.ref, property = kind == "discount_draw" and "cost" or "catalog:damage_bonus",
                         operation = "add", value = kind == "discount_draw" and -amount or amount}, function(changed)
                         if kind == "discount_draw" or changed.status ~= "applied" then return next() end

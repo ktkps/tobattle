@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Конспекты",
-  "description": "Чары в вашей стопке добора дешевеют на 1.",
+  "description": "Стоимость чар в вашей стопке добора уменьшается на 1",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -14,7 +14,11 @@
   },
   "data": {
     "catalog:effect": "discount_draw",
-    "catalog:amount": 1
+    "catalog:amount": 1,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:paper"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

@@ -3,8 +3,8 @@
   "api": 2,
   "type": "spell",
   "name": "Возвращение",
-  "description": "Верните союзное существо в руку с сохранением усилений и ослаблений; оно дешевеет на 1.",
-  "cost": 3,
+  "description": "Выбранное союзное существо возвращается в руку и дешевеет на 1",
+  "cost": 2,
   "attack": 0,
   "max_health": 0,
   "durability": 0,
@@ -17,7 +17,11 @@
     "catalog:effect": "return",
     "catalog:amount": 0,
     "catalog:side": "ally",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ender_pearl"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

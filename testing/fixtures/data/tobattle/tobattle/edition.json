@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "name": {"ru_ru": "Стандартное издание", "en_us": "Standard Edition"},
+  "mascot": {"type": "entity", "id": "minecraft:zombie", "pose": "floating_head", "effect": "none", "secondary": "minecraft:pig", "composition": {"head_x": -0.5, "head_y": -7, "head_z": 1.5, "view_yaw": -35, "view_pitch": -16, "scale": 65, "body_center_y": 0.4}},
+  "ornament": {"text": {"ru_ru": "pigstep", "en_us": "pigstep"}, "angle": -24}
+}

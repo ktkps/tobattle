@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Потасовка",
-  "description": "Одно случайное существо выживает; остальные существа одновременно погибают.",
+  "description": "Одно случайное существо выживает; остальные существа погибают.",
   "cost": 7,
   "attack": 0,
   "max_health": 0,
@@ -16,6 +16,12 @@
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:heavy_core"
     }
   }
 }

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Магическая волна",
+  "description": "Все враги одновременно получают 6 магического урона.",
+  "cost": 7,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "all_damage",
+    "catalog:amount": 6
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 
 /** Session-owned sound palette, voice lifetime and overlap limits. No rules, animation clock or drawing. */
 public final class BattleAudio {
-    public enum Cue { OWN_TURN, ENEMY_TURN, DRAW, PLAY, RETURN, BURN, DESTROY, ATTACK, DAMAGE, HEAL, BOOST, WEAKEN, TRANSFORM, HERO_ARRIVAL, VICTORY, DEFEAT, CLICK, TIMER }
+    public enum Cue { OWN_TURN, ENEMY_TURN, DRAW, PLAY, RETURN, BURN, DESTROY, ATTACK, DAMAGE, HEAL, BOOST, WEAKEN, TRANSFORM, HERO_ARRIVAL, VICTORY, DEFEAT, REWARD_PROGRESS, REWARD_POP, REWARD_FAN, CLICK, TIMER }
     private final EnumMap<Cue,Long> lastPlayed=new EnumMap<>(Cue.class);
     private final List<SoundInstance> voices=new ArrayList<>();
     private int timerSecond=-1;
@@ -39,16 +39,19 @@ public final class BattleAudio {
                 case HERO_ARRIVAL -> SoundEvents.NOTE_BLOCK_CHIME.value();
                 case VICTORY -> SoundEvents.NOTE_BLOCK_BELL.value();
                 case DEFEAT -> SoundEvents.NOTE_BLOCK_DIDGERIDOO.value();
+                case REWARD_PROGRESS -> SoundEvents.AMETHYST_BLOCK_CHIME;
+                case REWARD_POP -> SoundEvents.UI_TOAST_CHALLENGE_COMPLETE;
+                case REWARD_FAN -> SoundEvents.PLAYER_LEVELUP;
                 case CLICK, TIMER -> SoundEvents.UI_BUTTON_CLICK.value();
             };
             float pitch=switch(cue){
-                case OWN_TURN, HEAL, BOOST -> 1.15f;
+                case OWN_TURN, HEAL, BOOST, REWARD_POP -> 1.15f;
                 case RETURN -> 1.3f;
                 case ENEMY_TURN, BURN, DEFEAT -> .8f;
                 case TIMER -> 1.5f+Math.max(0,15-timerSecond)*.035f;
                 default -> 1;
             };
-            float volume=switch(cue){case BURN, DAMAGE, ATTACK -> .35f; case CLICK, TIMER -> .4f; default -> .55f;};
+            float volume=switch(cue){case BURN, DAMAGE, ATTACK -> .35f; case CLICK, TIMER, REWARD_PROGRESS -> .4f; case REWARD_POP, REWARD_FAN -> .7f; default -> .55f;};
             var voice=SimpleSoundInstance.forUI(sound,pitch,volume);
             voices.add(voice);manager.play(voice);
         }catch(RuntimeException failure){

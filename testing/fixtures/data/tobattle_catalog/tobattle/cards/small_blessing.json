@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Малое благословение",
+  "description": "Test fixture: +1/+1.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:modifiers": [
+      {
+        "property": "attack",
+        "value": 1,
+        "operation": "add"
+      },
+      {
+        "property": "maximum_health",
+        "value": 1,
+        "operation": "add"
+      }
+    ],
+    "catalog:effect": "buff",
+    "catalog:amount": 0,
+    "catalog:side": "ally",
+    "catalog:target_type": "creature"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

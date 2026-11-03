@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Верховный магл",
+  "description": "Явление: наносит 2 урона всем врагам",
+  "cost": 3,
+  "attack": 1,
+  "max_health": 2,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "all_damage",
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:goat"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

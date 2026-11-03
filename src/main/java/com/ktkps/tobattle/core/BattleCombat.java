@@ -64,7 +64,7 @@ final class BattleCombat {
     Card target(Card attacker) {
         UUID opponent = state.players.keySet().stream().filter(player -> !player.equals(attacker.controller)).findFirst().orElseThrow();
         List<Card> creatures = state.cards.values().stream().filter(card -> card.zone == Battle.Zone.PLAY_AREA
-                && (card.type() == Type.CREATURE || card.type()==Type.BUILDING) && card.health > 0 && card.controller.equals(opponent)).toList();
+                && (card.type() == Type.CREATURE || card.type()==Type.BUILDING || card.type()==Type.HERO && card.targetPriority>0) && card.health > 0 && card.controller.equals(opponent)).toList();
         Comparator<Card> nearest = Comparator.comparingDouble((Card card) -> BoardGeometry.distanceSquared(attacker.pose, card.pose))
                 .thenComparingLong(card -> card.id);
         int priority = creatures.stream().mapToInt(card -> card.targetPriority).max().orElse(0);

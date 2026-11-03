@@ -6,7 +6,7 @@ import static com.ktkps.tobattle.core.EffectRuntime.*;
 /** Intent planning and reservations. No health, resources or author state are written while a group is planned. */
 final class BattleActions {
     record Pending(Intent intent, boolean stopped) {}
-    record Resolution(Intent intent, Outcome outcome) {}
+    record Resolution(Intent intent, Outcome outcome, int absorbed) { Resolution(Intent intent,Outcome outcome){this(intent,outcome,0);} }
     static final class State {
         long sequence;
         final Map<Long, Pending> pending = new LinkedHashMap<>();
@@ -63,7 +63,7 @@ final class BattleActions {
                         .thenComparingLong(candidate -> execution.triggers.registration(candidate.registration()).activeSince())
                         .thenComparingLong(BattleTriggers.Candidate::registration)).toList());
             }
-            Intent current = initial; Set<Long> used = new LinkedHashSet<>(); boolean stopped = false, outgoingNeeded = true;
+            Intent current = initial; Set<Long> used = new LinkedHashSet<>(); boolean stopped = false, outgoingNeeded = true; int absorbed=0;
             for (int step = 0; ; step++) {
                 if (step > 256) throw new IllegalStateException("Intent replacement cycle budget exceeded");
                 if (outgoingNeeded) {
@@ -80,12 +80,12 @@ final class BattleActions {
                 }
                 if (replaced) { outgoingNeeded = !current.kind().equals(previousKind) || !current.data().equals(previousData); continue; }
                 var incoming = phase(current, "action_incoming", candidates.get("action_incoming"), used, false);
-                current = incoming.intent(); stopped = incoming.outcome() == Outcome.STOPPED; break;
+                current = incoming.intent(); absorbed=incoming.absorbed(); stopped = incoming.outcome() == Outcome.STOPPED; break;
             }
-            return new Resolution(current, stopped ? Outcome.STOPPED : Outcome.APPLIED);
+            return new Resolution(current, stopped ? Outcome.STOPPED : Outcome.APPLIED, absorbed);
         }
         private Resolution phase(Intent initial, String phase, List<BattleTriggers.Candidate> candidates, Set<Long> used, boolean first) {
-            Intent current = initial;
+            Intent current = initial;int absorbed=0;
             for (var candidate : candidates) {
                 execution.work.step(); long id = candidate.registration();
                 if (used.contains(id) || once.contains(id)) continue;
@@ -110,6 +110,11 @@ final class BattleActions {
                 result.data().forEach((name, value) -> { CardDefinition.requireId(name); metadata.put(name, value); });
                 if (amount < 0 && !kind.equals("resource")) throw new IllegalArgumentException("Negative action amount");
                 if (target != 0) execution.card(target);
+                if(result.absorbed()>0){
+                    if(!phase.equals("action_incoming")||!current.kind().equals("damage")||result.absorbed()>current.amount()-amount)
+                        throw new IllegalArgumentException("Absorption must consume incoming damage");
+                    absorbed=Math.addExact(absorbed,result.absorbed());
+                }
                 if (!result.reserve().isEmpty() || !result.clear().isEmpty()) {
                     var next = program.schema().update(values, result.reserve(), result.clear());
                     reserved.put(reg.program(), new BattlePrograms.Reserved(next, execution.card(reg.source()).zone == Battle.Zone.PLAY_AREA, held == null ? 1 : Math.incrementExact(held.changes())));
@@ -117,10 +122,10 @@ final class BattleActions {
                 used.add(id); if (reg.spec().once()) once.add(id);
                 current = new Intent(current.id(), current.root(), current.action(), current.execution(), current.actor(), current.source(), kind, target, amount,
                         current.originalKind(), current.originalTarget(), current.originalAmount(), metadata, current.originalData(), List.copyOf(used));
-                if (result.stop()) return new Resolution(current, Outcome.STOPPED);
+                if (result.stop()) return new Resolution(current, Outcome.STOPPED,absorbed);
                 if (first) break;
             }
-            return new Resolution(current, Outcome.APPLIED);
+            return new Resolution(current, Outcome.APPLIED,absorbed);
         }
         void commit() {
             state.programs.commit(reserved);
@@ -131,6 +136,17 @@ final class BattleActions {
         }
     }
     Transaction transaction() { return new Transaction(); }
+    /** Read-only quote of public/entitled outgoing bonuses; never commits reservations or consumes listeners. */
+    int quote(String kind, long source, int amount, UUID viewer) {
+        var card = execution.card(source);
+        var intent = seed(kind, state.players.get(card.controller).hero, amount, source, card.controller, Map.of());
+        var candidates = execution.triggers.capture("action_outgoing", state.players.keySet()).stream()
+                .filter(candidate -> execution.card(execution.triggers.registration(candidate.registration()).source()).faceVisibleTo(viewer))
+                .sorted(Comparator.comparingInt((BattleTriggers.Candidate candidate) -> execution.triggers.registration(candidate.registration()).spec().priority()).reversed()
+                        .thenComparingLong(candidate -> execution.triggers.registration(candidate.registration()).activeSince())
+                        .thenComparingLong(BattleTriggers.Candidate::registration)).toList();
+        return new Transaction().phase(intent, "action_outgoing", candidates, new LinkedHashSet<>(), false).intent().amount();
+    }
     private boolean available(Intent intent) {
         if (intent.kind().equals("resource")) {
             var target = execution.card(intent.target());

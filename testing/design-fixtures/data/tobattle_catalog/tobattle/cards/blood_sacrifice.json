@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Исчадие",
+  "description": "Уничтожает выбранное существо и прибавляет его характеристики себе",
+  "cost": 8,
+  "attack": 6,
+  "max_health": 6,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:blood_sacrifice",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "mythic",
+      "entity": "minecraft:zoglin"
+    },
+    "catalog:side": "any",
+    "catalog:target_type": "creature"
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

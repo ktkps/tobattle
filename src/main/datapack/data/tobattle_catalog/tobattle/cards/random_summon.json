@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Незнакомые союзники",
-  "description": "Призовите двух случайных существ с базовой стоимостью 5 из общего пула определений.",
+  "description": "Призывает два случайных существа за 5 энергии",
   "cost": 8,
   "attack": 0,
   "max_health": 0,
@@ -16,6 +16,12 @@
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ender_eye"
     }
   }
 }

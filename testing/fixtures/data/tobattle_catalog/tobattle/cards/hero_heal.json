@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Большое лечение",
+  "description": "Ваш герой восстанавливает 20 здоровья.",
+  "cost": 7,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:hero": "own",
+    "catalog:effect": "heal",
+    "catalog:amount": 20
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Боевой хрюк",
+  "description": "Явление: увеличивает урон экипированного оружия на 1.",
+  "cost": 2,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:weapon_buff"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:pig"
+    },
+    "catalog:attack": 1
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

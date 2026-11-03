@@ -3,10 +3,10 @@
   "api": 2,
   "type": "creature",
   "name": "Бугай",
-  "description": "Явление: 2 физического урона герою противника.",
-  "cost": 1,
+  "description": "Явление: вражеский герой получает 2 урона",
+  "cost": 2,
   "attack": 1,
-  "max_health": 2,
+  "max_health": 1,
   "durability": 0,
   "departure": "default",
   "programs": {
@@ -16,7 +16,11 @@
     "catalog:effect": "damage",
     "catalog:amount": 2,
     "catalog:hero": "enemy",
-    "catalog:category": "physical"
+    "catalog:category": "physical",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:parrot"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

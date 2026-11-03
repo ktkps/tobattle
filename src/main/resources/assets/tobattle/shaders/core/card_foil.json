@@ -1,0 +1,16 @@
+{
+  "vertex": "tobattle:card_foil",
+  "fragment": "tobattle:card_foil",
+  "samplers": [{"name":"SubjectSampler"},{"name":"PrintSampler"}],
+  "uniforms": [
+    {"name":"SilverFoil","type":"float","count":1,"values":[0]},
+    {"name":"PrismaticPreview","type":"float","count":1,"values":[0]},
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"FoilSeed","type":"float","count":1,"values":[0]},
+    {"name":"FoilColorSeed","type":"float","count":1,"values":[0]},
+    {"name":"FoilPattern","type":"int","count":1,"values":[0]},
+    {"name":"PrintEnabled","type":"float","count":1,"values":[1]},
+    {"name":"FoilLight","type":"float","count":3,"values":[0,0,0]}
+  ]
+}

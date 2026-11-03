@@ -3,7 +3,7 @@
   "api": 2,
   "type": "creature",
   "name": "Колкость",
-  "description": "Явление: 2 магического урона выбранному существу.",
+  "description": "Явление: 1 урон выбранному существу",
   "cost": 1,
   "attack": 1,
   "max_health": 1,
@@ -15,9 +15,13 @@
   },
   "data": {
     "catalog:effect": "damage",
-    "catalog:amount": 2,
+    "catalog:amount": 1,
     "catalog:side": "any",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:silverfish"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

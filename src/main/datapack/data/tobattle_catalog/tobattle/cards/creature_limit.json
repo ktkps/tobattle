@@ -15,7 +15,11 @@
   "data": {
     "catalog:resource": "creature_limit",
     "catalog:effect": "resource",
-    "catalog:amount": 1
+    "catalog:amount": 1,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:oak_door"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

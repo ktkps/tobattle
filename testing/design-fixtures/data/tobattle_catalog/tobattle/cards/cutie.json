@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Симпатяга",
+  "description": "Явление: выбранная цель получает лечение {2}",
+  "cost": 2,
+  "attack": 2,
+  "max_health": 2,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "heal",
+    "catalog:amount": 2,
+    "catalog:side": "any",
+    "catalog:target_type": "character",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:axolotl"
+    },
+    "tobattle:description_values": [
+      {
+        "kind": "heal"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

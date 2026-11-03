@@ -8,15 +8,35 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
 import java.util.function.Consumer;
 
-/** A reusable transparent surface with its own depth. Nested surfaces restore their caller's target and matrices. */
+/** Reusable transparent surface with optional depth. Nested surfaces restore the caller's target and matrices. */
 final class ArtSurface {
     private final int width,height;
+    private final boolean depth;
     private TextureTarget target;
-    ArtSurface(int width,int height){this.width=width;this.height=height;}
-    void clear(){if(target!=null){target.destroyBuffers();target=null;}}
+    ArtSurface(int width,int height){this(width,height,true);}
+    ArtSurface(int width,int height,boolean depth){this.width=width;this.height=height;this.depth=depth;}
+    /** Eviction may happen inside another surface; Minecraft's destroyBuffers unbinds its caller too. */
+    void clear(){
+        if(target==null)return;
+        var disposed=target;target=null;
+        int draw=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int read=GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int texture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int framebuffer=disposed.frameBufferId,color=disposed.getColorTextureId(),depthTexture=disposed.getDepthTextureId();
+        try{disposed.destroyBuffers();}
+        finally{
+            // A binding to the deleted resource itself cannot be restored.
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER,read==framebuffer?0:read);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,draw==framebuffer?0:draw);
+            RenderSystem.activeTexture(active);
+            GlStateManager._bindTexture(texture==color || texture==depthTexture?0:texture);
+        }
+    }
     int render(GuiGraphics parent,int logicalWidth,int logicalHeight,Consumer<GuiGraphics> paint){
         var mc=Minecraft.getInstance();parent.flush();
         int framebuffer=GlStateManager.getBoundFramebuffer();int[] viewport=new int[4];GL11.glGetIntegerv(GL11.GL_VIEWPORT,viewport);
@@ -26,10 +46,12 @@ final class ArtSurface {
             modelView.pushMatrix();
             try{
                 RenderSystem.disableScissor();RenderSystem.depthMask(true);
-                if(target==null)target=new TextureTarget(width,height,true,Minecraft.ON_OSX);
+                if(target==null)target=new TextureTarget(width,height,depth,Minecraft.ON_OSX);
                 target.setClearColor(0,0,0,0);target.clear(Minecraft.ON_OSX);target.bindWrite(true);
                 RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0,logicalWidth,logicalHeight,0,-1024,1024),VertexSorting.ORTHOGRAPHIC_Z);
-                modelView.identity();RenderSystem.applyModelViewMatrix();RenderSystem.enableDepthTest();RenderSystem.enableBlend();
+                modelView.identity();RenderSystem.applyModelViewMatrix();
+                if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();
+                RenderSystem.enableBlend();
                 RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                         GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
                 RenderSystem.setShaderColor(1,1,1,1);

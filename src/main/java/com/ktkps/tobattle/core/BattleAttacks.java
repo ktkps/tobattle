@@ -48,36 +48,47 @@ final class BattleAttacks {
         String error = revalidate(ticket);
         if (error != null) { ticket.complete().accept(Map.of("status", "skipped", "reason", error)); return; }
         Integer quote = amount;
+        var completionObservers=e.triggers.capture(BattleSignal.Kind.ATTACK_FINISHED.key(),e.state.players.keySet());
+        var startingAttacker=e.snapshots(e.card(ticket.attacker()));
         e.inAction(BattleChange.ActionKind.ATTACK, ticket.attacker(), ticket.target(), () -> {
-            e.schedule(next -> new BattleAttacks(next).resolve(ticket, quote));
+            e.schedule(next -> new BattleAttacks(next).resolve(ticket, quote, completionObservers, startingAttacker));
             e.publish(e.fact(BattleSignal.Kind.ATTACK_STARTED.key(), e.card(ticket.attacker()), null, null, "ATTACK", 0,
                     Map.of("target", ref(ticket.target()), "forced", ticket.forced()), e.state.players.keySet(), e.snapshots(e.card(ticket.attacker())), ticket.attacker(), ticket.actor()));
         });
     }
-    private void resolve(Ticket ticket, Integer quote) {
+    private void resolve(Ticket ticket, Integer quote, List<BattleTriggers.Candidate> startObservers, Map<UUID,Battle.CardView> startingAttacker) {
         String error = revalidate(ticket);
-        if (error != null) { finish(ticket, "skipped", error, List.of()); return; }
+        if (error != null) { finish(ticket, "skipped", error, List.of(),startObservers,0,startingAttacker); return; }
         var attacker = e.card(ticket.attacker()); var target = e.card(ticket.target());
+        var observers=e.triggers.capture(BattleSignal.Kind.ATTACK_FINISHED.key(),e.state.players.keySet());
+        var committedAttacker=e.snapshots(attacker);
+        int attack=quote == null ? e.combat.attack(attacker) : quote;
         var hits = new ArrayList<Hit>();
-        hits.add(new Hit(target.id, quote == null ? e.combat.attack(attacker) : quote, attacker.id, Map.of("origin", "attack", "forced", ticket.forced()), ticket.actor()));
+        hits.add(new Hit(target.id, attack, attacker.id, Map.of("origin", "attack", "forced", ticket.forced()), ticket.actor()));
         if (attacker.receivesRetaliation && e.combat.canRetaliate(target))
             hits.add(new Hit(attacker.id, e.combat.attack(target), target.id, Map.of("origin", "retaliation"), ticket.defender()));
         // Damage, retaliation and the equipped weapon's wear share the health transaction.
         var results = new ArrayList<HealthResult>();
-        e.schedule(next -> new BattleAttacks(next).finish(ticket, "applied", "", results));
+        e.schedule(next -> new BattleAttacks(next).finish(ticket, "applied", "", results,observers,attack,committedAttacker));
         results.addAll(e.applyDamage(hits, ticket.weapon() == 0 ? null : e.card(ticket.weapon())));
         if (e.finished()) {
             e.actionFinished("applied"); return;
         }
     }
-    private void finish(Ticket ticket, String status, String reason, List<HealthResult> results) {
+    private void finish(Ticket ticket, String status, String reason, List<HealthResult> results,List<BattleTriggers.Candidate> observers,int attack,Map<UUID,Battle.CardView> attackerSnapshot) {
         e.actionFinished(status);
-        e.schedule(next -> ticket.complete().accept(Map.of("status", status, "reason", reason, "attacker", ref(ticket.attacker()), "target", ref(ticket.target()),
-                "results", results.stream().map(result -> Map.<String, Object>of("target", ref(result.target()), "amount", result.amount(),
-                        "before", result.before(), "after", result.after(), "status", result.outcome().name().toLowerCase(Locale.ROOT))).toList())));
-        e.publish(e.fact(BattleSignal.Kind.ATTACK_FINISHED.key(), e.card(ticket.attacker()), null, null, "ATTACK", 0,
-                Map.of("target", ref(ticket.target()), "forced", ticket.forced(), "skipped", !status.equals("applied")),
-                e.state.players.keySet(), e.snapshots(e.card(ticket.attacker())), ticket.attacker(), ticket.actor()));
+        var outcomes=results.stream().map(result -> Map.<String,Object>of("target",ref(result.target()),"amount",result.amount(),
+                "before",result.before(),"after",result.after(),"status",result.outcome().name().toLowerCase(Locale.ROOT))).toList();
+        e.schedule(next -> ticket.complete().accept(Map.of("status",status,"reason",reason,"attacker",ref(ticket.attacker()),
+                "target",ref(ticket.target()),"results",outcomes)));
+        var values=new LinkedHashMap<String,Object>();
+        values.put("target",ref(ticket.target())); values.put("forced",ticket.forced()); values.put("skipped",!status.equals("applied"));
+        values.put("attack",attack); if(ticket.weapon()!=0)values.put("weapon",ref(ticket.weapon()));
+        values.put("results",outcomes);
+        var completed=e.fact(BattleSignal.Kind.ATTACK_FINISHED.key(), e.card(ticket.attacker()), null, null, "ATTACK", 0,
+                values,
+                e.state.players.keySet(), attackerSnapshot, ticket.attacker(), ticket.actor());
+        e.publish(new BattleTriggers.Delivery(completed.event(),observers));
     }
     private ProgramData.Reference ref(long card) { return new ProgramData.Reference(e.id, ProgramData.Kind.CARD, Long.toString(card)); }
 }

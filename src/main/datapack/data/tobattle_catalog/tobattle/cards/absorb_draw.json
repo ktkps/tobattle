@@ -2,9 +2,9 @@
   "schema": 1,
   "api": 2,
   "type": "spell",
-  "name": "Защита и добор",
-  "description": "Поглощает 6 следующего урона герою. Возьмите карту.",
-  "cost": 5,
+  "name": "Броня и добор",
+  "description": "Броня 3. Возьмите карту.",
+  "cost": 3,
   "attack": 0,
   "max_health": 0,
   "durability": 0,
@@ -13,8 +13,12 @@
     "play": "tobattle_catalog:absorption"
   },
   "data": {
-    "catalog:amount": 6,
-    "catalog:draw": true
+    "catalog:amount": 3,
+    "catalog:draw": true,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:golden_apple"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

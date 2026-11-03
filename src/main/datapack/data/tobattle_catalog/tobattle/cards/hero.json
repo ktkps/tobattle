@@ -2,8 +2,8 @@
   "schema": 1,
   "api": 2,
   "type": "hero",
-  "name": "Герой каталога",
-  "description": "Эффект жертвы: +1 к максимуму энергии. Считает потерю здоровья за текущий ход. Политика решимости пока не назначена.",
+  "name": "Герой",
+  "description": "При жертвовании: +1 к максимальной энергии.",
   "cost": 0,
   "attack": 0,
   "max_health": 30,
@@ -12,18 +12,19 @@
   "programs": {
     "sacrifice": "tobattle:standard_sacrifice"
   },
-  "listeners": {
-    "health_changed": "tobattle_catalog:hero_history",
-    "turn_step": "tobattle_catalog:hero_history"
-  },
+  "listeners": {},
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
-    },
-    "catalog:health_lost": {
-      "type": "integer",
-      "default": 0
     }
-  }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:player"
+    },
+    "tobattle:base_hero": true
+  },
+  "uncollectible": true
 }

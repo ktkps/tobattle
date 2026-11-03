@@ -3,19 +3,35 @@ package com.ktkps.tobattle.server;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 
 /** Server session time policy, independent of rendering and of authored card mechanics. */
 final class BattleTurnClock {
     private static final int DURATION = 75 * 20;
+    private static final int WARNING = 15 * 20;
+    private final Set<UUID> timedOut=new HashSet<>();
     private long turn = -1, deadline, lastTick;
     private boolean paused;
     void update(Battle.View view, long tick) {
         boolean waiting = view.stage() != Battle.Stage.ACTIVE;
-        if (turn != view.turn()) { turn = view.turn(); deadline = tick + DURATION; }
+        if (turn != view.turn()) { turn = view.turn(); deadline = tick + (timedOut.contains(view.activePlayer())?WARNING:DURATION); }
         else if (paused) deadline += Math.max(0, tick - lastTick);
         lastTick = tick; paused = waiting;
     }
     boolean expired(Battle.View view, long tick) { return view.stage() == Battle.Stage.ACTIVE && tick >= deadline; }
+    void timedOut(UUID participant){timedOut.add(participant);}
+    /** Only admitted participant input reaches this method; network retries and physics do not. */
+    boolean activity(Battle.View view,UUID actor,long tick){
+        if(view.stage()!=Battle.Stage.ACTIVE && view.stage()!=Battle.Stage.WAITING)return false;
+        update(view,tick);
+        boolean shortened=timedOut.remove(actor);
+        if(!actor.equals(view.activePlayer()))return false;
+        boolean warning=deadline-tick<=WARNING;
+        deadline=tick+DURATION;
+        return shortened || warning;
+    }
     BattleProtocol.SessionInfo project(Battle.View view, long tick, List<BattleProtocol.ParticipantInfo> participants) {
         update(view, tick);
         return new BattleProtocol.SessionInfo((int)Math.clamp(deadline - tick, 0, DURATION), DURATION, paused, participants);

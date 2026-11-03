@@ -1,0 +1,159 @@
+// Executes production loaders, Lua, kernel and client-model contracts without opening a game window.
+var platformTestSources = sourceSets.create('platformTest') {
+    java.setSrcDirs(['testing/java'])
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+tasks.register('platformAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Runs the deterministic ToBattle platform acceptance suite.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.PlatformAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/platformAcceptance').get().asFile.absolutePath
+    workingDir layout.buildDirectory.dir('platform-acceptance-run').get().asFile
+    doFirst { workingDir.mkdirs() }
+    maxHeapSize = '512m'
+}
+tasks.named('check').configure { dependsOn tasks.named('platformAcceptance') }
+
+tasks.register('cardDesignAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Verifies current catalog effects and dynamic description values.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.core.CardDesignAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/cardDesignAcceptance').get().asFile.absolutePath
+    workingDir projectDir
+    maxHeapSize = '512m'
+}
+
+
+tasks.register('boosterAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.BoosterAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/boosterAcceptance').get().asFile.absolutePath
+    workingDir projectDir
+    maxHeapSize = '512m'
+}
+tasks.named('check').configure { dependsOn tasks.named('boosterAcceptance'), tasks.named('cardDesignAcceptance') }
+
+// Optional GPU verification; kept out of check because CI/server hosts may not have OpenGL.
+tasks.register('foilShaderAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Compiles and renders the card foil GLSL in a hidden OpenGL context.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.FoilShaderAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/foilShaderAcceptance').get().asFile.absolutePath
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir layout.buildDirectory.dir('foil-shader-check').get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+
+tasks.register('collectionAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Runs collection and shared mob deck contracts without starting a battle.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.CollectionTests'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args layout.buildDirectory.dir('reports/collectionAcceptance').get().asFile.absolutePath
+    workingDir layout.buildDirectory.dir('collection-acceptance-run').get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+
+// The acceptance mod exists only in this isolated GameTest run, never in normal clients or the JAR.
+var serverAcceptanceSources = sourceSets.create('serverAcceptance') {
+    java.srcDir 'testing/java'
+    java.include 'com/ktkps/tobattle/acceptance/ServerAcceptanceMod.java',
+            'com/ktkps/tobattle/acceptance/ServerIntegrationTests.java',
+            'com/ktkps/tobattle/acceptance/Checks.java'
+    resources.srcDir 'testing/server-resources'
+
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+}
+var acceptanceMod = neoForge.mods.create('tobattle_acceptance') { sourceSet serverAcceptanceSources }
+neoForge.runs.configureEach { loadedMods.set([neoForge.mods.getByName('tobattle')]) }
+neoForge.runs.create('acceptanceServer') {
+    type = 'gameTestServer'
+    gameDirectory = layout.buildDirectory.dir('acceptance-server')
+    loadedMods.set([neoForge.mods.getByName('tobattle'), acceptanceMod])
+    systemProperty 'neoforge.enabledGameTestNamespaces', 'tobattle_acceptance'
+    systemProperty 'tobattle.acceptance.report', layout.buildDirectory.file('reports/serverAcceptance/TEST-serverAcceptance.xml').get().asFile.absolutePath
+    taskBefore tasks.named('serverAcceptanceClasses')
+    disableIdeRun()
+}
+
+
+// Read exactly the resource selection shipped in the bundled archive, never the engine fixture pack.
+var releaseContent = tasks.register('prepareContentVerification', Sync) {
+    dependsOn tasks.named('generateStandardDatapack')
+    from { zipTree(tasks.named('generateStandardDatapack').get().archiveFile.get().asFile) }
+    into layout.buildDirectory.dir('verification-content')
+}
+tasks.register('contentAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses'), releaseContent
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.ContentAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args layout.buildDirectory.dir('verification-content').get().asFile.absolutePath, layout.buildDirectory.dir('reports/contentAcceptance').get().asFile.absolutePath
+    maxHeapSize = '512m'
+}
+tasks.named('check').configure { dependsOn tasks.named('contentAcceptance'), tasks.named('runAcceptanceServer') }
+
+// The isolated GameTest server installs its own fixture pack instead of the mutable standard.
+var fixtureArchive = tasks.register('prepareServerFixtures', Zip) {
+    from 'testing/fixtures'
+    destinationDirectory = layout.buildDirectory.dir('acceptance-server/tobattle_addons')
+    archiveFileName = 'tobattle-standard.zip'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.named('runAcceptanceServer').configure { dependsOn fixtureArchive }
+
+// NeoForge can exit with zero on a loading failure: require a fresh passing GameTest report.
+var serverReport = layout.buildDirectory.file('reports/serverAcceptance/TEST-serverAcceptance.xml').get().asFile
+tasks.named('runAcceptanceServer').configure {
+    doFirst { if (serverReport.exists() && !serverReport.delete()) throw new GradleException('Cannot reset server verification report') }
+    doLast {
+        if (!serverReport.isFile()) throw new GradleException('Test server produced no report; inspect acceptance-server/logs/latest.log')
+        def report = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(serverReport)
+        if (report.getElementsByTagName('testcase').length == 0 || report.getElementsByTagName('failure').length != 0 || report.getElementsByTagName('error').length != 0)
+            throw new GradleException('Server verification failed; see ' + serverReport)
+    }
+}
+
+var releaseJar = tasks.named('jar').flatMap { it.archiveFile }
+tasks.register('verifyReleaseIsolation') {
+    group = 'verification'
+    dependsOn tasks.named('jar')
+    inputs.file(releaseJar)
+    doLast {
+        new java.util.zip.ZipFile(releaseJar.get().asFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.startsWith('com/ktkps/tobattle/acceptance/') || entry.name.contains('Acceptance.class') || entry.name.contains('OpeningTestDecks.class'))
+                    throw new GradleException('Test class leaked into release: ' + entry.name)
+            }
+            def bundled = zip.getEntry('tobattle/standard-datapack.zip')
+            if (bundled == null) throw new GradleException('Release has no bundled standard datapack')
+            new java.util.zip.ZipInputStream(zip.getInputStream(bundled)).withCloseable { pack ->
+                for (def entry = pack.nextEntry; entry != null; entry = pack.nextEntry)
+                    if (entry.name.startsWith('data/tobattle_lab/')) throw new GradleException('Engine fixture leaked into standard datapack')
+            }
+        }
+    }
+}
+tasks.named('check').configure { dependsOn tasks.named('verifyReleaseIsolation') }
+
+// Keep server lifecycle measurements free of competing verification JVMs.
+tasks.named('runAcceptanceServer').configure {
+    mustRunAfter tasks.named('platformAcceptance'), tasks.named('boosterAcceptance'), tasks.named('cardDesignAcceptance'), tasks.named('contentAcceptance')
+}

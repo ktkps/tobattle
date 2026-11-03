@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Кровные узы",
+  "description": "Все теряют половину своего здоровья. В конце вашего хода всем возвращается отнятое здоровье.",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:blood_bonds"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:crimson_roots"
+    }
+  }
+}

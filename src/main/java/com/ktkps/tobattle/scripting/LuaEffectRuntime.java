@@ -146,18 +146,19 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 optionalBoolean(payload, "ordered"), payload.get("cancelable").isnil() ? preplay : payload.get("cancelable").checkboolean(),
                 optionalBoolean(payload, "reveal"), payload.get("timeout_ticks").isnil() ? 0 : integer(payload.get("timeout_ticks")));
     }
-    @Override public List<Continuous> continuous(BattleContent.Program program, Context context, Work work) {
+    @Override public List<Continuous> continuous(BattleContent.Program program, Context context, Work work, boolean sourceBound) {
         Globals globals = sandbox(work, context.battle());
         try {
             LuaValue entry = globals.load(new StringReader(program.source()), program.id(), globals).call();
             var active=continuousZones(entry);
-            if(context.objects().stream().noneMatch(card -> card.id()==context.source() && active.contains(card.zone())))return List.of();
+            if(sourceBound && context.objects().stream().noneMatch(card -> card.id()==context.source() && active.contains(card.zone())))return List.of();
             LuaTable result = entryFunction(entry).call(input(entry, context)).checktable();
             int length = denseLength(result);
             List<Continuous> modifiers = new ArrayList<>(length);
             for (int index = 1; index <= length; index++) {
                 work.step(); LuaTable effect = result.get(index).checktable();
                 fields(effect, "key", "target", "property", "operation", "value", "source_zones");
+                if (!sourceBound && !effect.get("source_zones").isnil()) throw new LuaError("Provided modifier lifetime belongs to its provider, not individual contributions");
                 modifiers.add(new Continuous(text(effect, "key"), reference(effect.get("target"), context.battle()),
                         Property.parse(text(effect, "property")), change(effect), effectValue(effect, context.battle()), zones(effect.get("source_zones"), Set.of(Battle.Zone.PLAY_AREA))));
             }
@@ -242,12 +243,12 @@ public final class LuaEffectRuntime implements EffectRuntime {
             for (String name : List.of(subscription.active(), subscription.condition())) if (!name.isEmpty()) {
                 var allowed = module.get("conditions").get(name).checkfunction().call(input);
                 if (!allowed.isboolean()) throw new LuaError("Intent condition must return boolean");
-                if (!allowed.toboolean()) return new Transform(false, null, null, null, false, Map.of(), List.of(), Map.of());
+                if (!allowed.toboolean()) return new Transform(false, null, null, null, false, Map.of(), List.of(), Map.of(),0);
             }
             var result = handler(module, subscription.handler()).call(input).checktable();
-            fields(result, "applies", "kind", "target", "amount", "stop", "reserve", "data");
+            fields(result, "applies", "kind", "target", "amount", "stop", "reserve", "data", "absorbed");
             if (!result.get("applies").isnil() && !result.get("applies").checkboolean()) {
-                fields(result, "applies"); return new Transform(false, null, null, null, false, Map.of(), List.of(), Map.of());
+                fields(result, "applies"); return new Transform(false, null, null, null, false, Map.of(), List.of(), Map.of(),0);
             }
             Map<String, Object> patch = Map.of(); List<String> clear = new ArrayList<>();
             if (!result.get("reserve").isnil()) {
@@ -264,7 +265,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
             }
             return new Transform(true, result.get("kind").isnil() ? null : text(result, "kind"),
                     result.get("target").isnil() ? null : reference(result.get("target"), context.battle()),
-                    result.get("amount").isnil() ? null : integer(result.get("amount")), optionalBoolean(result, "stop"), patch, clear, record(result.get("data"), context.battle()));
+                    result.get("amount").isnil() ? null : integer(result.get("amount")), optionalBoolean(result, "stop"), patch, clear, record(result.get("data"), context.battle()),result.get("absorbed").isnil()?0:integer(result.get("absorbed")));
         } finally { clear(globals); }
     }
     private static LuaTable intent(UUID battle, Intent intent) {
@@ -624,6 +625,11 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 return modifierResult(context, host.modifyCard(reference(payload.get("target"), context.battle()), Property.parse(text(payload, "property")),
                         change(payload), effectValue(payload, context.battle()), term(payload.get("duration"), context), optionalBoolean(payload, "retain_on_return")));
             }
+            case "provide_modifiers" -> {
+                fields(payload,"program","parameters","access","duration");
+                return modifierResult(context,host.provideModifiers(text(payload,"program"),record(payload.get("parameters"),context.battle()),
+                        Access.valueOf(optionalText(payload,"access","own").toUpperCase(Locale.ROOT)),term(payload.get("duration"),context)));
+            }
             case "query_modifiers" -> {
                 fields(payload, "target", "access");
                 receipt.set("modifiers", value(host.queryModifiers(reference(payload.get("target"), context.battle()),
@@ -635,12 +641,17 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 receipt.set("status", host.removeModifier(Long.parseLong(modifier.identity())) ? "applied" : "skipped");
             }
             case "create_card" -> {
-                fields(payload, "definition", "participant", "zone", "top");
-                return cardResult(context, host.createCard(definition(payload.get("definition"), context.battle()), participant(payload, context), zone(payload, "zone", "hand"), optionalBoolean(payload, "top")));
+                fields(payload, "definition", "participant", "zone", "top", "initial");
+                return cardResult(context, host.createCard(definition(payload.get("definition"), context.battle()), participant(payload, context), zone(payload, "zone", "hand"), optionalBoolean(payload, "top"), initialCharacteristics(payload.get("initial"))));
             }
             case "copy_card" -> {
                 fields(payload, "target", "participant", "zone", "top");
                 return cardResult(context, host.copyCard(reference(payload.get("target"), context.battle()), participant(payload, context), zone(payload, "zone", "hand"), optionalBoolean(payload, "top")));
+            }
+            case "copy_appearance" -> {
+                fields(payload, "target", "original", "name_prefix");
+                boolean applied = host.copyAppearance(reference(payload.get("target"), context.battle()), reference(payload.get("original"), context.battle()), optionalText(payload,"name_prefix",""));
+                receipt.set("status", applied ? "applied" : "skipped");
             }
             case "move_card" -> {
                 fields(payload, "target", "zone", "top");
@@ -848,6 +859,14 @@ public final class LuaEffectRuntime implements EffectRuntime {
         LuaValue value = table.get(key);
         if (value.type() != LuaValue.TSTRING) throw new LuaError("Expected string: " + key);
         return value.tojstring();
+    }
+    private static InitialCharacteristics initialCharacteristics(LuaValue raw) {
+        if (raw.isnil()) return InitialCharacteristics.DEFAULT;
+        var initial = raw.checktable(); fields(initial,"attack","maximum_health","durability","cost");
+        return new InitialCharacteristics(initial.get("attack").isnil()?null:integer(initial.get("attack")),
+                initial.get("maximum_health").isnil()?null:integer(initial.get("maximum_health")),
+                initial.get("durability").isnil()?null:integer(initial.get("durability")),
+                initial.get("cost").isnil()?null:integer(initial.get("cost")));
     }
     private static Operation change(LuaTable payload) { return Operation.valueOf(text(payload, "operation").toUpperCase(Locale.ROOT)); }
     private static int integer(LuaValue raw) {

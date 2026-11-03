@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Немедленный удар",
-  "description": "Ваш герой немедленно атакует. Возьмите карту.",
+  "description": "Ваш герой немедленно атакует. Возьмите карту",
   "cost": 3,
   "attack": 0,
   "max_health": 0,
@@ -14,7 +14,11 @@
   },
   "data": {
     "catalog:effect": "attack_draw",
-    "catalog:amount": 0
+    "catalog:amount": 0,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:feather"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

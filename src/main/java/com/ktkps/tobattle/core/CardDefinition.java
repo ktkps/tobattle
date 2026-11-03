@@ -7,11 +7,12 @@ import java.util.Set;
 /** Immutable content; an instance never edits its definition. */
 public record CardDefinition(String id, Type type, int cost, int attack, int maxHealth,
                              int durability, Departure departure, Set<String> tags, String name, String description,
-                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties, boolean concealed, boolean cleanup,EffectRuntime.Access continuousAccess) {
+                             Map<Hook, String> programs, Map<String, Listener> listeners, Map<String, Object> data, ProgramData.Schema properties, boolean concealed, boolean cleanup,EffectRuntime.Access continuousAccess, boolean collectible) {
     /** Built-in attack classification; retaliation changes still come from authored effects. */
     public static final String RANGED_ATTACK_TAG="tobattle:ranged";
     public record Listener(String program, String handler, String condition, String active, Set<Battle.Zone> zones,
-                           boolean once, boolean lastKnown, int priority) {
+                           boolean once, boolean lastKnown, int priority, boolean perLevel) {
+        public Listener(String program,String handler,String condition,String active,Set<Battle.Zone> zones,boolean once,boolean lastKnown,int priority) { this(program,handler,condition,active,zones,once,lastKnown,priority,true); }
         public Listener { requireId(program); zones = Set.copyOf(zones); }
         public EffectRuntime.Subscription subscription(String event) {
             return new EffectRuntime.Subscription("definition/" + event, event, handler, condition, active, zones,

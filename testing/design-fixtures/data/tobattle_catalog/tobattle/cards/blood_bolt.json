@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Переливание",
+  "description": "Наносит выбранной цели {4} урона. Ваш герой получает лечение {4}",
+  "cost": 4,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "siphon",
+    "catalog:amount": 4,
+    "catalog:side": "any",
+    "catalog:target_type": "character",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:spider_eye"
+    },
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      },
+      {
+        "kind": "heal"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

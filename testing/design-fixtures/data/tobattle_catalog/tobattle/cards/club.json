@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Наглый клубок",
+  "description": "Провокация",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "enter_board": "tobattle_catalog:entry"
+  },
+  "data": {
+    "catalog:entry": [
+      {
+        "property": "target_priority",
+        "value": 1,
+        "operation": "set"
+      }
+    ],
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:armadillo"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Место на столе",
+  "description": "Ваш лимит существ увеличивается на 1.",
+  "cost": 1,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:resource": "creature_limit",
+    "catalog:effect": "resource",
+    "catalog:amount": 1
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Великое благословение",
-  "description": "Союзное существо получает +4/+6 и провокацию.",
+  "description": "Выбранное союзное существо получает +5/+5",
   "cost": 5,
   "attack": 0,
   "max_health": 0,
@@ -17,24 +17,23 @@
     "catalog:modifiers": [
       {
         "property": "attack",
-        "value": 4,
+        "value": 5,
         "operation": "add"
       },
       {
         "property": "maximum_health",
-        "value": 6,
+        "value": 5,
         "operation": "add"
-      },
-      {
-        "property": "target_priority",
-        "value": 1,
-        "operation": "set"
       }
     ],
     "catalog:effect": "buff",
     "catalog:amount": 0,
     "catalog:side": "ally",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:glowstone_dust"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

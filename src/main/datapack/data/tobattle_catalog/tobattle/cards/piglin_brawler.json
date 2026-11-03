@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Задира из Незера",
+  "description": "Явление: призывает на сторону врага двух хрюгеров 1/1 со Скоростью.",
+  "cost": 5,
+  "attack": 6,
+  "max_health": 6,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:enemy_pigs"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:piglin"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee",
+    "tobattle:monster"
+  ]
+}

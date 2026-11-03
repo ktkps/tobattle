@@ -51,40 +51,43 @@ final class BattleScene {
             }
         }
     }
-    void receive(UUID actor,Command command,long tick){
-        if(!members.contains(actor))return;
+    /** Returns true only for accepted input, excluding synchronization and automatic settling. */
+    boolean receive(UUID actor,Command command,long tick){
+        if(!members.contains(actor))return false;
         refresh(tick);
         var rate=rates.computeIfAbsent(actor,ignored -> new Rate());
         if(tick-rate.window>=20 || tick<rate.window){rate.window=tick;rate.packets=rate.claims=0;}
-        if(++rate.packets>48 || command.operation()==Operation.CLAIM && ++rate.claims>8)return;
-        if(command.operation()==Operation.SYNC){synchronize(actor,tick);return;}
+        if(++rate.packets>48 || command.operation()==Operation.CLAIM && ++rate.claims>8)return false;
+        if(command.operation()==Operation.SYNC){synchronize(actor,tick);return false;}
         long id=command.object();var zone=movable(actor,id);var current=flights.get(id);
         if(command.operation()==Operation.CLAIM){
             if(zone==null || current!=null && !current.released){
-                send.accept(actor,new Update(command.battle(),id,command.gesture(),actor,0,0,tick,Status.DENIED,null,command.state(),command.bounds(),false));return;
+                send.accept(actor,new Update(command.battle(),id,command.gesture(),actor,0,0,tick,Status.DENIED,null,command.state(),command.bounds(),false));return false;
             }
             if(current!=null)broadcast(id,current,tick,Status.REVOKED);
             var f=new Flight();f.owner=actor;f.gesture=command.gesture();f.generation=++generation;f.tick=tick;f.zone=zone;
             f.bounds=SlotTokens.isToken(id)?command.bounds():SceneMotion.BOARD_BOUNDS;
             f.state=SceneMotion.State.still(zone==Battle.Zone.PLAY_AREA?SceneMotion.bound(command.state().pose(),SceneMotion.shape(id),f.bounds):command.state().pose());
-            flights.put(id,f);broadcast(id,f,tick,Status.GRANTED);return;
+            flights.put(id,f);broadcast(id,f,tick,Status.GRANTED);return true;
         }
-        if(current==null || !current.owner.equals(actor) || !current.gesture.equals(command.gesture()))return;
-        if(command.operation()==Operation.CANCEL && command.generation()==0){revoke(id,tick);return;}
-        if(current.generation!=command.generation() || command.sequence()<=current.sequence)return;
-        if(command.operation()==Operation.CANCEL || zone==null || zone!=current.zone){revoke(id,tick);return;}
+        if(current==null || !current.owner.equals(actor) || !current.gesture.equals(command.gesture()))return false;
+        if(command.operation()==Operation.CANCEL && command.generation()==0){revoke(id,tick);return true;}
+        if(current.generation!=command.generation() || command.sequence()<=current.sequence)return false;
+        if(command.operation()==Operation.CANCEL || zone==null || zone!=current.zone){revoke(id,tick);return command.operation()==Operation.CANCEL;}
         if(command.operation()==Operation.SETTLE){
-            if(!SlotTokens.isToken(id) || !current.released)return;
+            if(!SlotTokens.isToken(id) || !current.released)return false;
             current.docked=command.docked();
             current.sequence=command.sequence();current.state=SceneMotion.State.still(SceneMotion.bound(command.state().pose(),SceneMotion.Shape.TOKEN,current.bounds));
-            restedTokens.put(id,current);flights.remove(id);broadcast(id,current,tick,Status.SETTLED);return;
+            restedTokens.put(id,current);flights.remove(id);broadcast(id,current,tick,Status.SETTLED);return false;
         }
-        if(current.released)return;
+        if(current.released)return false;
+        boolean activity=command.operation()==Operation.RELEASE || !current.state.pose().equals(command.state().pose());
         current.sequence=command.sequence();current.tick=tick;var value=command.state();
         current.state=zone==Battle.Zone.PLAY_AREA?new SceneMotion.State(SceneMotion.bound(value.pose(),SceneMotion.shape(id),current.bounds),
                 value.vx(),value.vy(),value.spin(),value.rotationPhase()):value;
         current.released=command.operation()==Operation.RELEASE;
         broadcast(id,current,tick,current.released?Status.RELEASED:Status.SAMPLE);
+        return activity;
     }
     private void synchronize(UUID actor,long tick){
         for(var entry:restedTokens.entrySet())if(!flights.containsKey(entry.getKey()))send.accept(actor,update(entry.getKey(),entry.getValue(),tick,Status.RESTORED));
@@ -92,6 +95,10 @@ final class BattleScene {
             var flight=entry.getValue();flight.viewers.add(actor);
             send.accept(actor,update(entry.getKey(),flight,tick,flight.released?Status.RELEASED:Status.GRANTED));
         }
+    }
+    com.ktkps.tobattle.network.SceneProtocol.Lease lease(UUID actor,long object,UUID gesture){
+        var flight=flights.get(object);
+        return flight!=null&&flight.owner.equals(actor)&&flight.gesture.equals(gesture)?new com.ktkps.tobattle.network.SceneProtocol.Lease(gesture,flight.generation):null;
     }
     boolean permits(UUID actor,BattleProtocol.Request request){
         var f=flights.get(request.card());var ref=request.lease();

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Кровавый круг",
+  "description": "Все существа получают {2} урона. Ваш герой получает лечение на сумму нанесённого урона",
+  "cost": 6,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:side": "any",
+    "catalog:target_type": "creature",
+    "catalog:effect": "drain_group",
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:fermented_spider_eye"
+    },
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "weapon",
+  "name": "Стрелковое оружие",
+  "description": "",
+  "cost": 4,
+  "attack": 3,
+  "max_health": 0,
+  "durability": 2,
+  "departure": "default",
+  "programs": {},
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:bow"
+    }
+  },
+  "tags": [
+    "tobattle:ranged"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

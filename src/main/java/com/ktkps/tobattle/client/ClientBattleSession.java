@@ -31,6 +31,14 @@ public final class ClientBattleSession {
     public UUID battle(){return battle;}
     public BattleInteraction interaction(){return interaction;}
     public void clickSound(){audio.play(BattleAudio.Cue.CLICK);}
+    public void skipResultAnimation(){animator.skipResultAnimation();skipRewardAnimation();}
+    public void skipTerminalPresentation(){animator.skipTerminalPresentation();skipRewardAnimation();}
+    private void skipRewardAnimation(){
+        long now=System.nanoTime();com.ktkps.tobattle.client.BattleRewardClient.start(battle,now);
+        var offer=com.ktkps.tobattle.client.BattleRewardClient.offer(battle);
+        com.ktkps.tobattle.client.BattleRewardClient.skip(battle,now);
+        if(offer!=null&&!offer.boosters().isEmpty())audio.play(BattleAudio.Cue.REWARD_FAN);
+    }
     public boolean press(long id,float x,float y){
         if(animator.locked(id) || !interaction.press(id,x,y))return false;animator.raise(id);return true;
     }
@@ -76,6 +84,13 @@ public final class ClientBattleSession {
             movement.arrangeTokens(dt);
         }catch(RuntimeException failure){recover(failure);animator.arrange(layout,-1,0);movement.arrangeTokens(0);}
         currentFrame=frames.capture(connection.state(),animator,interaction,layout,mouseX,mouseY,interactive);
+        if(currentFrame.result()!=null){
+            long now=System.nanoTime();com.ktkps.tobattle.client.BattleRewardClient.start(battle,now);
+            for(var cue:com.ktkps.tobattle.client.BattleRewardClient.advance(battle,now))audio.play(switch(cue){
+                case PROGRESS->BattleAudio.Cue.REWARD_PROGRESS;case PENALTY->BattleAudio.Cue.WEAKEN;
+                case REWARD->BattleAudio.Cue.REWARD_POP;case FAN->BattleAudio.Cue.REWARD_FAN;
+            });
+        }
         var info=connection.state().sessionInfo();var displayed=currentFrame.view();
         audio.timer(displayed!=null && displayed.activePlayer().equals(currentFrame.viewer()) && displayed.stage()==Battle.Stage.ACTIVE
                 && info!=null && !info.paused(),currentFrame.secondsRemaining());

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Осёл",
+  "description": "Ваши чары, направленные на это существо, исполняются ещё раз.",
+  "cost": 6,
+  "attack": 4,
+  "max_health": 8,
+  "durability": 0,
+  "departure": "default",
+  "listeners": {
+    "play_finished": "tobattle:echo_target"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

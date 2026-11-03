@@ -75,10 +75,11 @@ final class BattleChoices {
             if (ref.kind() == ProgramData.Kind.CARD) {
                 var card = state.cards.get(Long.parseLong(ref.identity()));
                 boolean face = spec.reveal() || card.faceVisibleTo(viewer);
+                var shown=face?Battle.cardView(state,card,viewer,true):null;
                 // Existing cards keep their model identity; only the choice-scoped face may be revealed.
                 options.add(new Battle.ChoiceOption(index, card.zone == Battle.Zone.VOID ? 0 : card.id,
-                        face ? Battle.face(card.definition, card.cost) : null,
-                        face ? Battle.cardView(state, card, viewer, true).visibleStats() : null));
+                        shown==null?null:shown.face(),
+                        shown==null?null:shown.visibleStats()));
             } else {
                 var definition = content.card(ref.identity());
                 options.add(new Battle.ChoiceOption(index, 0,

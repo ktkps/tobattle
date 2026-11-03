@@ -19,7 +19,11 @@
         "value": true,
         "operation": "set"
       }
-    ]
+    ],
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:pig"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {
@@ -28,6 +32,7 @@
     }
   },
   "tags": [
-    "tobattle:melee"
+    "tobattle:melee",
+    "tobattle:beast"
   ]
 }

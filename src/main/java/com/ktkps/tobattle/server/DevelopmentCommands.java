@@ -4,6 +4,7 @@ import com.ktkps.tobattle.content.MinecraftBattleContent;
 import com.ktkps.tobattle.content.MinecraftBattleDecks;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BattleContent;
+import com.ktkps.tobattle.core.CardFinish;
 import com.ktkps.tobattle.core.BoardGeometry;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
 import com.ktkps.tobattle.network.BattleProtocol.Ack;
@@ -27,13 +28,15 @@ import java.io.IOException;
 public final class DevelopmentCommands {
     private DevelopmentCommands() {}
     public static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("tobattle").requires(source -> source.hasPermission(2))
-                .then(Commands.literal("dev")
+        event.getDispatcher().register(Commands.literal("tobattle")
+                .then(Commands.literal("dev").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("validate").executes(DevelopmentCommands::validate))
                         .then(Commands.literal("start").then(Commands.argument("opponent", EntityArgument.player())
-                                .executes(context -> start(context, ResourceLocation.fromNamespaceAndPath("tobattle", "development")))
+                                .executes(context -> start(context, ResourceLocation.fromNamespaceAndPath("tobattle", "development"),false))
+                                .then(Commands.literal("holographic").executes(context -> start(context,ResourceLocation.fromNamespaceAndPath("tobattle","development"),true)))
                                 .then(Commands.argument("deck", ResourceLocationArgument.id())
-                                        .executes(context -> start(context, ResourceLocationArgument.getId(context, "deck"))))))
+                                        .executes(context -> start(context, ResourceLocationArgument.getId(context, "deck"),false))
+                                        .then(Commands.literal("holographic").executes(context -> start(context, ResourceLocationArgument.getId(context,"deck"),true))))))
                         .then(Commands.literal("state").executes(DevelopmentCommands::state))
                         .then(Commands.literal("sacrifice").then(Commands.argument("card", LongArgumentType.longArg(1))
                                 .executes(context -> perform(context, Action.SACRIFICE, LongArgumentType.getLong(context, "card"), null))))
@@ -42,7 +45,7 @@ public final class DevelopmentCommands {
                         .then(Commands.literal("end").executes(context -> perform(context, Action.END_TURN, 0, null)))
                         .then(Commands.literal("reset").executes(DevelopmentCommands::reset))));
     }
-    private static int start(CommandContext<CommandSourceStack> context, ResourceLocation deckId) throws CommandSyntaxException {
+    private static int start(CommandContext<CommandSourceStack> context, ResourceLocation deckId,boolean holographic) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer first = source.getPlayerOrException(), second = EntityArgument.getPlayer(context, "opponent");
         if (BattleSessions.contains(first) || BattleSessions.contains(second)) return fail(source, "Участник уже находится в dev-партии.");
@@ -53,12 +56,21 @@ public final class DevelopmentCommands {
             MinecraftBattleDecks.Deck deck = decks.get(deckId);
             if (deck == null) throw new IllegalArgumentException("Missing deck: " + deckId);
             Battle battle = new Battle(content, runtime,
-                    new Battle.Participant(first.getUUID(), deck.hero(), deck.cards()),
-                    new Battle.Participant(second.getUUID(), deck.hero(), deck.cards()));
+                    previewParticipant(first.getUUID(),deck,holographic,0,first.getDisplayName().getString()),
+                    previewParticipant(second.getUUID(),deck,holographic,1,second.getDisplayName().getString()));
             BattleSessions.start(battle, first, second);
             source.sendSuccess(() -> Component.literal("Dev-партия создана. Снимки отправлены обоим игрокам. /tobattle_client state"), false);
             return 1;
         } catch (IOException | RuntimeException failure) { return fail(source, "Не удалось создать партию: " + failure.getMessage()); }
+    }
+    private static Battle.Participant previewParticipant(java.util.UUID player,MinecraftBattleDecks.Deck deck,boolean holographic,int offset,String name){
+        // Complementary finishes give exactly half the copies across both decks and both heroes.
+        var finishes=CardFinish.HOLOGRAPHIC;
+        var hero=new Battle.CardPrint(deck.hero(),holographic && offset==0?finishes.getFirst().id():CardFinish.STANDARD.id(),player.hashCode());
+        var prints=java.util.stream.IntStream.range(0,deck.cards().size())
+                .mapToObj(index -> new Battle.CardPrint(deck.cards().get(index),holographic && (index+offset)%2==0
+                        ?finishes.get((index/2+offset*3+1)%finishes.size()).id():CardFinish.STANDARD.id(),31*player.hashCode()+index/2+1)).toList();
+        return new Battle.Participant(player,hero,prints,null,name);
     }
     private static int validate(CommandContext<CommandSourceStack> context) {
         var source = context.getSource();

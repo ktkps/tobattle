@@ -503,7 +503,7 @@ public final class BattleAnimator {
             float progress=turnTransition.progress()+(float)dt/TurnTransition.DURATION;
             turnTransition=progress>=1?null:new TurnTransition(turnTransition.number(),turnTransition.own(),progress);
         }
-        if(result!=null)result=new BattleResult(result.kind(),Math.min(60,result.age()+(float)dt));
+        if(result!=null)result=new BattleResult(result.kind(),Math.min(60,result.age()+(float)dt),result.skipped());
         plan.advance(now / 1e9);
         if(result==null && view()!=null && view().stage()==Battle.Stage.FINISHED && !busy() && impacts.isEmpty() && burns.isEmpty()){
             var kind=view().draw()?BattleResult.Kind.DRAW:viewer.equals(view().winner())?BattleResult.Kind.VICTORY:BattleResult.Kind.DEFEAT;
@@ -512,6 +512,13 @@ public final class BattleAnimator {
             announceResult=false;
         }
         return dt;
+    }
+    public void skipResultAnimation(){if(result!=null&&!result.skipped())result=new BattleResult(result.kind(),result.age(),true);}
+    public void skipTerminalPresentation(){
+        var snapshot=model.view();
+        if(snapshot==null||snapshot.stage()!=Battle.Stage.FINISHED&&snapshot.stage()!=Battle.Stage.FAULTED)return;
+        cancelPlan();battle=snapshot.id();reconcile(snapshot);
+        if(snapshot.stage()==Battle.Stage.FINISHED){var kind=snapshot.draw()?BattleResult.Kind.DRAW:viewer.equals(snapshot.winner())?BattleResult.Kind.VICTORY:BattleResult.Kind.DEFEAT;result=new BattleResult(kind,1,true);}
     }
     public void arrange(BattleLayout layout,int hover,double dt) {
         arrangement.configure(layout,hover);arrange(dt);

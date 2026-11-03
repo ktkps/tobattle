@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Тёплый наставник",
+  "description": "Дальняя атака. Пока на столе: ваши чары наносят на 1 больше урона и стоят на 1 меньше.",
+  "cost": 6,
+  "attack": 6,
+  "max_health": 9,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle_catalog:aura"
+  },
+  "data": {
+    "catalog:aura": "mentor"
+  },
+  "listeners": {
+    "action_outgoing": {
+      "program": "tobattle_catalog:spell_power",
+      "handler": "amplify"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:ranged"
+  ]
+}

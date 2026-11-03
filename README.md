@@ -11,6 +11,12 @@ A datapack-driven CCG platform for Minecraft 1.21.1 on NeoForge, under developme
 
     .\gradlew.bat build
 
+## Verification
+
+`./gradlew build` runs the complete isolated verification module, including server GameTests and simulations of shipped content.
+After `/reload`, operators can run `/tobattle test bots 100`, `/tobattle test scenarios`, and `/tobattle test server` in chat.
+See [testing module and datapack author guide](testing/README.md) for commands, scenario format, reports and limits.
+
 ## Run the development client
 
     .\gradlew.bat runClient

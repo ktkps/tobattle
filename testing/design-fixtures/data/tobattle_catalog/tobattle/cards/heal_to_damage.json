@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "hero",
+  "name": "Распад",
+  "description": "Лечение направленное на врагов - наносит им урон",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 25,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:heal_to_damage"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "legendary",
+      "item": "minecraft:poisonous_potato"
+    }
+  }
+}

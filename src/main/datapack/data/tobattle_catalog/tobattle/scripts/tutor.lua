@@ -8,7 +8,10 @@ return {
                 if not random.selected[1] then return api.finish() end
                 return api.perform("draw", {count = 1, target = random.selected[1]}, function(draw)
                     if not draw.received[1] then return api.finish() end
-                    return api.perform("change_card", {target = draw.received[1], property = "durability", operation = "add", value = 1},
+                    local discount=c.data["catalog:discount"]
+                    if discount==nil then discount=1 end
+                    if discount==0 then return api.finish() end
+                    return api.perform("change_card", {target = draw.received[1], property = "cost", operation = "add", value = -discount},
                         function(changed) return api.finish() end)
                 end)
             end)

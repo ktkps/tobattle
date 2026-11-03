@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Наводчик Боб",
+  "description": "Существа и оружие с дальним типом атаки получают +2 к урону",
+  "cost": 3,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle_catalog:ranged_aura"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:villager"
+    }
+  },
+  "tags": [
+    "tobattle:ranged"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

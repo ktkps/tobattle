@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Незнакомые союзники",
+  "description": "Призовите двух случайных существ с базовой стоимостью 5 из общего пула определений.",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:random_summon"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Мороз",
-  "description": "Все враги не могут атаковать до начала вашего следующего хода.",
+  "description": "Все враги замораживаются до начала вашего следующего хода",
   "cost": 5,
   "attack": 0,
   "max_health": 0,
@@ -14,7 +14,11 @@
   },
   "data": {
     "catalog:effect": "freeze_all",
-    "catalog:amount": 0
+    "catalog:amount": 0,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:blue_ice"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

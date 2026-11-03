@@ -3,10 +3,10 @@
   "api": 2,
   "type": "creature",
   "name": "Сторожевая лама",
-  "description": "Дальняя атака.",
+  "description": "",
   "cost": 4,
-  "attack": 3,
-  "max_health": 8,
+  "attack": 4,
+  "max_health": 5,
   "durability": 0,
   "departure": "default",
   "properties": {
@@ -17,5 +17,11 @@
   },
   "tags": [
     "tobattle:ranged"
-  ]
+  ],
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:llama"
+    }
+  }
 }

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Сторожевая лама",
+  "description": "",
+  "cost": 4,
+  "attack": 4,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "default",
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:ranged"
+  ],
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:llama"
+    }
+  }
+}

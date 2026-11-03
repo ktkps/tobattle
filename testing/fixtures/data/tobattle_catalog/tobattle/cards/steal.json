@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Смена стороны",
+  "description": "Вражеское существо становится союзным.",
+  "cost": 8,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "steal",
+    "catalog:amount": 0,
+    "catalog:side": "enemy",
+    "catalog:target_type": "creature"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

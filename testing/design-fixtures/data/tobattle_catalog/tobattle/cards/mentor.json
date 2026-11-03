@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Тёплый наставник",
+  "description": "Урон чар +1, стоимость чар уменьшен на 1",
+  "cost": 5,
+  "attack": 4,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle_catalog:aura"
+  },
+  "data": {
+    "catalog:aura": "mentor",
+    "tobattle:appearance": {
+      "frame": "rare",
+      "entity": "minecraft:blaze"
+    }
+  },
+  "listeners": {
+    "action_outgoing": {
+      "program": "tobattle_catalog:spell_power",
+      "handler": "amplify"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:ranged"
+  ]
+}

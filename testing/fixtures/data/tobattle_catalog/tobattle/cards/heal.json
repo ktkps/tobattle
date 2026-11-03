@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Лечение",
+  "description": "Test fixture: restore 4 health.",
+  "cost": 2,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:effect": "heal",
+    "catalog:amount": 4,
+    "catalog:side": "any",
+    "catalog:target_type": "character"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

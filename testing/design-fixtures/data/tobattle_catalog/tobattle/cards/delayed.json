@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "spell",
+  "name": "Отложенный удар",
+  "description": "Выбранное существо получает {4} урона сейчас и ещё {4} в конце следующего хода противника",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 0,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:delayed",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "data": {
+    "catalog:side": "any",
+    "catalog:target_type": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:target"
+    },
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      },
+      {
+        "kind": "damage"
+      }
+    ]
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

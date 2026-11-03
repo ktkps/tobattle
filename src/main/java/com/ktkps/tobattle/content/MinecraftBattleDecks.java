@@ -12,10 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/** Loads the selected setup deck using normal datapack priority; the battle pins its resulting cards. */
+/** Loads deck compositions and optional mob-assignment values using normal datapack priority. */
 public final class MinecraftBattleDecks {
-    public record Deck(String hero, List<String> cards) {
-        public Deck { cards = List.copyOf(cards); }
+    public record Deck(String hero, List<String> cards, Integer value) {
+        public Deck(String hero,List<String> cards){this(hero,cards,null);}
+        public Deck { cards = List.copyOf(cards); if(value!=null&&(value<1||value>100))throw new IllegalArgumentException("Deck value must be 1..100"); }
     }
     private MinecraftBattleDecks() {}
 
@@ -44,7 +45,7 @@ public final class MinecraftBattleDecks {
                 text.append(buffer, 0, count);
             }
             var json = JsonParser.parseString(text.toString()).getAsJsonObject();
-            if (!json.keySet().equals(Set.of("schema", "hero", "cards"))) throw new IllegalArgumentException("Invalid deck fields");
+            if (!json.keySet().containsAll(Set.of("schema", "hero", "cards")) || !Set.of("schema", "hero", "cards", "value").containsAll(json.keySet())) throw new IllegalArgumentException("Invalid deck fields");
             var schema = json.get("schema").getAsJsonPrimitive();
             if (!schema.isNumber() || schema.getAsBigDecimal().intValueExact() != 1) throw new IllegalArgumentException("Unsupported deck schema");
             String hero = reference(json.get("hero"));
@@ -55,9 +56,16 @@ public final class MinecraftBattleDecks {
             for (JsonElement entry : entries) {
                 String card = reference(entry);
                 content.card(card);
+                if(!content.card(card).collectible())throw new IllegalArgumentException("Non-collectible card in deck: "+card);
                 cards.add(card);
             }
-            return new Deck(hero, cards);
+            Integer value=null;
+            if(json.has("value")){
+                var raw=json.get("value");
+                if(!raw.isJsonPrimitive()||!raw.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Deck value must be an integer 1..100");
+                value=raw.getAsBigDecimal().intValueExact();
+            }
+            return new Deck(hero, cards,value);
         } catch (RuntimeException failure) { throw new IllegalArgumentException(file + ": " + failure.getMessage(), failure); }
     }
     private static String reference(JsonElement value) {

@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Лечение",
-  "description": "Восстановите выбранной цели 6 здоровья.",
+  "description": "Выбранная цель получает лечение 4.",
   "cost": 2,
   "attack": 0,
   "max_health": 0,
@@ -15,9 +15,13 @@
   },
   "data": {
     "catalog:effect": "heal",
-    "catalog:amount": 6,
+    "catalog:amount": 4,
     "catalog:side": "any",
-    "catalog:target_type": "character"
+    "catalog:target_type": "character",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:apple"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

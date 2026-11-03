@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Хрономантия",
-  "description": "Поменяйте добор и сброс местами. Максимальная и текущая энергия становятся 10; предел при необходимости повышается до 10.",
+  "description": "Поменяйте стопки добора и сброса местами. Текущая и максимальная энергия становятся 10",
   "cost": 9,
   "attack": 0,
   "max_health": 0,
@@ -14,7 +14,11 @@
   },
   "data": {
     "catalog:effect": "chronomancy",
-    "catalog:amount": 0
+    "catalog:amount": 0,
+    "tobattle:appearance": {
+      "frame": "legendary",
+      "item": "minecraft:clock"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

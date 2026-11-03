@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Вызов врагам",
-  "description": "До двух случайных врагов атакуют вашего героя. +4 решимости за каждую состоявшуюся атаку.",
+  "description": "До начала вашего следующего хода ваш герой получает 5 брони и провокацию.",
   "cost": 2,
   "attack": 0,
   "max_health": 0,
@@ -16,6 +16,12 @@
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:goat_horn"
     }
   }
 }

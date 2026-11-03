@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "building",
+  "name": "Башня маглов",
+  "description": "В начале вашего хода уменьшает стоимость {1} случайной карты чар в руке на 1",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 5,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "turn_start": "tobattle_catalog:mage_tower"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:amethyst_block"
+    }
+  },
+  "tags": [],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

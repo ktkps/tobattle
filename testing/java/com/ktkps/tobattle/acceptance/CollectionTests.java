@@ -1,0 +1,319 @@
+package com.ktkps.tobattle.acceptance;
+
+import com.ktkps.tobattle.collection.*;
+import com.ktkps.tobattle.core.BoardGeometry.Pose;
+import java.util.*;
+import static com.ktkps.tobattle.acceptance.Checks.*;
+
+public final class CollectionTests {
+    public static void main(String[] args) throws Exception {
+        Checks checks = new Checks(); run(checks); checks.finish(java.nio.file.Path.of(args[0]));
+    }
+    private static final Pose ORIGIN = new Pose(0, 0, 0);
+    private static DeckRules rules() {
+        Map<String, DeckRules.Card> cards = new HashMap<>();
+        for (int i = 0; i < 30; i++) cards.put("test:c" + i, new DeckRules.Card(false));
+        cards.put("test:legend", new DeckRules.Card(true));
+        return new DeckRules(cards);
+    }
+    private static List<String> legal(int size) {
+        List<String> cards = new ArrayList<>();
+        for (int i = 0; i < size; i++) cards.add("test:c" + i / 4);
+        return cards;
+    }
+    private static CardCollection.Pile pile(List<String> definitions) {
+        return new CardCollection.Pile(UUID.randomUUID(), definitions.stream()
+                .map(id -> new CardCollection.Copy(UUID.randomUUID(), id)).toList(), "Deck", ORIGIN);
+    }
+    static void run(Checks checks) {
+        checks.run("item displays: atomic public catalog, Unicode and replay",()->{
+            var entries=new ArrayList<com.ktkps.tobattle.network.CardDisplayNetwork.Entry>();
+            var stats=new com.ktkps.tobattle.core.Battle.Stats(com.ktkps.tobattle.core.CardDefinition.Type.CREATURE,2,3,3,0,false,false,0,false,false);
+            for(int i=0;i<100;i++)entries.add(new com.ktkps.tobattle.network.CardDisplayNetwork.Entry("test:c"+i,new com.ktkps.tobattle.network.CollectionProtocol.Display(new com.ktkps.tobattle.core.Battle.Face("Card😀"+i,"Описание😀".repeat(50),2),stats)));
+            var packets=com.ktkps.tobattle.network.CardDisplayNetwork.packets(entries);check(packets.size()>1,"Faces did not fragment");
+            var assembly=new com.ktkps.tobattle.network.CardDisplayNetwork.Assembly();
+            for(int i=0;i<packets.size()-1;i++)check(assembly.accept(packets.get(i),i).isEmpty(),"Published incomplete faces");
+            var catalog=assembly.accept(packets.getLast(),packets.size()).orElseThrow();equal(100,catalog.size());equal(entries.getFirst(),catalog.get("test:c0"));
+            for(var packet:packets){check(assembly.accept(packet,100).isEmpty(),"Catalog replayed");equal(packet.json(),new String(packet.json().getBytes(java.nio.charset.StandardCharsets.UTF_8),java.nio.charset.StandardCharsets.UTF_8));}
+            var transfer=UUID.randomUUID();assembly.clear();
+            assembly.accept(new com.ktkps.tobattle.network.CardDisplayNetwork.Part(transfer,0,2,"["),0);
+            check(assembly.accept(new com.ktkps.tobattle.network.CardDisplayNetwork.Part(transfer,1,2,"]"),30001).isEmpty(),"Expired faces published");
+            rejects(()->assembly.accept(new com.ktkps.tobattle.network.CardDisplayNetwork.Part(UUID.randomUUID(),0,1,"[{}]"),30002),"");
+        });
+        checks.run("collection grip: frame pointer continues after secondary-button release", () -> {
+            for(int initialSize:List.of(1,20)){
+                var collection=new CardCollection(rules());var source=pile(legal(initialSize));var target=pile(legal(2));collection.insert(source);collection.insert(target);
+                collection.move(source.id(),new Pose(-20,0,0));collection.move(target.id(),new Pose(20,0,0));
+                List<com.ktkps.tobattle.network.CollectionProtocol.Command> commands=new ArrayList<>();
+                var client=new com.ktkps.tobattle.client.collection.ClientCollection(commands::add);
+                client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(UUID.randomUUID(),null,true,"","",collection.snapshot(),Map.of(),Map.of()));
+                var input=new com.ktkps.tobattle.client.collection.TabletopInteraction(client);input.resize(640,360);input.tick(0);
+                double sx=input.x(new Pose(-20,0,0)),tx=input.x(new Pose(20,0,0)),y=input.y(ORIGIN);
+                input.press(sx,y,0,10_000_000);if(initialSize>1)input.tick(310_000_000,sx,y);
+                input.tick(320_000_000,tx,y);input.press(tx,y,1,330_000_000);input.release(tx,y,1,340_000_000);
+                equal(initialSize+1,input.held().size());var heldBody=client.body(input.held().getLast());
+                // No mouseDragged callback follows: this is Minecraft's secondary-click regression.
+                input.tick(350_000_000,tx+38,y+24);
+                check(Math.abs(input.x(heldBody.pose())-(tx+38))<.001,"Held pile stopped following pointer after right click");
+                check(Math.abs(input.y(heldBody.pose())-(y+24))<.001,"Held pile stopped following pointer vertically");
+                equal(0,commands.size());input.release(tx+38,y+24,0,360_000_000);equal(1,commands.size());
+            }
+        });
+        checks.run("shared Alt inspection: pinned identity, dismissal, scrolling and release", () -> {
+            var inspection=new com.ktkps.tobattle.client.InspectionGesture<UUID>();UUID first=UUID.randomUUID(),second=UUID.randomUUID();
+            Set<UUID> visible=new HashSet<>(List.of(first,second));
+            inspection.update(true,true,first,visible::contains);equal(first,inspection.selected());
+            inspection.update(true,true,second,visible::contains);equal(first,inspection.selected());
+            inspection.scroll(-10);check(inspection.scroll()>0,"Inspection did not scroll");
+            visible.remove(first);inspection.update(true,true,second,visible::contains);check(!inspection.active(),"Removed copy remains inspected");
+            inspection.update(true,true,second,visible::contains);check(!inspection.active(),"Inspection retargeted without releasing Alt");
+            inspection.update(false,true,null,visible::contains);inspection.update(true,true,second,visible::contains);equal(second,inspection.selected());
+            inspection.dismiss();inspection.update(true,true,second,visible::contains);check(!inspection.active(),"Escape dismissal did not persist");
+            inspection.update(false,true,null,visible::contains);equal(0f,inspection.scroll());
+        });
+        checks.run("legacy gesture: right-click pickup is one atomic drop and keeps the held visual", () -> {
+            var collection=new CardCollection(rules());var a=pile(legal(20));var b=pile(legal(2));collection.insert(a);collection.insert(b);
+            collection.move(a.id(),new Pose(-20,0,0));collection.move(b.id(),new Pose(20,0,0));collection.activate(a.id());
+            List<com.ktkps.tobattle.network.CollectionProtocol.Command> commands=new ArrayList<>();
+            var client=new com.ktkps.tobattle.client.collection.ClientCollection(commands::add);UUID session=UUID.randomUUID();
+            client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(session,null,true,"","",collection.snapshot(),Map.of(),Map.of()));
+            var input=new com.ktkps.tobattle.client.collection.TabletopInteraction(client);input.resize(640,360);input.tick(0);
+            double ax=input.x(new Pose(-20,0,0)),bx=input.x(new Pose(20,0,0)),y=input.y(ORIGIN);
+            var top=a.cards().getLast();var visual=client.body(top);
+            input.press(ax,y,0,0);input.move(ax+5,y,10_000_000);equal(1,input.held().size());
+            input.move(bx,y,20_000_000);input.press(bx,y,1,25_000_000);equal(2,input.held().size());
+            equal(b.cards().getLast(),input.held().getFirst());equal(top,input.held().getLast());
+            equal(0,commands.size());equal(20,collection.snapshot().piles().getFirst().cards().size());
+            input.release(ax-70,y+70,0,30_000_000);equal(1,commands.size());check(input.awaiting(),"Gesture disappeared before confirmation");
+            var command=commands.getFirst();collection.place(command.picks(),command.target(),command.slot(),command.pose(),command.inspect());
+            client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(session,command.request(),true,"","",collection.snapshot(),Map.of(),Map.of()));input.tick(40_000_000);
+            check(!input.gesturing(),"Confirmed gesture is still captured");check(visual==client.body(top),"Held copy was substituted");
+            equal(22,collection.snapshot().piles().stream().mapToInt(p->p.cards().size()).sum());equal(null,collection.snapshot().active());
+        });
+        checks.run("legacy gesture: hold threshold, dock, title click and inspector ribbon collapse", () -> {
+            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);
+            List<com.ktkps.tobattle.network.CollectionProtocol.Command> commands=new ArrayList<>();
+            var client=new com.ktkps.tobattle.client.collection.ClientCollection(commands::add);UUID session=UUID.randomUUID();
+            client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(session,null,true,"","",collection.snapshot(),Map.of(),Map.of()));
+            var input=new com.ktkps.tobattle.client.collection.TabletopInteraction(client);input.resize(640,360);input.tick(0);
+            double x=input.x(ORIGIN),y=input.y(ORIGIN);input.press(x,y,0,0);input.tick(299_000_000);check(!input.dragging(),"Whole pile captured too early");
+            input.tick(300_000_000);equal(20,input.held().size());var tray=input.inspector();
+            input.move(tray.x()+40,120,310_000_000);input.release(tray.x()+40,120,0,320_000_000);var command=commands.getFirst();
+            collection.place(command.picks(),command.target(),command.slot(),command.pose(),command.inspect());equal(deck.id(),collection.snapshot().inspected());
+            client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(session,command.request(),true,"","",collection.snapshot(),Map.of(),Map.of()));input.tick(330_000_000);
+            tray=input.inspector();input.press(tray.ribbonX()+20,tray.ribbonY()+8,0,340_000_000);
+            equal(com.ktkps.tobattle.client.collection.TabletopInteraction.Press.TITLE,input.release(tray.ribbonX()+20,tray.ribbonY()+8,0,350_000_000));equal(1,commands.size());
+            input.press(tray.ribbonX()+20,tray.ribbonY()+8,0,360_000_000);input.move(x,y,370_000_000);equal(20,input.held().size());
+            input.release(x,y,0,380_000_000);var collapse=commands.getLast();collection.place(collapse.picks(),collapse.target(),collapse.slot(),collapse.pose(),collapse.inspect());
+            equal(null,collection.snapshot().inspected());equal(deck.id(),collection.snapshot().piles().getFirst().id());
+        });
+        checks.run("legacy drop: indexed reorder and multi-source refusal conserve every owned copy", () -> {
+            var collection=new CardCollection(rules());var deck=pile(legal(20));var other=pile(legal(4));collection.insert(deck);collection.insert(other);
+            collection.place(List.of(new CardCollection.Pick(deck.id(),null)),deck.id(),-1,ORIGIN,true);
+            var top=deck.cards().getLast();collection.place(List.of(new CardCollection.Pick(deck.id(),top.id())),deck.id(),2,ORIGIN,true);
+            equal(top,collection.snapshot().piles().stream().filter(p->p.id().equals(deck.id())).findFirst().orElseThrow().cards().get(2));equal(deck.id(),collection.snapshot().inspected());
+            var before=collection.snapshot();
+            rejects(()->collection.place(List.of(new CardCollection.Pick(deck.id(),top.id()),new CardCollection.Pick(other.id(),UUID.randomUUID())),deck.id(),0,ORIGIN,true),"Missing card");equal(before,collection.snapshot());
+            rejects(()->collection.place(List.of(new CardCollection.Pick(deck.id(),top.id()),new CardCollection.Pick(deck.id(),top.id())),deck.id(),0,ORIGIN,true),"Duplicate gesture");equal(before,collection.snapshot());
+            collection.place(List.of(new CardCollection.Pick(other.id(),null)),deck.id(),3,ORIGIN,true);
+            equal(other.cards(),collection.snapshot().piles().getFirst().cards().subList(3,7));equal(24,collection.snapshot().piles().getFirst().cards().size());
+        });
+        checks.run("collection inspector: persisted docking, legacy cascade and singleton reconciliation", () -> {
+            var collection = new CardCollection(rules()); var inspected = pile(legal(20)); var other = pile(legal(24));
+            collection.insert(inspected); collection.insert(other); equal(null, collection.snapshot().inspected());
+            collection.place(List.of(new CardCollection.Pick(inspected.id(), null)), inspected.id(), -1, ORIGIN, true);
+            equal(inspected.id(), collection.snapshot().inspected());
+            equal(collection.snapshot(), CollectionStorage.read(CollectionStorage.write(collection.snapshot()), rules()).snapshot());
+            for (int count : List.of(2,20,100)) for (int height : List.of(180,240,360,720)) {
+                var tray = new com.ktkps.tobattle.client.collection.TabletopInspector(280,8,88,height-8,count);
+                check(tray.cardY(count-1)+100 <= tray.bottom()-6+.001, "Cascade outside tray");
+                equal(0,tray.cardAt(tray.cardX()+2,tray.cardsTop()+tray.step()/2));
+                equal(count-1,tray.cardAt(tray.cardX()+2,tray.cardY(count-1)+99));
+                equal(count,tray.insertAt(tray.bottom()));
+            }
+            collection.place(List.of(new CardCollection.Pick(other.id(),null)),other.id(),-1,new Pose(-20,0,0),true);
+            equal(other.id(),collection.snapshot().inspected());
+            equal(new Pose(-20,0,0),collection.snapshot().piles().stream().filter(p->p.id().equals(inspected.id())).findFirst().orElseThrow().pose());
+            collection.move(other.id(),ORIGIN);equal(null,collection.snapshot().inspected());
+        });
+        checks.run("collection: deck size and rarity boundaries", () -> {
+            DeckRules rules = rules();
+            check(!rules.validate(legal(19)).valid(), "19 must fail");
+            check(rules.validate(legal(20)).valid(), "20 must pass");
+            check(rules.validate(legal(100)).valid(), "100 must pass");
+            check(!rules.validate(legal(101)).valid(), "101 must fail");
+            var cards = new ArrayList<>(legal(20)); cards.add("test:c0");
+            check(!rules.validate(cards).valid(), "Fifth ordinary copy must fail");
+            cards = new ArrayList<>(legal(20)); cards.add("test:legend");
+            check(rules.validate(cards).valid(), "One legendary must pass"); cards.add("test:legend");
+            check(!rules.validate(cards).valid(), "Second legendary must fail");
+            cards = new ArrayList<>(legal(20)); cards.add("test:unknown");
+            check(!rules.validate(cards).valid(), "Unknown definition must fail");
+        });
+        checks.run("collection: transfer preserves copy identity and deactivates invalid deck", () -> {
+            var collection = new CardCollection(rules()); var pile = pile(legal(20)); collection.insert(pile);
+            check(collection.activate(pile.id()), "Activation failed");
+            var copy = pile.cards().getFirst(); UUID destination = UUID.randomUUID();
+            collection.transfer(pile.id(), copy.id(), destination, ORIGIN);
+            equal(null, collection.snapshot().active());
+            equal(copy, collection.snapshot().piles().stream().filter(p -> p.id().equals(destination)).findFirst().orElseThrow().cards().getFirst());
+            collection.merge(destination, pile.id());
+            equal(20, collection.snapshot().piles().getFirst().cards().size());
+            equal(null, collection.snapshot().active());
+            check(collection.activate(pile.id()), "Explicit reactivation failed");
+            var restored = CardCollection.restore(rules(), collection.snapshot()); equal(collection.snapshot(), restored.snapshot());
+        });
+        checks.run("collection: refused operations are atomic and cannot duplicate copies", () -> {
+            var collection = new CardCollection(rules()); var pile = pile(legal(20)); collection.insert(pile);
+            var before = collection.snapshot();
+            var repeated = Collections.nCopies(20, pile.cards().getFirst().id());
+            rejects(() -> collection.reorder(pile.id(), repeated), "exactly once");
+            equal(before, collection.snapshot());
+            rejects(() -> collection.insert(new CardCollection.Pile(UUID.randomUUID(), pile.cards(), "Copy", ORIGIN)), "Duplicate card");
+            equal(before, collection.snapshot());
+            rejects(() -> collection.transfer(pile.id(), UUID.randomUUID(), UUID.randomUUID(), ORIGIN), "Missing card");
+            equal(before, collection.snapshot());
+        });
+        checks.run("collection: active target becomes invalid after merging fifth copy", () -> {
+            var collection = new CardCollection(rules()); var deck = pile(legal(20)); var extra = pile(List.of("test:c0"));
+            collection.insert(deck); collection.insert(extra); collection.activate(deck.id());
+            collection.merge(extra.id(), deck.id()); equal(null, collection.snapshot().active());
+            check(!collection.activate(deck.id()), "Invalid deck activated");
+        });
+        checks.run("collection: finish belongs to one copy and preserves deck eligibility", () -> {
+            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);collection.activate(deck.id());
+            var copy=deck.cards().getFirst();var other=deck.cards().get(1);long before=collection.snapshot().revision();
+            collection.finish(deck.id(),copy.id(),com.ktkps.tobattle.core.CardFinish.HOLO_WAVES.id());
+            var next=collection.snapshot();equal(copy.id(),next.piles().getFirst().cards().getFirst().id());
+            equal(com.ktkps.tobattle.core.CardFinish.HOLO_WAVES.id(),next.piles().getFirst().cards().getFirst().finish());
+            equal(other,next.piles().getFirst().cards().get(1));equal(deck.id(),next.active());check(next.revision()>before,"Finish did not advance revision");
+            collection.finish(deck.id(),copy.id(),com.ktkps.tobattle.core.CardFinish.STANDARD.id());equal(copy,collection.snapshot().piles().getFirst().cards().getFirst());
+            var snapshot=collection.snapshot();rejects(()->collection.finish(deck.id(),UUID.randomUUID(),"holo_waves"),"Missing card");equal(snapshot,collection.snapshot());
+            rejects(()->collection.finish(deck.id(),copy.id(),"invalid"),"Unknown card finish");equal(snapshot,collection.snapshot());
+        });
+        checks.run("collection: export inspector copy preserves identity and invalidates active deck", () -> {
+            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);collection.activate(deck.id());
+            var copy=deck.cards().get(3);var extracted=collection.remove(deck.id(),copy.id());
+            equal(List.of(copy),extracted.cards());check(!deck.id().equals(extracted.id()),"Split reused occupied pile identity");
+            equal(19,collection.snapshot().piles().getFirst().cards().size());equal(null,collection.snapshot().active());
+            check(collection.snapshot().piles().getFirst().cards().stream().noneMatch(c->c.id().equals(copy.id())),"Export duplicated copy");
+            var before=collection.snapshot();rejects(()->collection.remove(deck.id(),copy.id()),"Missing card");equal(before,collection.snapshot());
+            collection.insert(extracted);equal(20,collection.snapshot().piles().stream().mapToInt(p->p.cards().size()).sum());
+            equal(extracted,collection.remove(extracted.id(),copy.id()));
+        });
+        checks.run("mob assignment: temperament health and damage order species strength", () -> {
+            double peaceful=MobDeckSelection.strength(MobDeckSelection.Temperament.PEACEFUL,20,4);
+            double neutral=MobDeckSelection.strength(MobDeckSelection.Temperament.NEUTRAL,20,4);
+            double hostile=MobDeckSelection.strength(MobDeckSelection.Temperament.HOSTILE,20,4);
+            check(peaceful<neutral&&neutral<hostile,"Temperament does not order equal attributes");
+            check(MobDeckSelection.strength(MobDeckSelection.Temperament.HOSTILE,40,4)>hostile,"Health does not increase strength");
+            check(MobDeckSelection.strength(MobDeckSelection.Temperament.HOSTILE,20,10)>hostile,"Damage does not increase strength");
+            equal(100.0,MobDeckSelection.strength(MobDeckSelection.Temperament.HOSTILE,10000,1000));
+            rejects(()->MobDeckSelection.strength(MobDeckSelection.Temperament.PEACEFUL,Double.NaN,0),"Invalid base");
+        });
+        checks.run("mob assignment: proximity biases weak and strong species without excluding extremes", () -> {
+            var decks=List.of(new MobDeckSelection.Candidate("test:low",15),new MobDeckSelection.Candidate("test:high",85));
+            int lowForWeak=0,lowForStrong=0;
+            for(int i=0;i<1000;i++){
+                double sample=(i+.5)/1000;
+                if(MobDeckSelection.choose(15,decks,sample).orElseThrow().equals("test:low"))lowForWeak++;
+                if(MobDeckSelection.choose(85,decks,sample).orElseThrow().equals("test:low"))lowForStrong++;
+            }
+            check(lowForWeak>950&&lowForStrong<50,"Assignment does not follow species strength");
+            check(MobDeckSelection.weight(15,85)>0,"Distant decks became impossible");
+            equal(MobDeckSelection.choose(50,decks,.2),MobDeckSelection.choose(50,List.of(decks.getLast(),decks.getFirst()),.2));
+            check(MobDeckSelection.choose(50,List.of(),.5).isEmpty(),"Empty catalog produced a deck");
+        });
+        checks.run("mob collections: exclusive editors and atomic switches", () -> {
+            var editors=new com.ktkps.tobattle.server.CollectionEditors();
+            var content=new com.ktkps.tobattle.content.CollectionContent(new com.ktkps.tobattle.core.BattleContent(Map.of(),Map.of()),rules());
+            UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+            var first=editors.open(a,true,"minecraft:zombie",content).orElseThrow();
+            check(editors.open(b,true,"minecraft:zombie",content).isEmpty(),"Second editor acquired occupied type");
+            var second=editors.open(b,true,"minecraft:skeleton",content).orElseThrow();
+            check(editors.open(a,true,"minecraft:skeleton",content).isEmpty(),"Busy switch succeeded");
+            equal(first,editors.get(a));equal(second,editors.get(b));
+            var reopened=editors.open(a,true,"minecraft:zombie",content).orElseThrow();
+            check(!editors.close(a,first.id()),"Stale close released current editor");equal(reopened,editors.owner("minecraft:zombie"));
+            check(editors.close(a,reopened.id()),"Owner could not close");
+            check(editors.open(b,true,"minecraft:zombie",content).isPresent(),"Released type remains busy");
+            equal(null,editors.owner("minecraft:skeleton"));editors.clear();equal(List.of(),editors.all());
+        });
+        checks.run("mob collections: personal switch and reload preserve lock ownership", () -> {
+            var editors=new com.ktkps.tobattle.server.CollectionEditors();
+            var content=new com.ktkps.tobattle.content.CollectionContent(new com.ktkps.tobattle.core.BattleContent(Map.of(),Map.of()),rules());
+            UUID a=UUID.randomUUID(),b=UUID.randomUUID();var initial=editors.open(a,true,"minecraft:zombie",content).orElseThrow();
+            editors.refresh(a,content);equal(initial.id(),editors.get(a).id());equal(a,editors.owner("minecraft:zombie").editor());
+            editors.open(a,false,"",content).orElseThrow();equal(null,editors.owner("minecraft:zombie"));
+            editors.open(b,true,"minecraft:zombie",content).orElseThrow();
+            editors.release(a);equal(b,editors.owner("minecraft:zombie").editor());editors.release(b);equal(null,editors.owner("minecraft:zombie"));
+        });
+        checks.run("collection client: closing old screen does not close a new session", () -> {
+            List<com.ktkps.tobattle.network.CollectionProtocol.Command> commands=new ArrayList<>();
+            var client=new com.ktkps.tobattle.client.collection.ClientCollection(commands::add);
+            UUID old=UUID.randomUUID(),current=UUID.randomUUID();
+            client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(old,null,true,"","minecraft:zombie",MobCollection.EMPTY.table(),Map.of(),Map.of()));
+            client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(current,null,true,"","minecraft:skeleton",MobCollection.EMPTY.table(),Map.of(),Map.of()));
+            client.close(old);equal(current,client.update().session());equal(0,commands.size());
+            client.close(current);equal(null,client.update());equal(1,commands.size());equal(current,commands.getFirst().session());
+        });
+        checks.run("mob collections: missing hero clears activation without automatic reassignment", () -> {
+            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);collection.activate(deck.id());
+            var workspace=new MobCollection(collection.snapshot(),Map.of());
+            var content=new com.ktkps.tobattle.core.BattleContent(Map.of(),Map.of());
+            var next=workspace.revalidate(rules(),content);equal(null,next.table().active());
+            check(next.table().revision()>workspace.table().revision(),"Invalidation did not advance revision");
+            equal(next,next.revalidate(rules(),content));
+            equal(Map.of(),MobCollection.edited(next.table(),next,content).heroes());
+        });
+        checks.run("collection persistence: identity layout and activation", () -> {
+            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);
+            collection.move(deck.id(),new Pose(54,-12,37));collection.rename(deck.id(),"Моя колода");collection.activate(deck.id());
+            equal(collection.snapshot(),CollectionStorage.read(CollectionStorage.write(collection.snapshot()),rules()).snapshot());
+        });
+        checks.run("collection: reload invalidates activation and duplicate restored copies are rejected", () -> {
+            var collection = new CardCollection(rules()); var deck = pile(legal(20)); collection.insert(deck); collection.activate(deck.id());
+            var changed = new DeckRules(Map.of()); collection.updateRules(changed);
+            equal(null, collection.snapshot().active());
+            var duplicate = new CardCollection.Pile(UUID.randomUUID(), deck.cards(), "Duplicate", ORIGIN);
+            rejects(() -> CardCollection.restore(rules(), new CardCollection.Snapshot(0, List.of(deck, duplicate), null)), "Duplicate card");
+        });
+        checks.run("collection wire: UTF-8 faces and UUID keys round trip without executable content", () -> {
+            var deck = pile(legal(20)); var collection = new CardCollection(rules()); collection.insert(deck);
+            var update = new com.ktkps.tobattle.network.CollectionProtocol.Update(UUID.randomUUID(), null, true, "Сохранено", "minecraft:zombie", collection.snapshot(), Map.of(deck.id(), collection.eligibility(deck.id())), Map.of(),List.of(new com.ktkps.tobattle.network.CollectionProtocol.MobType("minecraft:zombie","entity.minecraft.zombie")),true,false,Map.of("test:starter",20));
+            var json = com.ktkps.tobattle.network.CollectionNetwork.JSON.toJson(update);
+            equal(update, com.ktkps.tobattle.network.CollectionNetwork.JSON.fromJson(json, com.ktkps.tobattle.network.CollectionProtocol.Update.class));
+            var command = new com.ktkps.tobattle.network.CollectionProtocol.Command(update.session(), UUID.randomUUID(), 2, com.ktkps.tobattle.network.CollectionProtocol.Action.DROP,
+                    deck.id(), UUID.randomUUID(), deck.cards().getFirst().id(), new Pose(12, -8, 32), "", -1, List.of(new CardCollection.Pick(deck.id(), deck.cards().getFirst().id())), false);
+            var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            try {
+                com.ktkps.tobattle.network.CollectionNetwork.Input.CODEC.encode(buffer, new com.ktkps.tobattle.network.CollectionNetwork.Input(command));
+                equal(command, com.ktkps.tobattle.network.CollectionNetwork.Input.CODEC.decode(buffer).value()); equal(0, buffer.readableBytes());
+            } finally { buffer.release(); }
+            String text = "a".repeat(23_999) + "🐉" + "b".repeat(25_000);
+            StringBuilder assembled = new StringBuilder();
+            var parts = com.ktkps.tobattle.network.CollectionNetwork.fragments(text); UUID transfer = UUID.randomUUID();
+            for (int index = 0; index < parts.size(); index++) {
+                var bytes = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+                try {
+                    com.ktkps.tobattle.network.CollectionNetwork.Part.CODEC.encode(bytes, new com.ktkps.tobattle.network.CollectionNetwork.Part(transfer, index, parts.size(), parts.get(index)));
+                    assembled.append(com.ktkps.tobattle.network.CollectionNetwork.Part.CODEC.decode(bytes).text());
+                } finally { bytes.release(); }
+            }
+            equal(text, assembled.toString());
+        });
+        checks.run("collection client: same visual copy survives split, merge and rejected movement", () -> {
+            var collection = new CardCollection(rules()); var deck = pile(legal(20)); collection.insert(deck);
+            var client = new com.ktkps.tobattle.client.collection.ClientCollection(); UUID session = UUID.randomUUID();
+            java.util.function.Consumer<Boolean> publish = accepted -> client.accept(new com.ktkps.tobattle.network.CollectionProtocol.Update(session, null, accepted, "", "", collection.snapshot(), Map.of(), Map.of()));
+            publish.accept(true); var copy = deck.cards().getFirst(); var visual = client.body(copy);
+            UUID target = UUID.randomUUID(); collection.transfer(deck.id(), copy.id(), target, new Pose(20, 10, 0)); publish.accept(true);
+            check(visual == client.body(copy), "Split replaced visual identity"); equal(new Pose(20, 10, 0), visual.pose());
+            collection.merge(target, deck.id()); publish.accept(true); check(visual == client.body(copy), "Merge replaced visual identity");
+            visual.place(new Pose(40, 40, 0)); visual.release(100, 0); publish.accept(false);
+            equal(deck.pose(), visual.pose()); check(!visual.flying, "Refused motion is still flying");
+            visual.release(80, 0); var end = com.ktkps.tobattle.scene.SceneMotion.advance(new com.ktkps.tobattle.scene.SceneMotion.State(deck.pose(), 80, 0, 0), 10, true).pose();
+            collection.move(deck.id(), end); publish.accept(true); client.tick(10); equal(end, visual.pose());
+        });
+    }
+}

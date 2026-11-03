@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Кровавый голем",
+  "description": "",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {},
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:iron_golem"
+    }
+  },
+  "uncollectible": true,
+  "tags": [
+    "tobattle:melee"
+  ]
+}

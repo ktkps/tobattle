@@ -14,7 +14,11 @@
   },
   "data": {
     "catalog:effect": "draw",
-    "catalog:amount": 2
+    "catalog:amount": 2,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:map"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

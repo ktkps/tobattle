@@ -16,10 +16,10 @@ public final class CardInspectionRenderer {
     private CardInspectionRenderer() {}
     public static void clear(){try{BattleBackdropRenderer.clear();}finally{FACE.clear();}}
     private record Block(List<FormattedCharSequence> title,List<FormattedCharSequence> text,int height) {}
-    private static List<Battle.Keyword> details(Battle.CardView card){
+    private static List<Battle.Keyword> details(Battle.Face face,Battle.Stats stats){
         List<Battle.Keyword> result=new ArrayList<>();
-        if(card.visibleStats()!=null){
-            result.add(switch(card.visibleStats().type()){
+        if(stats!=null){
+            result.add(switch(stats.type()){
                 case SPELL -> new Battle.Keyword("Чары","Карта с эффектом.");
                 case BUILDING -> new Battle.Keyword("Постройка","Занимает слот постройки и действует, пока стоит на столе.");
                 case HERO -> new Battle.Keyword("Герой","Если его здоровье закончится, бой проигран.");
@@ -28,27 +28,38 @@ public final class CardInspectionRenderer {
             });
         }
         boolean ranged=false;
-        for(var keyword:card.face().keywords()){
+        for(var keyword:face.keywords()){
             if(keyword.title().equalsIgnoreCase("Дальняя атака") || keyword.title().equalsIgnoreCase("Дальний тип атаки")){
                 if(!ranged)result.add(new Battle.Keyword("Дальний тип атаки",""));ranged=true;
             }else result.add(keyword);
         }
-        if(!ranged && card.visibleStats()!=null && card.visibleStats().rangedAttack())result.add(new Battle.Keyword("Дальний тип атаки",""));
+        if(!ranged && stats!=null && stats.rangedAttack())result.add(new Battle.Keyword("Дальний тип атаки",""));
         return result;
     }
     public static void render(GuiGraphics g,Font font,Battle.CardView card,String name,int width,int height,float scroll,float partialTick,java.util.UUID viewer){
         if(card==null || card.face()==null)return;
+        render(g,font,width,height,scroll,partialTick,details(card.face(),card.visibleStats()),
+                (local,light)->BattleCardRenderer.cardFace(local,font,card,name,viewer,light));
+    }
+    public static void render(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,int width,int height,float scroll,float partialTick){
+        if(face==null)return;
+        render(g,font,width,height,scroll,partialTick,details(face,stats),
+                (local,light)->BattleCardRenderer.face(local,font,face,stats,light));
+    }
+    private static void render(GuiGraphics g,Font font,int width,int height,float scroll,float partialTick,
+                               List<Battle.Keyword> details,java.util.function.BiConsumer<GuiGraphics,CardFoilRenderer.Light> paint){
         BattleBackdropRenderer.render(g,partialTick,1);
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1,1,1,1);
             g.pose().translate(0,0,1950);
             g.fill(0,0,width,height,0x75080C12);
-            var details=details(card);boolean hasKeywords=!details.isEmpty();
+            boolean hasKeywords=!details.isEmpty();
             float reserve=hasKeywords?Math.min(180,width*.24f)+24:18;
             float cw=Math.min((height-24)*144f/200,Math.max(48,width-2*reserve));
             float ch=cw*200/144,left=(width-cw)/2,top=(height-ch)/2;
-            int texture=FACE.render(g,144,200,local -> BattleCardRenderer.cardFace(local,font,card,name,viewer));
+            var foilLight=CardFoilRenderer.light(g,left,top,cw,ch);
+            int texture=FACE.render(g,144,200,local -> paint.accept(local,foilLight));
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
             RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RoundedArtQuad.draw(g,texture,left,top,cw,ch,0,0,1,1,0);

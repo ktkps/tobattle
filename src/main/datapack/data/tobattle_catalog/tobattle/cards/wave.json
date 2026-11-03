@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Магическая волна",
-  "description": "Все враги одновременно получают 6 магического урона.",
+  "description": "Наносит всем врагам 4 урона.",
   "cost": 7,
   "attack": 0,
   "max_health": 0,
@@ -14,7 +14,11 @@
   },
   "data": {
     "catalog:effect": "all_damage",
-    "catalog:amount": 6
+    "catalog:amount": 4,
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:wind_charge"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

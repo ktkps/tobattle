@@ -66,7 +66,7 @@ public final class StandardDatapack {
             }
             if (required < 0) throw new IOException("Bundled datapack has no pack.mcmeta");
         }
-        Path directory = FMLPaths.CONFIGDIR.get().resolve("tobattle/datapacks");
+        Path directory = FMLPaths.GAMEDIR.get().resolve("tobattle_addons");
         Files.createDirectories(directory);
         Path target = directory.resolve("tobattle-standard.zip");
         boolean exists = Files.exists(target, LinkOption.NOFOLLOW_LINKS);

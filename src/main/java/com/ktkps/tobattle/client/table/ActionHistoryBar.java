@@ -46,9 +46,7 @@ public final class ActionHistoryBar {
             fillRoundedRect(g, tx, ty, 24, 24, 4, 0xFF141922);
             g.flush();
             if (source != null && source.face() != null) {
-                var participant = source.visibleStats() != null && source.visibleStats().type() == CardDefinition.Type.HERO
-                        ? BattleCardArt.participant(source.controller()) : null;
-                BattleCardArt.thumbnail(g, source.face().art(), participant, tx, ty, 24, 4);
+                BattleCardArt.thumbnail(g, source.face().art(), null, tx, ty, 24, 4);
             } else if (source != null) BattleCardRenderer.backThumbnail(g, tx, ty, 24, 4);
             boolean hover=hovered!=null && hovered.id()==record.id();
             int border = hover ? 0xFFFFFFFF : record.actor().equals(scene.viewer()) ? 0xFF2ECC71 : 0xFFE04538;

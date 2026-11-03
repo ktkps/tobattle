@@ -339,6 +339,7 @@ final class BattleExecution {
         if (admitted != destination) { destination = admitted; cause = "HAND_OVERFLOW"; if (!kinds.contains(BattleSignal.Kind.CARD_DESTROYED.key())) kinds.add(BattleSignal.Kind.CARD_DESTROYED.key()); }
         Map<String, List<BattleTriggers.Candidate>> before = new java.util.LinkedHashMap<>();
         for (String kind : kinds) before.put(kind, triggers.capture(kind, state.players.keySet()));
+        if(destination!=Battle.Zone.PLAY_AREA)card.playedDisplayCost=null;
         cards.zones.place(card, destination);
         projectCard(card, cause);
         if (from != destination) modifiers.resetSource(card.id, false);
@@ -431,9 +432,12 @@ final class BattleExecution {
             e.schedule(after -> complete.accept(new CardResult(Outcome.APPLIED, id, "")));
             e.resolvePlay(current, pose, targets, price, free);
         });
+        schedule(e -> e.publish(e.fact(BattleSignal.Kind.CARD_PAID.key(), e.card(id), origin, origin, "PAYMENT", 0,
+                Map.of("paid", price, "payment", free ? "free" : "normal"))));
         changeResource(card.controller, Resource.ENERGY, null, Operation.ADD, -price);
     }
     private void resolvePlay(Card card, BoardGeometry.Pose pose, List<BattleChoices.Candidate> targets, int price, boolean free) {
+        card.playedDisplayCost=price;
         inAction(BattleChange.ActionKind.PLAY, card.id, 0, () -> resolvePlayBody(card, pose, targets, price, free));
     }
     private void resolvePlayBody(Card card, BoardGeometry.Pose pose, List<BattleChoices.Candidate> targets, int price, boolean free) {
@@ -562,8 +566,7 @@ final class BattleExecution {
                 var parentRegistration = state.triggers.registrations.get(frame.registration());
                 if (guard == 0 && target == source && subscription.cardBound() && parentRegistration != null) guard = parentRegistration.guard();
                 if (guard != 0) {
-                    var grant = state.modifiers.get(guard);
-                    if (grant == null || grant.target() != target) return 0;
+                    if (!modifiers.canGuard(guard,target,source,subscription.cardBound())) return 0;
                 }
                 long program = target == source ? frame.program() : state.programs.instance(target, recipient.form, content.programs().get(frame.resource()), runtime, work,
                         "grant/" + source + "/" + frame.program() + "/" + subscription.scope() + "/" + guard).id();
@@ -598,6 +601,10 @@ final class BattleExecution {
             @Override public ModifierResult modifyCard(long target, Property property, Operation operation, Object value, Term duration, boolean retain) {
                 requireRunning(); var result = modifiers.add(source, target, property, operation, value, duration, retain); settle(); return result;
             }
+            @Override public ModifierResult provideModifiers(String program, Map<String,Object> parameters, Access access, Term duration) {
+                requireRunning(); var data = new java.util.LinkedHashMap<>(frame.parameters()); data.putAll(parameters);
+                var result = modifiers.provide(source,frame.form(),actor,program,data,access,duration); settle(); return result;
+            }
             @Override public boolean removeModifier(long modifier) {
                 requireRunning(); boolean removed = modifiers.remove(modifier); if (removed) settle(); return removed;
             }
@@ -610,8 +617,17 @@ final class BattleExecution {
                 requireRunning(); if (content.card(definition).type() != Type.CREATURE) throw new IllegalArgumentException("Summon requires creature definition");
                 var result = cards.create(definition, actor, Battle.Zone.PLAY_AREA, false); return result.outcome() == Outcome.APPLIED ? result.card() : 0;
             }
-            @Override public CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top) { requireRunning(); return cards.create(definition, controller, zone, top); }
+            @Override public CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top, InitialCharacteristics initial) { requireRunning(); return cards.create(definition, controller, zone, top, initial); }
             @Override public CardResult copyCard(long target, UUID controller, Battle.Zone zone, boolean top) { requireRunning(); return cards.copy(target, controller, zone, top); }
+            @Override public boolean copyAppearance(long target, long original, String namePrefix) {
+                requireRunning(); var from=card(original); var to=card(target);
+                if(!from.faceVisibleTo(actor) || to.zone==Battle.Zone.VOID)return false;
+                var face=Battle.cardView(state,from,actor).face();
+                String name=namePrefix+face.name();
+                if(name.length()>128)throw new IllegalArgumentException("Copied name too long");
+                to.presentation=new Battle.Face(name,to.definition.description(),to.cost,face.art());
+                projectCard(to,"APPEARANCE");return true;
+            }
             @Override public CardResult moveCard(long target, Battle.Zone zone, boolean top) { requireRunning(); return cards.move(target, zone, top, "MOVE"); }
             @Override public CardResult returnCard(long target, boolean preserveEffects) { requireRunning(); return cards.returned(target, preserveEffects); }
             @Override public CardResult discardCard(long target) { requireRunning(); return discard(target); }
@@ -837,6 +853,7 @@ final class BattleExecution {
             if (!Set.of("add", "set").contains(change.kind())) throw new IllegalArgumentException("Direct health needs ADD/SET");
             boolean eligible = card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == Type.HERO || card.type() == Type.CREATURE || card.type()==Type.BUILDING);
             int next = eligible ? Math.min(card.maximumHealth, change.kind().equals("add") ? Math.addExact(card.health, change.amount()) : change.amount()) : card.health;
+            if(eligible&&card.minimumHealth>0)next=Math.max(card.minimumHealth,next);
             results.add(new HealthResult(card.id, Math.subtractExact(next, card.health), card.health, next,
                     eligible ? Outcome.APPLIED : Outcome.SKIPPED, "health", card.id, change.amount()));
         }
@@ -876,6 +893,7 @@ final class BattleExecution {
             var intent = plan.intent(); var victim = card(intent.target()); int before = health.getOrDefault(victim.id, victim.health), after = before;
             if (plan.outcome() == Outcome.APPLIED) {
                 after = intent.kind().equals("damage") ? Math.subtractExact(before, intent.amount()) : (int) Math.min(victim.maximumHealth, (long) before + intent.amount());
+                if(victim.minimumHealth>0)after=Math.max(victim.minimumHealth,after);
                 health.put(victim.id, after);
             }
             int amount = plan.outcome() != Outcome.APPLIED ? 0 : intent.kind().equals("damage") ? Math.subtractExact(before, after) : Math.subtractExact(after, before);
@@ -899,7 +917,7 @@ final class BattleExecution {
             change(intent.kind().equals("damage") ? DAMAGE_APPLIED : HEALTH_RESTORED, victim.id, intent.source(), group,
                     new BattleChange.Health(result.before(), result.after(), result.amount()), cause);
             facts.add(fact((intent.kind().equals("damage") ? BattleSignal.Kind.DAMAGE_RESOLVED : BattleSignal.Kind.HEALING_RESOLVED).key(), victim, null, null, cause, group,
-                    Map.of("amount", result.amount(), "requested", result.requested(), "resolved", intent.amount(), "before", result.before(), "after", result.after(),
+                    Map.of("amount", result.amount(), "absorbed",plan.absorbed(), "received", Math.addExact(intent.amount(),plan.absorbed()), "requested", result.requested(), "resolved", intent.amount(), "before", result.before(), "after", result.after(),
                             "intent", new ProgramData.Reference(id, ProgramData.Kind.INTENT, Long.toString(intent.id())), "data", intent.data()),
                     state.players.keySet(), snapshots(victim), intent.source(), intent.actor()));
         }
@@ -988,6 +1006,7 @@ final class BattleExecution {
     }
     void finish(UUID winner, boolean draw, String reason) {
         if (finished()) return;
+        state.endingReason=reason;
         state.winner = winner;
         state.draw = draw;
         state.stage = Battle.Stage.FINISHED;

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Мерзляк",
+  "description": "Test fixture: grant +3 spell damage.",
+  "cost": 7,
+  "attack": 6,
+  "max_health": 12,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "empower_hand",
+    "catalog:amount": 3
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

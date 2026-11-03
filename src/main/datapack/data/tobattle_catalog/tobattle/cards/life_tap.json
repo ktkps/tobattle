@@ -3,8 +3,8 @@
   "api": 2,
   "type": "spell",
   "name": "Жизнеотвод",
-  "description": "Все существа и герои теряют 1 здоровье напрямую. За каждую затронутую цель случайные чары в руке стоимостью >0 дешевеют на 1.",
-  "cost": 4,
+  "description": "До конца хода уменьшает стоимость чар в руке в 2 раза. За каждую энергию, потраченную на чары, вы получаете -1 к здоровью.",
+  "cost": 2,
   "attack": 0,
   "max_health": 0,
   "durability": 0,
@@ -16,6 +16,12 @@
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ominous_bottle"
     }
   }
 }

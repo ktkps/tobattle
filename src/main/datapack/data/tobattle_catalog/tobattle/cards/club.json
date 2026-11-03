@@ -3,7 +3,7 @@
   "api": 2,
   "type": "creature",
   "name": "Наглый клубок",
-  "description": "Провокация.",
+  "description": "Провокация",
   "cost": 1,
   "attack": 1,
   "max_health": 1,
@@ -19,7 +19,11 @@
         "value": 1,
         "operation": "set"
       }
-    ]
+    ],
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:armadillo"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

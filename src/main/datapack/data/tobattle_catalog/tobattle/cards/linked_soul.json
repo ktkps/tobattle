@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Связанная душа",
+  "description": "Не может атаковать. Получает урон и наносит столько же оригиналу. Исчезает в начале следующего хода создателя.",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "enter_board": "tobattle_catalog:entry"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:vex"
+    },
+    "catalog:entry": [
+      {
+        "property": "attack_allowed",
+        "operation": "deny",
+        "value": true
+      }
+    ]
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "uncollectible": true
+}

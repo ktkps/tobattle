@@ -22,16 +22,16 @@ public interface EffectRuntime {
         public Context { resources = Map.copyOf(resources); objects = List.copyOf(objects); parameters = ProgramData.record(parameters); attributes = Map.copyOf(attributes); programState = ProgramData.record(programState); }
     }
     enum Resource { ENERGY, MAXIMUM_ENERGY, ENERGY_CAP, CREATURE_LIMIT, HAND_LIMIT, TOKEN }
-    enum Operation { ADD, SET, GRANT, DENY }
+    enum Operation { ADD, SET, GRANT, DENY, DIVIDE_CEILING }
     record Property(String name) {
-        public static final Property ATTACK = new Property("ATTACK"), HEALTH = new Property("HEALTH"), MAXIMUM_HEALTH = new Property("MAXIMUM_HEALTH"),
+        public static final Property ATTACK = new Property("ATTACK"), HEALTH = new Property("HEALTH"), MAXIMUM_HEALTH = new Property("MAXIMUM_HEALTH"), MINIMUM_HEALTH = new Property("MINIMUM_HEALTH"),
                 DURABILITY = new Property("DURABILITY"), ATTACK_ALLOWED = new Property("ATTACK_ALLOWED"), ENTRY_ATTACK_ALLOWED = new Property("ENTRY_ATTACK_ALLOWED"),
                 TARGET_PRIORITY = new Property("TARGET_PRIORITY"), COST = new Property("COST"), ATTACK_COUNT = new Property("ATTACK_COUNT"), CLEANUP_ALLOWED = new Property("CLEANUP_ALLOWED"),
                 RECEIVES_RETALIATION = new Property("RECEIVES_RETALIATION"), RETALIATION_ALLOWED=new Property("RETALIATION_ALLOWED"), DEPARTURE = new Property("DEPARTURE");
-        public Property { if(name.startsWith("tag/"))CardDefinition.requireId(name.substring(4));else if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "RECEIVES_RETALIATION", "RETALIATION_ALLOWED", "DEPARTURE", "ATTACK_COUNT", "CLEANUP_ALLOWED").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
+        public Property { if(name.startsWith("tag/"))CardDefinition.requireId(name.substring(4));else if (name.contains(":")) CardDefinition.requireId(name); else if (!Set.of("ATTACK", "HEALTH", "MAXIMUM_HEALTH", "MINIMUM_HEALTH", "DURABILITY", "ATTACK_ALLOWED", "ENTRY_ATTACK_ALLOWED", "TARGET_PRIORITY", "COST", "RECEIVES_RETALIATION", "RETALIATION_ALLOWED", "DEPARTURE", "ATTACK_COUNT", "CLEANUP_ALLOWED").contains(name)) throw new IllegalArgumentException("Unknown property: " + name); }
         public static Property parse(String name) { return name.contains(":") ? new Property(name) : switch (name.toLowerCase(java.util.Locale.ROOT)) {
             case "attack_count" -> ATTACK_COUNT; case "cleanup_allowed" -> CLEANUP_ALLOWED;case "retaliation_allowed" -> RETALIATION_ALLOWED;
-            case "attack" -> ATTACK; case "health" -> HEALTH; case "maximum_health" -> MAXIMUM_HEALTH; case "durability" -> DURABILITY;
+            case "attack" -> ATTACK; case "health" -> HEALTH; case "maximum_health" -> MAXIMUM_HEALTH; case "minimum_health" -> MINIMUM_HEALTH; case "durability" -> DURABILITY;
             case "attack_allowed" -> ATTACK_ALLOWED; case "entry_attack_allowed" -> ENTRY_ATTACK_ALLOWED; case "target_priority" -> TARGET_PRIORITY; case "cost" -> COST; case "receives_retaliation" -> RECEIVES_RETALIATION; case "departure" -> DEPARTURE;
             default -> throw new IllegalArgumentException("Unknown property: " + name);
         }; }
@@ -75,8 +75,8 @@ public interface EffectRuntime {
         public Intent { data = ProgramData.record(data); originalData = ProgramData.record(originalData); applied = List.copyOf(applied); }
     }
     record Transform(boolean applies, String kind, Long target, Integer amount, boolean stop,
-                     Map<String, Object> reserve, List<String> clear, Map<String, Object> data) {
-        public Transform { data = ProgramData.record(data); reserve = ProgramData.record(reserve); clear = List.copyOf(clear); }
+                     Map<String, Object> reserve, List<String> clear, Map<String, Object> data, int absorbed) {
+        public Transform { if(absorbed<0)throw new IllegalArgumentException("Negative absorbed damage"); data = ProgramData.record(data); reserve = ProgramData.record(reserve); clear = List.copyOf(clear); }
     }
     record Hit(long target, int amount, long source, Map<String, Object> data, UUID actor) {
         public Hit { data = ProgramData.record(data); }
@@ -95,6 +95,25 @@ public interface EffectRuntime {
     enum Access { VISIBLE, OWN, RULES }
     record CardInfo(Battle.CardView view, UUID owner, boolean created, Map<String, Object> data, Map<String, Object> properties) {
         public CardInfo { data = ProgramData.record(data); properties = ProgramData.record(properties); }
+    }
+    /** Per-instance printed characteristics, validated before creation is published. */
+    record InitialCharacteristics(Integer attack, Integer maximumHealth, Integer durability, Integer cost) {
+        public static final InitialCharacteristics DEFAULT = new InitialCharacteristics(null,null,null,null);
+        public InitialCharacteristics {
+            for (var value : java.util.Arrays.asList(attack,maximumHealth,durability,cost))
+                if (value != null && value < 0) throw new IllegalArgumentException("Negative initial characteristic");
+        }
+        public void validate(CardDefinition definition) {
+            if (attack != null && definition.type() != CardDefinition.Type.CREATURE && definition.type() != CardDefinition.Type.WEAPON)
+                throw new IllegalArgumentException("Initial attack requires a creature or weapon");
+            if (maximumHealth != null && definition.type() != CardDefinition.Type.CREATURE && definition.type() != CardDefinition.Type.HERO && definition.type() != CardDefinition.Type.BUILDING)
+                throw new IllegalArgumentException("Initial health requires a living card");
+            if (durability != null && definition.type() != CardDefinition.Type.WEAPON) throw new IllegalArgumentException("Initial durability requires a weapon");
+        }
+        public int attack(CardDefinition definition) { return attack == null ? definition.attack() : attack; }
+        public int maximumHealth(CardDefinition definition) { return maximumHealth == null ? definition.maxHealth() : maximumHealth; }
+        public int durability(CardDefinition definition) { return durability == null ? definition.durability() : durability; }
+        public int cost(CardDefinition definition) { return cost == null ? definition.cost() : cost; }
     }
     record CardResult(Outcome outcome, long card, String reason) {}
     record Choice(UUID participant, String prompt, List<ProgramData.Reference> options, int minimum, int maximum,
@@ -133,11 +152,13 @@ public interface EffectRuntime {
         boolean burn(long target);
         ModifierResult changeCard(long target, Property property, Operation operation, Object value, boolean retainOnReturn);
         ModifierResult modifyCard(long target, Property property, Operation operation, Object value, Term duration, boolean retainOnReturn);
+        ModifierResult provideModifiers(String program, Map<String,Object> parameters, Access access, Term duration);
         boolean removeModifier(long modifier);
         List<Map<String, Object>> queryModifiers(long target, Access access);
         long summon(String definition);
-        CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top);
+        CardResult createCard(String definition, UUID controller, Battle.Zone zone, boolean top, InitialCharacteristics initial);
         CardResult copyCard(long target, UUID controller, Battle.Zone zone, boolean top);
+        default boolean copyAppearance(long target, long original, String namePrefix) { throw new UnsupportedOperationException("Appearance copying unavailable"); }
         CardResult moveCard(long target, Battle.Zone zone, boolean top);
         CardResult returnCard(long target, boolean preserveEffects);
         CardResult discardCard(long target);
@@ -186,7 +207,7 @@ public interface EffectRuntime {
     default Choice targets(BattleContent.Program program, Context context, Work work) {
         throw new UnsupportedOperationException("This interpreter does not support target queries");
     }
-    default List<Continuous> continuous(BattleContent.Program program, Context context, Work work) {
+    default List<Continuous> continuous(BattleContent.Program program, Context context, Work work, boolean sourceBound) {
         throw new UnsupportedOperationException("This interpreter does not support continuous queries");
     }
 }

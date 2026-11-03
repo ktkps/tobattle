@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Общее лечение",
-  "description": "Восстановите всем союзникам по 3 здоровья.",
+  "description": "Восстановите всем союзникам по 3 здоровья",
   "cost": 3,
   "attack": 0,
   "max_health": 0,
@@ -15,7 +15,11 @@
   "data": {
     "catalog:side": "ally",
     "catalog:effect": "all_heal",
-    "catalog:amount": 3
+    "catalog:amount": 3,
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:splash_potion"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

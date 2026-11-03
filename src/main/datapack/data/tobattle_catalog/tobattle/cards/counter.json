@@ -3,7 +3,7 @@
   "api": 2,
   "type": "spell",
   "name": "Прерывание",
-  "description": "Секрет: остановите эффект разыгранных противником чар; карта уничтожается, оплата не возвращается.",
+  "description": "Секрет: когда противник разыгрывает чары, карта уничтожается без активации эффекта.",
   "cost": 3,
   "attack": 0,
   "max_health": 0,
@@ -23,5 +23,11 @@
       "default": false
     }
   },
-  "concealed": true
+  "concealed": true,
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:tripwire_hook"
+    }
+  }
 }

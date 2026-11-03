@@ -33,6 +33,8 @@ public final class BattleFrameBuilder {
             if(card.transition!=null && card.transition.kind()==CardStateTransition.Kind.TRANSFORM)
                 flipWidth*=(float)Math.abs(Math.cos(card.transition.progress()*Math.PI));
             var geometry=new BattleFrame.Geometry(card.x(),card.y(),card.angle(),card.width*life*flipWidth,card.height*life);
+            // The printed face keeps its aspect during a flip or uniform play pulse.
+            float faceStretch=card.height*BattleUiTheme.CARD_WIDTH/(card.width*BattleUiTheme.CARD_HEIGHT);
             BattleFrame.Geometry marker=null;var stats=card.shown().visibleStats();
             boolean changingForm=card.transition!=null && (card.transition.kind()==CardStateTransition.Kind.TRANSFORM
                     || card.transition.kind()==CardStateTransition.Kind.DEPARTURE);
@@ -47,7 +49,7 @@ public final class BattleFrameBuilder {
                 if(option.card()==card.id)order=input.selected().indexOf(option.index())+1;
             var gesture=card.identity.gesture();
             boolean awaitingChoice=gesture!=null && gesture.phase()==ClientBattleState.GesturePhase.CHOICE;
-            copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),card.identity.presentationBefore(),card.transition,geometry,card.flip,awaitingChoice,card.burn,card.dissolve,
+            copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),card.identity.presentationBefore(),card.transition,geometry,faceStretch,card.flip,awaitingChoice,card.burn,card.dissolve,
                     card.motion.order(),card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
                     0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
         }
@@ -89,7 +91,7 @@ public final class BattleFrameBuilder {
             long id=order.get(i);float layer=BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,order.size());
             if(id<0){var token=tokenFrames.get(id);tokenFrames.put(id,new BattleFrame.Token(token.shown(),token.geometry(),layer,token.opacity(),token.animated()));continue;}
             var old=copied.get(id);
-            var card=new BattleFrame.Card(old.id(),old.shown(),old.presentationBefore(),old.transition(),old.geometry(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.stackOrder(),old.inFlight(),
+            var card=new BattleFrame.Card(old.id(),old.shown(),old.presentationBefore(),old.transition(),old.geometry(),old.faceStretch(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.stackOrder(),old.inFlight(),
                     layer,old.marker(),old.candidate(),old.selected(),old.selectionOrder());
             objects.add(card);copied.put(id,card);
         }
@@ -103,6 +105,7 @@ public final class BattleFrameBuilder {
         if(model.sessionInfo()!=null)model.sessionInfo().participants().forEach(person -> names.put(person.id(),person.name()));
         return new BattleFrame(viewer,view,layout,copied,tokenFrames,order,objects,animator.hand(true).stream().map(card -> card.id).toList(),handRegion,hovered,
                 held,input.dragging(),animator.busy(),input.ready(),input.canSurrender(),model.available(),input.feedback(),model.secondsRemaining(),animator.turnTransition(),animator.result(),
-                input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),animator.impacts(),animator.burns(),names,mouseX,mouseY,System.nanoTime(),animator.opening(),input.canOpening());
+                input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),animator.impacts(),animator.burns(),names,mouseX,mouseY,System.nanoTime(),animator.opening(),input.canOpening(),
+                model.view()!=null && model.view().activePlayer().equals(viewer),input.canEndTurn());
     }
 }

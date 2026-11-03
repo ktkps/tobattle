@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "building",
+  "name": "Стрелковая башня",
+  "description": "Союзники с дальней атакой не получают ответный урон.",
+  "cost": 3,
+  "attack": 0,
+  "max_health": 6,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle:tower"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:observer"
+    },
+    "tobattle:scope": "allies"
+  },
+  "tags": [],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

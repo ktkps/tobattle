@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "api": 2,
+  "type": "creature",
+  "name": "Бугай",
+  "description": "Явление: вражеский герой получает 2 урона",
+  "cost": 2,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "damage",
+    "catalog:amount": 2,
+    "catalog:hero": "enemy",
+    "catalog:category": "physical",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:parrot"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

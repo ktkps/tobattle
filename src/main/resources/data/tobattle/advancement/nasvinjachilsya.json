@@ -1,0 +1,14 @@
+{
+  "display": {
+    "icon": { "id": "minecraft:pig_spawn_egg" },
+    "title": { "translate": "advancements.tobattle.nasvinjachilsya.title" },
+    "description": { "translate": "advancements.tobattle.nasvinjachilsya.description" },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "pig_death_in_battle": { "trigger": "minecraft:impossible" }
+  }
+}
