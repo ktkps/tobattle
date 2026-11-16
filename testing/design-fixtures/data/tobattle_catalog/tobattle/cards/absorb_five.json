@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Поглощение",
   "description": "Поглощение 5",

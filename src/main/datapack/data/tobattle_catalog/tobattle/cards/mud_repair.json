@@ -1,0 +1,39 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.mud_repair.name",
+  "description": "@tobattle_catalog.card.mud_repair.description",
+  "cost": 1,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:repair",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:clay_ball"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:target_type": "structure",
+    "catalog:side": "ally",
+    "tobattle:ai_target": "benefit",
+    "catalog:amount": 3
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

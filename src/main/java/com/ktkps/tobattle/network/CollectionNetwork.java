@@ -56,7 +56,7 @@ public final class CollectionNetwork {
         return parts.isEmpty() ? List.of("") : List.copyOf(parts);
     }
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("collection-11").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN);
+        var registrar = event.registrar("collection-18").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN);
         registrar.playToServer(Input.TYPE, Input.CODEC, (packet, context) -> {
             if (context.player() instanceof ServerPlayer player) CollectionService.submit(player, packet.value());
         });

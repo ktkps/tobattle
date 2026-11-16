@@ -71,7 +71,7 @@ public final class BattleSessions {
             scene = new BattleScene(battle, members, (member, update) -> {
                 var player = server.getPlayerList().getPlayer(member);
                 if (player != null) PacketDistributor.sendToPlayer(player, new BattlePayloads.MotionUpdate(update));
-            });
+            },(member,targets)->{var player=server.getPlayerList().getPlayer(member);if(player!=null)PacketDistributor.sendToPlayer(player,new BattlePayloads.TargetUpdate(targets));});
             members.forEach(member -> requests.put(member, new LinkedHashMap<>()));
         }
     }
@@ -87,6 +87,19 @@ public final class BattleSessions {
     }
     public static Battle.AvailableActions availableActions(net.minecraft.world.entity.Mob actor){
         var session=store(actor.getServer()).members.get(actor.getUUID());return session==null?Battle.AvailableActions.EMPTY:session.battle.availableActions(actor.getUUID());
+    }
+    public static Battle.BotAdvice botAdvice(net.minecraft.world.entity.Mob actor){
+        var session=store(actor.getServer()).members.get(actor.getUUID());if(session==null)throw new IllegalStateException("No battle session");return session.battle.botAdvice(actor.getUUID());
+    }
+    public static com.ktkps.tobattle.core.BattleTactics.Position tacticalPosition(net.minecraft.world.entity.Mob actor){
+        var session=store(actor.getServer()).members.get(actor.getUUID());
+        if(session==null)throw new IllegalStateException("No battle session");
+        return session.battle.tacticalPosition(actor.getUUID());
+    }
+    public static com.ktkps.tobattle.core.BattleTactics.Deployment tacticalDeployment(net.minecraft.world.entity.Mob actor,long hand){
+        var session=store(actor.getServer()).members.get(actor.getUUID());
+        if(session==null)throw new IllegalStateException("No battle session");
+        return session.battle.tacticalDeployment(actor.getUUID(),hand);
     }
     public static Battle.View view(ServerPlayer player) {
         Session session = store(player.getServer()).members.get(player.getUUID());
@@ -106,7 +119,7 @@ public final class BattleSessions {
     }
     public static void closeWorld(net.minecraft.server.MinecraftServer server,UUID member){
         var store=store(server);var session=store.members.get(member);if(session==null)return;
-        for(UUID id:session.members){var player=server.getPlayerList().getPlayer(id);if(player!=null)detach(player,store,session,null);else store.members.remove(id,session);}
+        for(UUID id:session.members){var player=server.getPlayerList().getPlayer(id);if(player!=null)detach(player,store,session,null);else detachOffline(store,session,id);}
         session.battle.close();
     }
     public static void disconnected(net.minecraft.world.entity.LivingEntity entity){
@@ -144,13 +157,13 @@ public final class BattleSessions {
             Cached cached = session == null ? null : session.requests.get(actor).get(request.request());
             Ack ack = cached != null && cached.request.equals(request) ? cached.ack
                     : new Ack(request.request(), request.battle(), Result.REFUSED, session == null ? 0 : session.battle.revision(), "rate_limited");
-            send(player, new Message(store.sequence(actor), actor, session == null ? BattleProtocol.NO_BATTLE : session.id,
+            send(player, new Message(player==null?1:store.sequence(actor), actor, session == null ? BattleProtocol.NO_BATTLE : session.id,
                     Kind.RECEIPT, ack, null, List.of()));
             return ack;
         }
         if (session == null) {
             Ack ack = new Ack(request.request(), request.battle(), Result.REFUSED, 0, "no_battle");
-            send(player, new Message(store.sequence(actor), actor, BattleProtocol.NO_BATTLE, Kind.CLOSED, ack, null, List.of()));
+            send(player, new Message(player==null?1:store.sequence(actor), actor, BattleProtocol.NO_BATTLE, Kind.CLOSED, ack, null, List.of()));
             return ack;
         }
         Battle.View current = session.battle.view(actor);
@@ -186,7 +199,7 @@ public final class BattleSessions {
         if (spatial && (!session.scene.permits(actor,request)
                 || request.action()!=Action.SACRIFICE && request.pose()!=null && !request.pose().equals(com.ktkps.tobattle.scene.SceneMotion.bound(request.pose())))) {
             Ack ack = new Ack(request.request(),current.id(),Result.REFUSED,current.revision(),"stale_gesture");
-            send(player,new Message(store.sequence(actor),actor,current.id(),Kind.RECEIPT,ack,null,List.of())); return ack;
+            send(player,new Message(player==null?1:store.sequence(actor),actor,current.id(),Kind.RECEIPT,ack,null,List.of())); return ack;
         }
         Battle.Transition transition = switch (request.action()) {
             case MULLIGAN_KEEP, MULLIGAN_REPLACE -> server.getTickCount()>=session.openingDeadline
@@ -197,9 +210,10 @@ public final class BattleSessions {
                     request.lease()==null?request.revision():current.revision(), request.pose());
             case CHOOSE -> session.battle.choose(actor, request.choice(), request.revision(), request.selected(), request.cancel());
             case SACRIFICE -> session.battle.sacrifice(actor, request.card(), request.revision());
-            case END_TURN -> session.battle.endTurn(actor, request.revision());
-            case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(actor, request.card(), request.revision());
+            case END_TURN -> session.battle.endTurn(actor, request.revision(),
+                    current.activePlayer().equals(actor)&&current.revision()==request.revision()&&current.stage()==Battle.Stage.ACTIVE&&current.choice()==null?session.scene.freeze(server.getTickCount(),request.request()):Map.of());
             case TOGGLE_DEMOLITION -> session.battle.toggleDemolition(actor,request.card(),request.revision());
+            case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(actor,request.card(),request.revision());
             case SURRENDER -> session.battle.surrender(actor, request.revision());
             case SYNC, ACKNOWLEDGE_RESULT -> throw new IllegalStateException("Session action already handled");
         };
@@ -212,12 +226,13 @@ public final class BattleSessions {
         if (requests.size() > REPLAY_WINDOW) requests.remove(requests.keySet().iterator().next());
         session.scene.complete(request, server.getTickCount(), result==Result.APPLIED);
         if (transition.revision() != current.revision()) publish(server, store, session, actor, ack, transition.events());
-        else send(player,new Message(store.sequence(actor),actor,current.id(),Kind.RECEIPT,ack,null,List.of()));
+        else send(player,new Message(player==null?1:store.sequence(actor),actor,current.id(),Kind.RECEIPT,ack,null,List.of()));
         return ack;
     }
     private static void publish(MinecraftServer server, Store store, Session session, UUID sender, Ack ack, List<Battle.Event> events) {
         if(session.binding!=null&&(session.battle.view(session.members.getFirst()).stage()==Battle.Stage.FINISHED||session.battle.view(session.members.getFirst()).stage()==Battle.Stage.FAULTED))session.binding.finished(session.battle);
         session.scene.refresh(server.getTickCount());
+        session.scene.committed(events,server.getTickCount());
         for (UUID member : session.members) {
             if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
@@ -268,9 +283,15 @@ public final class BattleSessions {
             if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
             if (player != null) detach(player, store, session, null);
-            else store.members.remove(member, session);
+            else detachOffline(store,session,member);
         }
         return true;
+    }
+    private static void detachOffline(Store store, Session session, UUID member) {
+        if (!store.members.remove(member, session)) return;
+        session.requests.remove(member);
+        store.rates.remove(member);
+        store.sequences.remove(member);
     }
     private static void detach(ServerPlayer player, Store store, Session session, Ack ack) {
         if (!store.members.remove(player.getUUID(), session)) return;
@@ -310,7 +331,7 @@ public final class BattleSessions {
             }
             session.clock.update(clockView, now);
             if (session.clock.expired(clockView, now)) {
-                var transition = session.battle.endTurn(clockView.activePlayer(), clockView.revision());
+                var transition = session.battle.endTurn(clockView.activePlayer(), clockView.revision(),session.scene.freeze(now,null));
                 if(transition.status()==Battle.Status.APPLIED)session.clock.timedOut(clockView.activePlayer());
                 if (transition.status() != Battle.Status.REFUSED) publish(server, store, session, null, null, transition.events());
             } else if (clockView.stage() == Battle.Stage.ACTIVE && now % 20 == 0) {

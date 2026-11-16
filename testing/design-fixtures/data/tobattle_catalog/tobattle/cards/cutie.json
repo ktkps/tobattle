@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Симпатяга",
   "description": "Явление: выбранная цель получает лечение {2}",
@@ -26,7 +26,8 @@
       {
         "kind": "heal"
       }
-    ]
+    ],
+    "tobattle:ai_target": "heal"
   },
   "properties": {
     "catalog:damage_bonus": {

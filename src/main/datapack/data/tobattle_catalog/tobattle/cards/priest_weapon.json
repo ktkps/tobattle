@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
-  "name": "Жезл исцеления",
-  "description": "Бонус лечения {1}. Каждая атака этим оружием увеличивает бонус лечения на 1",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "@tobattle_catalog.card.priest_weapon.name",
+  "description": "@tobattle_catalog.card.priest_weapon.description",
   "cost": 4,
   "attack": 1,
   "max_health": 0,
@@ -14,12 +14,17 @@
       "frame": "common",
       "item": "minecraft:golden_hoe"
     },
-    "tobattle:description_values": [
-      {
+    "tobattle:description_values": {
+      "value_1": {
         "program": "tobattle_catalog:healing_weapon",
-        "field": "bonus"
+        "field": "bonus",
+        "value": 1
       }
-    ]
+    },
+    "tobattle:subtype": "tobattle:weapon",
+    "tobattle:collection": {
+      "rarity": "common"
+    }
   },
   "listeners": {
     "attack_finished": {

@@ -8,6 +8,8 @@ import java.util.*;
 /** Authoritative collection aggregate. All exposed state is immutable; every copy belongs to one pile. */
 public final class CardCollection {
     public static final int MAX_GESTURE_PICKS = 256;
+    public static final com.ktkps.tobattle.scene.SceneMotion.Bounds DEFAULT_TABLE_BOUNDS =
+            new com.ktkps.tobattle.scene.SceneMotion.Bounds(130,64);
     public record Copy(UUID id, String definition, String finish, int foilSeed) {
         public Copy(UUID id,String definition){this(id,definition,CardFinish.STANDARD.id());}
         public Copy(UUID id,String definition,String finish){this(id,definition,finish,Objects.requireNonNull(id).hashCode());}

@@ -1,10 +1,10 @@
 return {
- api_version=2,
+ api_version=4,
  state={bonus={type="integer",default=0},left={type="boolean",default=false},last_intent={type="reference",optional=true}},
  run=function(c) return api.finish() end,
  conditions={
   entry=function(c) return c.event.card and refs.same(c.event.card.ref,c.source) end,
-  upgrade=function(c) return not c.state.left and c.event.actor==c.actor and c.event.card and c.event.card.type=="building" and c.event.card.definition=="tobattle_catalog:friends_house" end,
+  upgrade=function(c) return not c.state.left and c.event.actor==c.actor and c.event.card and c.event.card.type=="structure" and c.event.card.definition=="tobattle_catalog:friends_house" end,
   left=function(c) return c.event.card and refs.same(c.event.card.ref,c.source) and c.event.from=="play_area" and c.event.to=="void" end
  },
  handlers={

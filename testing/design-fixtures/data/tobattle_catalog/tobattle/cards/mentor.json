@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Тёплый наставник",
   "description": "Урон чар +1, стоимость чар уменьшен на 1",

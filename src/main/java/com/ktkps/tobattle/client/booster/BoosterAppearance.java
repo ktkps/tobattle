@@ -26,6 +26,7 @@ public final class BoosterAppearance{
         releaseTextures();definitions=replacement;
     }
     public static void clear(){releaseTextures();definitions=Map.of();level=null;language="";}
+    public static Map<String,BoosterDefinition> definitions(){return definitions;}
     public static String title(String id,String language){var definition=definitions.get(id);return definition==null?id:definition.title(language);}
     public static void releaseTextures(){
         if(!TEXTURES.isEmpty())Minecraft.getInstance().renderBuffers().bufferSource().endBatch();

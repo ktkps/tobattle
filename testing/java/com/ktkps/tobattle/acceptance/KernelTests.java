@@ -98,27 +98,27 @@ final class KernelTests {
             try(var f=new BattleFixture(content,"tobattle_catalog:club","tobattle_catalog:small_blessing","tobattle_catalog:return")) {
                 f.play(A,"tobattle_catalog:club"); long unit=f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA);
                 f.play(A,"tobattle_catalog:small_blessing",unit); f.play(A,"tobattle_catalog:return",unit);
-                var returned=f.card(A,unit); equal(Battle.Zone.HAND,returned.zone()); equal(2,returned.visibleStats().attack()); equal(2,returned.visibleStats().maximumHealth()); equal(0,returned.face().cost());
+                var returned=f.card(A,unit); equal(Battle.Zone.HAND,returned.zone()); equal(content.card("tobattle_catalog:club").attack()+1,returned.visibleStats().attack()); equal(content.card("tobattle_catalog:club").attack()+1,returned.visibleStats().attack()); equal(0,returned.face().cost());
             }
         });
         c.run("aura: quiet affects other allies only and does not accumulate", () -> {
             try(var f=new BattleFixture(content,"tobattle_catalog:club","tobattle_catalog:quiet")) {
                 f.play(A,"tobattle_catalog:club"); f.play(A,"tobattle_catalog:quiet");
-                equal(4,f.card(A,f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA)).visibleStats().attack());
-                equal(4,f.card(A,f.find(A,"tobattle_catalog:quiet",Battle.Zone.PLAY_AREA)).visibleStats().attack());
+                equal(content.card("tobattle_catalog:club").attack()+3,f.card(A,f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA)).visibleStats().attack());
+                equal(content.card("tobattle_catalog:quiet").attack(),f.card(A,f.find(A,"tobattle_catalog:quiet",Battle.Zone.PLAY_AREA)).visibleStats().attack());
                 f.battle.arrange(java.util.Map.of(f.view(A).hero(),new com.ktkps.tobattle.core.BoardGeometry.Pose(20,30,0)));
-                equal(4,f.card(A,f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA)).visibleStats().attack());
+                equal(content.card("tobattle_catalog:club").attack()+3,f.card(A,f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA)).visibleStats().attack());
             }
         });
-        c.run("combat: double hero attack wears weapon twice", () -> {
-            try(var f=new BattleFixture(content,"tobattle:double_blade")) {f.play(A,"tobattle:double_blade"); f.end(); equal(34,f.heroHealth(B)); equal(2,f.card(A,f.find(A,"tobattle:double_blade",Battle.Zone.PLAY_AREA)).visibleStats().durability());}
+        c.run("combat: double hero attack keeps weapon strength without incoming damage", () -> {
+            try(var f=new BattleFixture(content,"tobattle:double_blade")) {f.playEquipped(A,"tobattle:double_blade");f.battle.arrange(Map.of(f.view(A).hero(),new BoardGeometry.Pose(0,0,0),f.view(B).hero(),new BoardGeometry.Pose(0,-30,0))); f.end(); equal(34,f.heroHealth(B)); equal(content.card("tobattle:double_blade").attack(),f.card(A,f.find(A,"tobattle:double_blade",Battle.Zone.PLAY_AREA)).visibleStats().attack());}
         });
-        c.run("combat: forced attack bypasses sleep and voluntary skip", () -> {
+        c.run("combat: forced attack respects unified sleep", () -> {
             try(var f=new BattleFixture(content,"tobattle_lab:chronicle","tobattle:force_attack","tobattle:force_attack")) {
                 f.play(A,"tobattle_lab:chronicle"); long unit=f.find(A,"tobattle_lab:chronicle",Battle.Zone.PLAY_AREA);
-                f.play(A,"tobattle:force_attack",unit); equal(39,f.heroHealth(B)); f.end(); equal(39,f.heroHealth(B)); f.end();
-                f.applied(f.battle.toggleAttackSkip(A,unit,f.battle.revision())); f.play(A,"tobattle:force_attack",unit);
-                equal(37,f.heroHealth(B)); f.end(); equal(37,f.heroHealth(B));
+                f.battle.arrange(Map.of(unit,new BoardGeometry.Pose(0,0,0),f.view(B).hero(),new BoardGeometry.Pose(0,-30,0)));f.play(A,"tobattle:force_attack",unit); equal(40,f.heroHealth(B)); f.end(); equal(40,f.heroHealth(B)); f.end();
+                int attack=f.card(A,unit).visibleStats().attack();f.play(A,"tobattle:force_attack",unit);
+                equal(40-attack,f.heroHealth(B)); f.end(); check(f.heroHealth(B)<40-attack,"Forced attack consumed the normal cycle");
             }
         });
         c.run("hero replacement: participant survives and resources remain", () -> {

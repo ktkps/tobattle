@@ -1,17 +1,15 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "hero",
-  "name": "Герой",
-  "description": "При жертвовании: +1 к максимальной энергии.",
+  "name": "@tobattle_catalog.card.hero.name",
+  "description": "@tobattle_catalog.card.hero.description",
   "cost": 0,
   "attack": 0,
   "max_health": 30,
   "durability": 0,
   "departure": "default",
-  "programs": {
-    "sacrifice": "tobattle:standard_sacrifice"
-  },
+  "programs": {},
   "listeners": {},
   "properties": {
     "catalog:damage_bonus": {
@@ -24,7 +22,15 @@
       "frame": "common",
       "entity": "minecraft:player"
     },
-    "tobattle:base_hero": true
+    "tobattle:base_hero": true,
+    "tobattle:subtype": "tobattle:starting",
+    "tobattle:booster_eligible": false,
+    "tobattle:collection": {
+      "rarity": "common"
+    }
   },
-  "uncollectible": true
+  "uncollectible": false,
+  "tags": [
+    "tobattle:starting"
+  ]
 }

@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Тёмная помощь",
   "description": "Скрытая реакция: первое лечение вашего героя становится уроном той же величины. Затем раскрывается и уходит при очистке.",
@@ -12,5 +12,6 @@
   "programs": {
     "play": "tobattle_lab:conversion"
   },
-  "concealed": true
+  "concealed": true,
+  "data": {}
 }

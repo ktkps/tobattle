@@ -26,7 +26,7 @@ public final class SlotTokenAnimations {
         var delta=change.card();
         boolean slots=delta!=null && (!Objects.equals(delta.before()==null?null:delta.before().slot(),delta.after()==null?null:delta.after().slot())
                 || delta.before()!=null && delta.after()!=null && delta.before().slot()!=null && !delta.before().controller().equals(delta.after().controller()));
-        boolean limit=change.resource()!=null && change.resource().resource()==EffectRuntime.Resource.CREATURE_LIMIT;
+        boolean limit=change.resource()!=null && (change.resource().resource()==EffectRuntime.Resource.CREATURE_LIMIT||change.resource().resource()==EffectRuntime.Resource.ITEM_LIMIT);
         return slots || limit?new Transition():null;
     }
     private Map<Long,Snapshot> snapshot(){

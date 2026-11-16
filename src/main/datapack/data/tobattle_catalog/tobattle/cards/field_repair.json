@@ -1,0 +1,39 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.field_repair.name",
+  "description": "@tobattle_catalog.card.field_repair.description",
+  "cost": 1,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:repair",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:flint"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:target_type": "item",
+    "catalog:side": "any",
+    "tobattle:ai_target": "benefit",
+    "catalog:full": true
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

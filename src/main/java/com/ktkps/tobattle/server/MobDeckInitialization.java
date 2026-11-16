@@ -50,7 +50,7 @@ public final class MobDeckInitialization {
                 collection.insert(new CardCollection.Pile(pile, deck.cards().stream()
                         .map(card -> new CardCollection.Copy(UUID.randomUUID(), card)).toList(), chosen, new Pose(0, 0, 0)));
                 if (!collection.activate(pile)) throw new IllegalArgumentException("Selected deck became invalid");
-                if (data.initialize(entity, new MobCollection(collection.snapshot(), Map.of(pile, deck.hero())))) initialized++;
+                if (data.initialize(entity, new MobCollection(collection.snapshot()))) initialized++;
             } catch (RuntimeException error) {
                 LOGGER.warn("Could not initialize deck for {}; will retry on a later reload", entity, error);
             }

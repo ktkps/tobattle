@@ -2,20 +2,17 @@ package com.ktkps.tobattle.client;
 
 import java.util.function.Predicate;
 
-/** Shared Alt inspection: pin one visible identity until Alt is released or the view is dismissed. */
+/** Shared click/drag discrimination and pinned readable identity. Never moves a card or sends a command. */
 public final class InspectionGesture<I> {
     private I selected;
-    private float scroll;
-    private boolean dismissed;
-    public void update(boolean alt, boolean enabled, I candidate, Predicate<I> readable) {
-        if (!alt) { selected=null; scroll=0; dismissed=false; return; }
-        if (!enabled || dismissed) { selected=null; scroll=0; return; }
-        if (selected!=null) { if (!readable.test(selected)) dismiss(); return; }
-        if (candidate!=null && readable.test(candidate)) selected=candidate;
-    }
+
+    private I pressed;private double x,y;private boolean dragged;
+    public void update(boolean enabled,Predicate<I> readable){if(!enabled||selected!=null&&!readable.test(selected))dismiss();}
+    public void press(I candidate,double x,double y){pressed=candidate;this.x=x;this.y=y;dragged=false;}
+    public void move(double x,double y){if(pressed!=null&&Math.hypot(x-this.x,y-this.y)>4)dragged=true;}
+    public boolean release(double x,double y,Predicate<I> readable){move(x,y);var candidate=pressed;pressed=null;if(candidate==null||dragged||!readable.test(candidate))return false;open(candidate,readable);return true;}
+    public void open(I candidate,Predicate<I> readable){if(candidate!=null&&readable.test(candidate)){selected=candidate;}}
     public I selected() { return selected; }
     public boolean active() { return selected!=null; }
-    public float scroll() { return scroll; }
-    public void scroll(double amount) { if(active())scroll=Math.clamp(scroll-(float)amount*.08f,0,1); }
-    public void dismiss() { selected=null; scroll=0; dismissed=true; }
+    public void dismiss() { selected=pressed=null; }
 }

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Незеророждённый",
-  "description": "Явление: наносит {1} урон всем существам.",
+  "name": "@tobattle_catalog.card.netherborn.name",
+  "description": "@tobattle_catalog.card.netherborn.description",
   "cost": 4,
   "attack": 3,
   "max_health": 4,
@@ -21,14 +21,18 @@
   "data": {
     "catalog:area": "creatures",
     "catalog:amount": 1,
-    "tobattle:description_values": [
-      {
-        "kind": "damage"
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "damage",
+        "data": "catalog:amount"
       }
-    ],
+    },
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:zombified_piglin"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "tags": [

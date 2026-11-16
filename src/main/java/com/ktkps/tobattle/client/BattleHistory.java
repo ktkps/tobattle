@@ -2,20 +2,22 @@ package com.ktkps.tobattle.client;
 
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BattleChange;
+import com.ktkps.tobattle.core.CardSide;
 import java.util.*;
 
 /** Historical knowledge captured from recipient-filtered facts, never reconstructed from the current deck. */
 public final class BattleHistory {
     public enum Mark { BURN, DESTROYED, SACRIFICE }
-    public record Impact(Battle.CardView card, long healthDelta, List<String> changes, Set<Mark> marks) {}
-    public record Entry(long id, long parent, UUID actor, String action, Battle.CardView source, long sourceHealthDelta, Set<Mark> marks, List<Impact> targets) {}
+    public record Impact(Battle.CardView card, long healthDelta, Map<CardSide,Long> sideDeltas, List<String> changes, Set<Mark> marks) {}
+    public record Entry(long id, long parent, UUID actor, String action, Battle.CardView source, long sourceHealthDelta, Map<CardSide,Long> sourceSideDeltas, Set<Mark> marks, List<Impact> targets) {}
     private static final class Target {
         Battle.CardView card;
         long healthDelta;
+        final Map<CardSide,Long> sideDeltas = new EnumMap<>(CardSide.class);
         final Set<String> changes = new LinkedHashSet<>();
         final Set<Mark> marks = EnumSet.noneOf(Mark.class);
         Target(Battle.CardView card) { this.card = card; }
-        Impact snapshot() { return new Impact(card, healthDelta, List.copyOf(changes), Set.copyOf(marks)); }
+        Impact snapshot() { return new Impact(card, healthDelta, Map.copyOf(sideDeltas), List.copyOf(changes), Set.copyOf(marks)); }
     }
     private static final class Record {
         final long action;
@@ -25,12 +27,13 @@ public final class BattleHistory {
         final Target source;
         final Map<Long, Target> targets = new LinkedHashMap<>();
         Record(long action, long parent, UUID actor, String kind, Battle.CardView source) { this.action = action; this.parent = parent; this.actor = actor; this.kind = kind; this.source = new Target(source); }
-        Entry snapshot() { return new Entry(action, parent, actor, kind, source.card, source.healthDelta, Set.copyOf(source.marks), targets.values().stream().map(Target::snapshot).toList()); }
+        Entry snapshot() { return new Entry(action, parent, actor, kind, source.card, source.healthDelta, Map.copyOf(source.sideDeltas), Set.copyOf(source.marks), targets.values().stream().map(Target::snapshot).toList()); }
     }
     private final Deque<Record> records = new ArrayDeque<>();
     private final Map<Long, Record> actions = new HashMap<>();
     private final Map<Long,Record> plays=new HashMap<>();
-    public void clear() { records.clear(); actions.clear();plays.clear(); }
+    private final Set<Long> equipmentRoots=new LinkedHashSet<>();
+    public void clear() { records.clear(); actions.clear();plays.clear();equipmentRoots.clear(); }
     public List<Entry> entries() { return records.stream().map(Record::snapshot).toList(); }
     private Record add(long id, long parent, UUID actor, String kind, Battle.CardView source) {
         var record = new Record(id, parent, actor, kind, source); records.addFirst(record); actions.put(id, record);
@@ -38,6 +41,11 @@ public final class BattleHistory {
         return record;
     }
     public void accept(BattleChange change) {
+        if(change.cause().equals("ITEM_EQUIPPED")||change.cause().equals("ITEM_UNEQUIPPED")){
+            if(change.root()>0){equipmentRoots.add(change.root());if(equipmentRoots.size()>128)equipmentRoots.remove(equipmentRoots.iterator().next());}return;
+        }
+        if(change.kind()==BattleChange.Kind.ACTION_STARTED&&change.action()!=null&&change.action().kind()!=BattleChange.ActionKind.EFFECT)equipmentRoots.remove(change.root());
+        if(change.action()==null&&equipmentRoots.contains(change.root())&&(change.kind()==BattleChange.Kind.CARD_UPDATED||change.kind()==BattleChange.Kind.CARD_RECALCULATED||change.kind()==BattleChange.Kind.CARD_POSITIONED))return;
         var trace = change.action();
         long action = trace == null ? -change.sequence() : trace.id();
         var record = actions.get(action);
@@ -77,24 +85,25 @@ public final class BattleHistory {
         var target = record.source.card.id() == card.id() ? record.source : record.targets.computeIfAbsent(card.id(), ignored -> new Target(card));
         target.card = target==record.source && record.kind.equals("PLAY")?playPortrait(card,target.card):card;
         if (mark != null) target.marks.add(mark);
-        if (health && card.face() != null) target.healthDelta += change.kind() == BattleChange.Kind.DAMAGE_APPLIED
-                ? -change.health().amount() : change.kind() == BattleChange.Kind.HEALTH_RESTORED ? change.health().amount() : change.health().after() - change.health().before();
+        if (health && card.face() != null) {
+            target.healthDelta+=(long)change.health().after()-change.health().before();
+        }
     }
     /** Preserve the paid portrait price in an immutable historical play, while recording later stats. */
     private static Battle.CardView playPortrait(Battle.CardView current,Battle.CardView original){
         if(current.face()==null || original.face()==null)return current;
         var face=current.face();var baseline=face.printed();
         var printed=new Battle.PrintedNumbers(original.face().printed().cost(),baseline.attack(),baseline.health(),baseline.durability());
-        var frozen=new Battle.Face(face.name(),face.description(),face.cost(),face.art(),face.keywords(),printed,original.face().displayCost());
-        return new Battle.CardView(current.id(),current.controller(),current.zone(),current.visibleDefinition(),current.visibleStats(),current.pose(),frozen,current.attackTarget(),current.zoneOrder(),current.slot());
+        var frozen=new Battle.Face(face.name(),face.description(),face.cost(),face.art(),face.keywords(),printed,original.face().displayCost(),face.values(),face.typeLabel(),face.textValues(),face.namePrefix());
+        return new Battle.CardView(current.id(),current.controller(),current.zone(),current.visibleDefinition(),current.visibleStats(),current.pose(),frozen,current.attacks(),current.zoneOrder(),current.slot());
     }
     private static boolean sameFace(Battle.Face a,Battle.Face b){
         return a==null?b==null:b!=null && a.name().equals(b.name()) && a.description().equals(b.description())
                 && a.displayCost()==b.displayCost() && a.art().equals(b.art()) && a.keywords().equals(b.keywords()) && a.printed().equals(b.printed());
     }
     private static boolean sameStats(Battle.Stats a, Battle.Stats b) {
-        return a == null ? b == null : b != null && a.type() == b.type() && a.attack() == b.attack()
-                && a.health() == b.health() && a.maximumHealth() == b.maximumHealth() && a.durability() == b.durability()
+        return a == null ? b == null : b != null && a.type() == b.type() && a.attack()==b.attack()
+                && a.health() == b.health() && a.maximumHealth() == b.maximumHealth() && a.durability()==b.durability()&&a.maximumDurability()==b.maximumDurability()
                 && a.attackAllowed() == b.attackAllowed() && a.entryAttackAllowed() == b.entryAttackAllowed() && a.targetPriority() == b.targetPriority()
                 && a.level()==b.level() && a.tags().equals(b.tags());
     }

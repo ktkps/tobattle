@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Два бесполезникуса",
-  "description": "Призывает двух бесполезникусов.",
+  "name": "@tobattle_catalog.card.two_useless.name",
+  "description": "@tobattle_catalog.card.two_useless.description",
   "cost": 9,
   "attack": 0,
   "max_health": 0,
@@ -19,6 +19,9 @@
     "tobattle:appearance": {
       "frame": "rare",
       "item": "minecraft:chicken"
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   },
   "properties": {

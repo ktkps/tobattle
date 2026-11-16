@@ -1,0 +1,30 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "Усиление оружия",
+  "description": "Экипированное оружие получает +3 к силе сторон",
+  "cost": 4,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:weapon_buff"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:anvil"
+    },
+    "catalog:strength": 3
+  },
+  "tags": [],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "attack": 0,
+  "durability": 0
+}

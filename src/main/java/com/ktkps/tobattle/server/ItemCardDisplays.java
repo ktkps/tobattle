@@ -15,7 +15,7 @@ public final class ItemCardDisplays {
     private ItemCardDisplays(){}
     public static List<CardDisplayNetwork.Part> packets(com.ktkps.tobattle.core.BattleContent content) {
         return CardDisplayNetwork.packets(content.cards().values().stream().map(d->new CardDisplayNetwork.Entry(d.id(),
-            new CollectionProtocol.Display(Battle.face(d,d.cost()),new Battle.Stats(d.type(),d.attack(),d.maxHealth(),d.maxHealth(),d.durability(),false,false,0,false,false)))).toList());
+            new CollectionProtocol.Display(Battle.face(d,d.cost()),Battle.Stats.printed(d)))).toList());
     }
     public static void sync(OnDatapackSyncEvent event){
         var server=event.getPlayerList().getServer();

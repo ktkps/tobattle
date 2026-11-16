@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Кровавый голем",
-  "description": "",
+  "name": "@tobattle_catalog.card.blood_golem.name",
+  "description": "@tobattle_catalog.card.blood_golem.description",
   "cost": 0,
   "attack": 0,
   "max_health": 1,
@@ -20,6 +20,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:iron_golem"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "uncollectible": true,

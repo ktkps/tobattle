@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Жезл исцеления",
   "description": "Бонус лечения {1}. Каждая атака этим оружием увеличивает бонус лечения на 1",
   "cost": 4,
@@ -19,7 +19,8 @@
         "program": "tobattle_catalog:healing_weapon",
         "field": "bonus"
       }
-    ]
+    ],
+    "tobattle:subtype": "tobattle:weapon"
   },
   "listeners": {
     "attack_finished": {

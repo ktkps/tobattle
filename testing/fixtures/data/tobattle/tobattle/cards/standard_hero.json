@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "hero",
   "name": "Герой",
   "description": "При жертвовании: +1 к максимальной энергии.",
@@ -9,7 +9,6 @@
   "durability": 0,
   "departure": "default",
   "programs": {
-    "sacrifice": "tobattle:standard_sacrifice"
   },
   "data": {
     "tobattle:appearance": {
@@ -17,5 +16,9 @@
       "item": "minecraft:iron_helmet"
     },
     "tobattle:base_hero": true
-  }
+  },
+  "api": 4,
+  "tags": [
+    "tobattle:starting"
+  ]
 }

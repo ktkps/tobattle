@@ -1,4 +1,4 @@
-return {api_version=2,run=function(c) return api.finish() end,
+return {api_version=4,run=function(c) return api.finish() end,
  conditions={dealt_damage=function(c)
   return c.event.source and refs.same(c.event.source,c.source) and c.event.actor==c.actor and c.event.values.amount and c.event.values.amount>0
  end},

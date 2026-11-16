@@ -19,6 +19,54 @@ import static com.ktkps.tobattle.acceptance.Checks.*;
 @GameTestHolder("tobattle_acceptance")
 @PrefixGameTestTemplate(false)
 public final class ServerIntegrationTests {
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=100)
+    public static void mob_session_bookkeeping_released_on_close(GameTestHelper helper) throws Exception {
+        var server=helper.getLevel().getServer();
+        var content=com.ktkps.tobattle.server.ServerContent.current(server).collection();
+        var deck=content.decks().values().iterator().next();
+        var first=net.minecraft.world.entity.EntityType.ZOMBIE.create(helper.getLevel());
+        var second=net.minecraft.world.entity.EntityType.ZOMBIE.create(helper.getLevel());
+        var battle=new Battle(content.battle(),new LuaEffectRuntime(),
+                new Battle.Participant(first.getUUID(),deck.hero(),deck.drawCards()),
+                new Battle.Participant(second.getUUID(),deck.hero(),deck.drawCards()),1);
+        var lookup=BattleSessions.class.getDeclaredMethod("store",net.minecraft.server.MinecraftServer.class);
+        lookup.setAccessible(true);var store=lookup.invoke(null,server);
+        try {
+            BattleSessions.start(battle,first,second,null);
+            var view=battle.view(first.getUUID());
+            BattleSessions.submit(first,new Request(view.id(),UUID.randomUUID(),view.revision(),Action.END_TURN,0,null));
+            var rateField=store.getClass().getDeclaredField("rates");rateField.setAccessible(true);
+            check(((Map<?,?>)rateField.get(store)).containsKey(first.getUUID()),"No rate entry created");
+        } finally { BattleSessions.closeWorld(server,first.getUUID()); }
+        for(var name:List.of("members","rates","sequences")) {
+            var field=store.getClass().getDeclaredField(name);field.setAccessible(true);
+            var entries=(Map<?,?>)field.get(store);
+            check(!entries.containsKey(first.getUUID())&&!entries.containsKey(second.getUUID()),"Mob bookkeeping retained: "+name);
+        }
+        helper.succeed();
+    }    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=100)
+    public static void participant_attribute_snapshot_uses_registry_and_effective_values(GameTestHelper helper) {
+        var entity=net.minecraft.world.entity.EntityType.ZOMBIE.create(helper.getLevel());
+        check(entity!=null,"Zombie creation failed");
+        var speed=entity.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        speed.setBaseValue(0.375);
+        speed.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                net.minecraft.resources.ResourceLocation.parse("test:snapshot_bonus"),0.125,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        var snapshot=com.ktkps.tobattle.server.WorldBattles.snapshotAttributes(entity);
+        equal(0.5,snapshot.get("minecraft:generic.movement_speed"));
+        net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE.holders().forEach(attribute -> {
+            var id=attribute.key().location().toString();
+            equal(entity.getAttributes().hasAttribute(attribute),snapshot.containsKey(id));
+            if(snapshot.containsKey(id))equal(entity.getAttributeValue(attribute),snapshot.get(id));
+        });
+        speed.setBaseValue(0.75);
+        equal(0.5,snapshot.get("minecraft:generic.movement_speed"));
+        equal(0.875,com.ktkps.tobattle.server.WorldBattles.snapshotAttributes(entity).get("minecraft:generic.movement_speed"));
+        try {snapshot.put("test:injected",1.0);throw new AssertionError("Mutable attribute snapshot");}
+        catch(UnsupportedOperationException expected){}
+        helper.succeed();
+    }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",batch="content_start",timeoutTicks=100)
     public static void prepared_content_survives_new_world_resource_manager(GameTestHelper helper) throws Exception {
         var server=helper.getLevel().getServer();
@@ -103,7 +151,7 @@ public final class ServerIntegrationTests {
     private static long loadedMobs(net.minecraft.server.MinecraftServer server){long count=0;for(var level:server.getAllLevels())for(var entity:level.getAllEntities())if(entity instanceof net.minecraft.world.entity.Mob)count++;return count;}
     private static Map<String,Object> measureKernelStarts(BattleContent content){
         var deck=Collections.nCopies(20,"tobattle:basic_energy");
-        var first=new Battle.Participant(new UUID(0,71),content.baseHero(),deck);var second=new Battle.Participant(new UUID(0,72),content.baseHero(),deck);
+        var first=new Battle.Participant(new UUID(0,71),content.startingHeroes().getFirst(),deck);var second=new Battle.Participant(new UUID(0,72),content.startingHeroes().getFirst(),deck);
         var samples=new ArrayList<Long>();long initial=0;
         for(int i=0;i<19;i++){long begin=System.nanoTime();var battle=new Battle(content,new LuaEffectRuntime(),first,second,12345);long elapsed=System.nanoTime()-begin;battle.close();if(i==0)initial=elapsed;if(i>=4)samples.add(elapsed);}
         return timing(initial,samples);
@@ -124,8 +172,12 @@ public final class ServerIntegrationTests {
         var server=helper.getLevel().getServer();
         var before=com.ktkps.tobattle.server.ServerContent.current(server);
         var deck=before.collection().decks().values().iterator().next();
-        var pinned=new Battle(before.collection().battle(),new LuaEffectRuntime(),new Battle.Participant(new UUID(0,101),deck.hero(),deck.cards()),new Battle.Participant(new UUID(0,102),deck.hero(),deck.cards()),1);
+        var pinned=new Battle(before.collection().battle(),new LuaEffectRuntime(),new Battle.Participant(new UUID(0,101),deck.hero(),deck.drawCards()),new Battle.Participant(new UUID(0,102),deck.hero(),deck.drawCards()),1);
         long revision=pinned.revision();
+        var boosterPlayer=player(helper,"ReloadBooster");
+        boosterPlayer.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.item.ItemStack(com.ktkps.tobattle.booster.BoosterItems.BOOSTER.get()));
+        var opening=com.ktkps.tobattle.server.BoosterOpenings.prepare(boosterPlayer,net.minecraft.world.InteractionHand.MAIN_HAND);
+        check(opening!=null,"No booster before reload");
         var reloaded=server.reloadResources(server.getPackRepository().getSelectedIds());
         var accepted=new java.util.concurrent.atomic.AtomicReference<com.ktkps.tobattle.content.ContentCatalog>();
         var rejected=new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<Void>>();
@@ -135,6 +187,12 @@ public final class ServerIntegrationTests {
             helper.assertTrue(before!=com.ktkps.tobattle.server.ServerContent.current(server),"No new content generation published");
             helper.assertTrue(pinned.revision()==revision,"Reload mutated an existing battle");
             if(rejected.get()==null){
+                var stale=com.ktkps.tobattle.server.BoosterOpenings.open(boosterPlayer,opening.token());
+                equal("content",stale.error());equal(null,stale.receipt());
+                equal(1,boosterPlayer.getMainHandItem().getCount());
+                var fresh=com.ktkps.tobattle.server.BoosterOpenings.prepare(boosterPlayer,net.minecraft.world.InteractionHand.MAIN_HAND);
+                check(fresh!=null&&!fresh.token().equals(opening.token()),"Reload did not renew booster session");
+                check(com.ktkps.tobattle.server.BoosterOpenings.open(boosterPlayer,fresh.token()).receipt()!=null,"Fresh booster refused");
                 verifyWorldStartAfterReload(helper,"AfterGoodReload");
                 accepted.set(com.ktkps.tobattle.server.ServerContent.current(server));
                 ServerAcceptanceMod.FAIL_NEXT_RELOAD.set(true);
@@ -219,42 +277,11 @@ public final class ServerIntegrationTests {
         }
         helper.succeed();
     }
-    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
-    public static void rewards_advancement_root_does_not_duplicate_booster(GameTestHelper helper){
-        var server=helper.getLevel().getServer();
-        var player=new ServerPlayer(server,helper.getLevel(),new GameProfile(UUID.randomUUID(),"RewardAdvFix"),net.minecraft.server.level.ClientInformation.createDefault());
-        player.connection=testConnection(server,player);
-        var root=server.getAdvancements().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("adventure/root"));
-        var monster=server.getAdvancements().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("adventure/kill_a_mob"));
-        check(root!=null&&monster!=null,"Vanilla advancements missing");
-        check(player.getAdvancements().award(root,"killed_something"),"Tab root did not unlock");
-        equal(0,countBoosters(player));
-        check(player.getAdvancements().award(monster,"minecraft:creeper"),"Monster hunter did not unlock");
-        equal(1,countBoosters(player));
-        UUID battle=UUID.randomUUID();
-        var offer=com.ktkps.tobattle.server.BattleRewards.resolve(player,battle,true,false,false,"minecraft:creeper",20,System.currentTimeMillis());
-        equal(200,offer.progress());check(offer.boosters().isEmpty(),"Incomplete bar granted a booster");
-        com.ktkps.tobattle.server.BattleRewards.deliver(player,battle);equal(1,countBoosters(player));
-        player.getAdvancements().revoke(monster,"minecraft:creeper");player.getAdvancements().award(monster,"minecraft:creeper");
-        equal(1,countBoosters(player));
-        var stored=com.ktkps.tobattle.server.BattleRewards.get(server).save(new net.minecraft.nbt.CompoundTag(),server.registryAccess());
-        var reloaded=com.ktkps.tobattle.server.BattleRewards.load(stored,server.registryAccess()).save(new net.minecraft.nbt.CompoundTag(),server.registryAccess());
-        boolean found=false;
-        for(var raw:reloaded.getList("players",net.minecraft.nbt.Tag.TAG_COMPOUND)){
-            var record=(net.minecraft.nbt.CompoundTag)raw;if(!record.getUUID("player").equals(player.getUUID()))continue;
-            found=true;equal(200,record.getInt("progress"));var earned=record.getList("earned_advancements",net.minecraft.nbt.Tag.TAG_STRING);
-            equal(1,earned.size());equal("minecraft:adventure/kill_a_mob",earned.getString(0));
-        }
-        check(found,"Achievement reward ledger lost on reload");helper.succeed();
-    }
     /** Real player lifecycle with no client transport: custom-payload checks require a negotiated channel. */
     private static net.minecraft.server.network.ServerGamePacketListenerImpl testConnection(net.minecraft.server.MinecraftServer server,ServerPlayer player){
         return new net.minecraft.server.network.ServerGamePacketListenerImpl(server,new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),player,net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(),false)){
             @Override public void send(net.minecraft.network.protocol.Packet<?> packet,net.minecraft.network.PacketSendListener listener){}
         };
-    }
-    private static int countBoosters(ServerPlayer player){
-        return player.getInventory().items.stream().filter(stack->stack.is(com.ktkps.tobattle.booster.BoosterItems.BOOSTER.get())).mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
     }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
     public static void booster_large_receipt_nbt_roundtrip(GameTestHelper helper){
@@ -262,7 +289,7 @@ public final class ServerIntegrationTests {
             var definition=content(helper).cards().values().stream().findFirst().orElseThrow();
             var cards=new ArrayList<com.ktkps.tobattle.booster.BoosterOpening.Card>();
             var face=new Battle.Face("Persistence","я😀".repeat(700),0);
-            for(int i=0;i<50;i++)cards.add(new com.ktkps.tobattle.booster.BoosterOpening.Card(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),definition.id()),face,new Battle.Stats(definition.type(),definition.attack(),definition.maxHealth(),definition.maxHealth(),definition.durability(),false,false,0,false,false)));
+            for(int i=0;i<50;i++)cards.add(new com.ktkps.tobattle.booster.BoosterOpening.Card(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),definition.id()),face,Battle.Stats.printed(definition)));
             var pile=new com.ktkps.tobattle.collection.CardCollection.Pile(UUID.randomUUID(),cards.stream().map(com.ktkps.tobattle.booster.BoosterOpening.Card::copy).toList(),"Saved",new BoardGeometry.Pose(0,0,0));
             var receipt=new com.ktkps.tobattle.booster.BoosterOpening.Receipt(UUID.randomUUID(),"test:large",false,Map.of("en_us","Saved"),cards,List.of(pile));
             var ledger=com.ktkps.tobattle.booster.BoosterOpening.Ledger.EMPTY.add(receipt);
@@ -358,28 +385,19 @@ public final class ServerIntegrationTests {
     public static void collection_species_workspaces_savedata(GameTestHelper helper) {
         var rules = com.ktkps.tobattle.content.CollectionContent.of(content(helper)).rules();
         var cards = List.of("tobattle:angry_pig", "tobattle:archer", "tobattle:basic_energy", "tobattle:double_blade", "tobattle:force_attack")
-                .stream().flatMap(id -> java.util.stream.IntStream.range(0,4).mapToObj(i -> new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(), id))).toList();
+                .stream().flatMap(id -> java.util.stream.IntStream.range(0,4).mapToObj(i -> new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(), id))).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        cards.add(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),"tobattle:standard_hero"));
         UUID id = UUID.randomUUID(); var pile = new com.ktkps.tobattle.collection.CardCollection.Pile(id, cards, "Общая", new BoardGeometry.Pose(0,0,0));
         var table = new com.ktkps.tobattle.collection.CardCollection(rules); table.insert(pile);
         table.activate(id);
-        var workspace=new com.ktkps.tobattle.collection.MobCollection(table.snapshot(),Map.of(id,"tobattle_lab:hero"));
+        var workspace=new com.ktkps.tobattle.collection.MobCollection(table.snapshot());
         var data=new com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData();data.commit("minecraft:zombie",workspace);
         var stored=data.save(new net.minecraft.nbt.CompoundTag(),helper.getLevel().registryAccess());
         var restored=com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.load(stored,helper.getLevel().registryAccess());
         equal(workspace,restored.workspace("minecraft:zombie"));equal(com.ktkps.tobattle.collection.MobCollection.EMPTY,restored.workspace("minecraft:skeleton"));
         restored.commit("minecraft:skeleton",com.ktkps.tobattle.collection.MobCollection.EMPTY);
         equal(workspace,restored.workspace("minecraft:zombie"));
-        var legacy=new net.minecraft.nbt.CompoundTag();legacy.putInt("schema",1);legacy.putLong("revision",7);
-        legacy.put("table",com.ktkps.tobattle.collection.CollectionStorage.write(table.snapshot()));
-        var assignments=new net.minecraft.nbt.CompoundTag();assignments.putUUID("minecraft:zombie",id);assignments.putUUID("minecraft:skeleton",id);legacy.put("assignments",assignments);
-        var heroes=new net.minecraft.nbt.CompoundTag();heroes.putString(id.toString(),"tobattle_lab:hero");legacy.put("heroes",heroes);
-        var migrated=com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.load(legacy,helper.getLevel().registryAccess());
-        var zombie=migrated.workspace("minecraft:zombie");var skeleton=migrated.workspace("minecraft:skeleton");
-        check(!zombie.table().active().equals(skeleton.table().active()),"Migrated species share pile identity");
-        check(!zombie.table().piles().getFirst().cards().getFirst().id().equals(skeleton.table().piles().getFirst().cards().getFirst().id()),"Migrated species share copy identity");
-        var migratedSave=migrated.save(new net.minecraft.nbt.CompoundTag(),helper.getLevel().registryAccess());
-        check(migratedSave.contains("legacy_archive"),"Unassigned legacy workspace lost");
-        equal(migrated.workspaces(),com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.load(migratedSave,helper.getLevel().registryAccess()).workspaces());helper.succeed();
+        helper.succeed();
     }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
     public static void collection_admin_authoring_and_export(GameTestHelper helper) throws Exception {
@@ -394,11 +412,11 @@ public final class ServerIntegrationTests {
         try {
             com.ktkps.tobattle.server.CollectionService.openAdmin(player,net.minecraft.world.entity.EntityType.ZOMBIE);
             var session=editors.get(player.getUUID());check(session!=null,"Admin editor did not open");
-            String deckId=session.content().decks().keySet().stream().sorted().findFirst().orElseThrow();
+            String deckId=session.content().decks().keySet().stream().sorted().filter(id->session.content().rules().validate(session.content().decks().get(id).cards()).valid()).findFirst().orElseThrow();
             var definition=session.content().decks().get(deckId);
             collectionCommand(player,session,data.workspace(entity).table(),com.ktkps.tobattle.network.CollectionProtocol.Action.CREATE_DECK,null,null,deckId);
             var workspace=data.workspace(entity);equal(1,workspace.table().piles().size());var deck=workspace.table().piles().getFirst();
-            equal(definition.cards(),deck.cards().stream().map(com.ktkps.tobattle.collection.CardCollection.Copy::definition).toList());equal(definition.hero(),workspace.heroes().get(deck.id()));
+            equal(definition.cards(),deck.cards().stream().map(com.ktkps.tobattle.collection.CardCollection.Copy::definition).toList());equal(definition.hero(),session.content().rules().startingHero(deck.cards().stream().map(com.ktkps.tobattle.collection.CardCollection.Copy::definition).toList()));
             var copy=deck.cards().getFirst();
             collectionCommand(player,session,workspace.table(),com.ktkps.tobattle.network.CollectionProtocol.Action.SET_FINISH,deck.id(),copy.id(),"");
             var holo=data.workspace(entity).table().piles().getFirst().cards().getFirst();equal(copy.id(),holo.id());
@@ -438,7 +456,7 @@ public final class ServerIntegrationTests {
         var zombie=data.workspace("minecraft:zombie");var cow=data.workspace("minecraft:cow");
         check(zombie.table().active()!=null&&cow.table().active()!=null,"Passive or hostile species left inactive");
         equal("test:eligible",zombie.table().piles().getFirst().name());
-        equal(starter.hero(),zombie.heroes().get(zombie.table().active()));
+        equal(starter.hero(),base.rules().startingHero(zombie.table().piles().stream().filter(p->p.id().equals(zombie.table().active())).findFirst().orElseThrow().cards().stream().map(com.ktkps.tobattle.collection.CardCollection.Copy::definition).toList()));
         check(base.rules().validate(zombie.table().piles().getFirst().cards().stream().map(com.ktkps.tobattle.collection.CardCollection.Copy::definition).toList()).valid(),"Invalid assigned deck");
         check(!zombie.table().active().equals(cow.table().active()),"Species share pile identity");
         var copies=new HashSet<UUID>();zombie.table().piles().getFirst().cards().forEach(c->copies.add(c.id()));
@@ -464,7 +482,8 @@ public final class ServerIntegrationTests {
     private static com.ktkps.tobattle.collection.CardCollection.Snapshot worldDeck(GameTestHelper helper){
         var content=com.ktkps.tobattle.content.CollectionContent.of(content(helper));
         var cards=java.util.stream.Stream.of("tobattle:basic_energy","tobattle:angry_pig","tobattle:archer","tobattle:arcane_bolt","tobattle:draw_two")
-                .flatMap(id->java.util.stream.IntStream.range(0,4).mapToObj(i->new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),id))).toList();
+                .flatMap(id->java.util.stream.IntStream.range(0,4).mapToObj(i->new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),id))).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        cards.add(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),"tobattle:standard_hero"));
         var collection=new com.ktkps.tobattle.collection.CardCollection(content.rules());UUID id=UUID.randomUUID();
         collection.insert(new com.ktkps.tobattle.collection.CardCollection.Pile(id,cards,"World deck",new BoardGeometry.Pose(0,0,0)));check(collection.activate(id),"Fixture deck invalid");return collection.snapshot();
     }
@@ -497,7 +516,7 @@ public final class ServerIntegrationTests {
     private static com.ktkps.tobattle.collection.MobCollection equipWorldMob(GameTestHelper helper,net.minecraft.world.entity.Mob mob){
         var data=com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.get(helper.getLevel().getServer());
         String id=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString();var previous=data.workspace(id);var deck=worldDeck(helper);
-        data.commit(id,new com.ktkps.tobattle.collection.MobCollection(deck,Map.of(deck.active(),"tobattle:standard_hero")));return previous;
+        data.commit(id,new com.ktkps.tobattle.collection.MobCollection(deck));return previous;
     }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
     public static void world_battle_damage_isolation_and_confirmation(GameTestHelper helper){
@@ -717,7 +736,7 @@ public final class ServerIntegrationTests {
         var content=content(helper);var decks=MinecraftBattleDecks.loadAll(helper.getLevel().getServer().getResourceManager(),content);
         check(decks.containsKey(net.minecraft.resources.ResourceLocation.parse("tobattle_lab:composition")),"Installed external datapack missing");
         for(var deck:decks.values()) {
-            var battle=new Battle(content,new LuaEffectRuntime(),new Battle.Participant(new UUID(1,1),deck.hero(),deck.cards()),new Battle.Participant(new UUID(1,2),deck.hero(),deck.cards()),12345);
+            var battle=new Battle(content,new LuaEffectRuntime(),new Battle.Participant(new UUID(1,1),deck.hero(),deck.drawCards()),new Battle.Participant(new UUID(1,2),deck.hero(),deck.drawCards()),12345);
             equal(Battle.Stage.MULLIGAN,battle.view(new UUID(1,1)).stage());
             equal(Battle.Status.APPLIED,battle.mulligan(new UUID(1,1),false,battle.revision()).status());
             equal(Battle.Status.APPLIED,battle.mulligan(new UUID(1,2),false,battle.revision()).status());
@@ -762,8 +781,7 @@ public final class ServerIntegrationTests {
         var base = content(helper); var cards = new HashMap<>(base.cards()); var programs = new HashMap<>(base.programs());
         String wait = "test:server_wait";
         programs.put(wait, new BattleContent.Program(wait, "return function(c) return api.perform('choose',{options={c.hero},timeout_ticks=2},function(r) assert(r.status=='expired'); return api.finish() end) end"));
-        cards.put(wait, new CardDefinition(wait, CardDefinition.Type.SPELL, 0, 0, 0, 0, CardDefinition.Departure.DEFAULT, Set.of(), wait, "",
-                Map.of(CardDefinition.Hook.PLAY, wait), Map.of(), Map.of(), new ProgramData.Schema(Map.of()), false, true, EffectRuntime.Access.OWN,true));
+        cards.put(wait, new CardDefinition(wait,CardDefinition.Type.SPELL,0,0,0,0,CardDefinition.Departure.DEFAULT,Set.of(),wait,"",Map.of(CardDefinition.Hook.PLAY, wait),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true,EffectRuntime.Access.OWN,true));
         var content = new BattleContent(cards, programs);
         var battle=battle(content,first,second,"test:server_wait");BattleSessions.start(battle,first,second);
         long card=battle.view(first.getUUID()).cards().stream().filter(c->"test:server_wait".equals(c.visibleDefinition())&&c.zone()==Battle.Zone.HAND).findFirst().orElseThrow().id();

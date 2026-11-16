@@ -1,0 +1,41 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.fortify.name",
+  "description": "@tobattle_catalog.card.fortify.description",
+  "cost": 3,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:absorption"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:shield"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:amount": 2,
+    "tobattle:description_values": {
+      "value_1": {
+        "data": "catalog:amount",
+        "kind": "number"
+      }
+    }
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

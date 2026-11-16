@@ -8,10 +8,15 @@ import org.joml.Matrix4f;
 
 /** A thin rounded rim over the baked face, without tinting artwork or text. */
 final class CardRimRenderer {
+    static final int PRINT_EDGE=0xFFD6DFDC;
     private CardRimRenderer(){}
-    static void white(GuiGraphics g){draw(g,0xFFF5F6F2,0,2);}
+    static void frame(GuiGraphics g,CardComposition.Layout layout){
+        draw(g,0xFF080E15,0,1);
+        draw(g,PRINT_EDGE,1,2);
+        draw(g,layout==CardComposition.Layout.COLLECTIBLE?0xFF687571:0xFF38434B,3,1);
+    }
     static void render(GuiGraphics g,int color){
-        draw(g,color,2,1);
+        draw(g,color,1,2);
     }
     private static void draw(GuiGraphics g,int color,float inset,float thickness){
         if(color==0)return;

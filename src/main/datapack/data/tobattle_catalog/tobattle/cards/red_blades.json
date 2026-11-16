@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Красные лезвия",
-  "description": "Наносит {7} урона раненой цели.",
+  "name": "@tobattle_catalog.card.red_blades.name",
+  "description": "@tobattle_catalog.card.red_blades.description",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -23,14 +23,19 @@
     "catalog:effect": "damage",
     "catalog:amount": 7,
     "catalog:selector": "wounded",
-    "tobattle:description_values": [
-      {
-        "kind": "damage"
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "damage",
+        "data": "catalog:amount"
       }
-    ],
+    },
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:red_dye"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:ai_target": "harm"
   }
 }

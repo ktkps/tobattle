@@ -24,6 +24,15 @@ import java.util.*;
 /** Server use cases own permissions, editing sessions and inventory transactions; packets only route commands. */
 public final class CollectionService {
     private static final CollectionEditors EDITORS = new CollectionEditors();
+    private static final Map<UUID, RequestRate> REQUEST_RATES = new HashMap<>();
+    static final class RequestRate {
+        long window;
+        int count;
+        boolean allow(long tick) {
+            if (tick < window || tick - window >= 20) { window = tick; count = 0; }
+            return ++count <= 40;
+        }
+    }
     private CollectionService() {}
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("tobattle").then(Commands.literal("collection").executes(context -> {
@@ -103,6 +112,10 @@ public final class CollectionService {
         return CardCollection.restore(session.content().rules(), source);
     }
     public static void submit(ServerPlayer player, CollectionProtocol.Command command) {
+        if (!REQUEST_RATES.computeIfAbsent(player.getUUID(), ignored -> new RequestRate()).allow(player.server.getTickCount())) {
+            player.connection.disconnect(Component.literal("Слишком много действий с коллекцией. Подключитесь снова."));
+            return;
+        }
         Session session = EDITORS.get(player.getUUID());
         if (session == null || !session.id().equals(command.session())) return;
         if (command.action() == CollectionProtocol.Action.CLOSE) { EDITORS.close(player.getUUID(),command.session()); return; }
@@ -121,17 +134,10 @@ public final class CollectionService {
             CardCollection collection = table(player, session);
             long revision = collection.snapshot().revision();
             if (revision != command.revision()) throw new IllegalArgumentException("Стол изменился. Повторите действие.");
-            Map<UUID,String> authoredHeroes=new HashMap<>();
             switch (command.action()) {
         case DROP -> collection.place(command.picks(), command.target(), command.slot(), command.pose(), command.inspect());
         case RENAME -> collection.rename(command.source(), command.text());
         case ACTIVATE -> {
-            if(!session.entity().isEmpty()&&command.source()!=null){
-                var workspace=MobCollection.edited(collection.snapshot(),CollectionPersistence.MobCollectionsData.get(player.server).workspace(session.entity()),session.content().battle());
-                String hero=workspace.heroes().get(command.source());
-                if(hero==null)throw new IllegalArgumentException("В контенте нет базового героя.");
-                session.content().requireHero(hero);
-            }
             if(!collection.activate(command.source()))throw new IllegalArgumentException("Колода недопустима для боя.");
         }
         case EXPORT -> {
@@ -153,7 +159,6 @@ public final class CollectionService {
             UUID id=UUID.randomUUID();
             var cards=deck.cards().stream().map(card->new CardCollection.Copy(UUID.randomUUID(),card)).toList();
             collection.insert(new CardCollection.Pile(id,cards,command.text(),Objects.requireNonNull(command.pose())));
-            authoredHeroes.put(id,deck.hero());
         }
         case SET_FINISH -> {
             if(!session.administrator())throw new IllegalArgumentException("Оформление меняет только администратор.");
@@ -170,9 +175,8 @@ public final class CollectionService {
             for(var copy:selected)session.content().requireCollectible(copy.definition());
             var copies = selected.stream().map(copy -> new CardCollection.Copy(UUID.randomUUID(), copy.definition(),copy.finish(),copy.foilSeed())).toList();
             UUID id=UUID.randomUUID();
-            collection.insert(new CardCollection.Pile(id, copies, original.name(), com.ktkps.tobattle.scene.SceneMotion.bound(new BoardGeometry.Pose(Math.min(500, original.pose().x() + 25), original.pose().y(), original.pose().angle()))));
-            String hero=CollectionPersistence.MobCollectionsData.get(player.server).workspace(session.entity()).heroes().get(original.id());
-            if(command.copy()==null&&hero!=null)authoredHeroes.put(id,hero);
+            collection.insert(new CardCollection.Pile(id, copies, original.name(), com.ktkps.tobattle.scene.SceneMotion.bound(new BoardGeometry.Pose(Math.min(500, original.pose().x() + 25), original.pose().y(), original.pose().angle()), com.ktkps.tobattle.scene.SceneMotion.Shape.CARD, CardCollection.DEFAULT_TABLE_BOUNDS)));
+
         }
         case DELETE -> {
             if (session.entity().isEmpty()) throw new IllegalArgumentException("Удаление разрешено только в каталоге.");
@@ -180,16 +184,14 @@ public final class CollectionService {
         }
         default -> throw new IllegalArgumentException("Неизвестное действие.");
             }
-            commit(player, session, collection,authoredHeroes); player.containerMenu.broadcastChanges(); accepted = true;
+            commit(player, session, collection); player.containerMenu.broadcastChanges(); accepted = true;
         } catch (IllegalArgumentException | NullPointerException error) { message = error.getMessage() == null ? "Недопустимое действие." : error.getMessage(); }
         publish(player, session, command.request(), accepted, message);
 
     }
-    private static void commit(ServerPlayer player,Session session,CardCollection collection,Map<UUID,String> authoredHeroes){
+    private static void commit(ServerPlayer player,Session session,CardCollection collection){
         if(session.entity().isEmpty()){player.setData(CollectionPersistence.PLAYER,collection.snapshot());return;}
-        var data=CollectionPersistence.MobCollectionsData.get(player.server);
-        var previous=data.workspace(session.entity());var heroes=new HashMap<>(previous.heroes());heroes.putAll(authoredHeroes);
-        data.commit(session.entity(),MobCollection.edited(collection.snapshot(),new MobCollection(previous.table(),heroes),session.content().battle()));
+        CollectionPersistence.MobCollectionsData.get(player.server).commit(session.entity(),new MobCollection(collection.snapshot()));
     }
     private static void publish(ServerPlayer player, Session session, UUID request, boolean accepted, String message) {
         var collection = table(player, session); var snapshot = collection.snapshot();
@@ -205,7 +207,7 @@ public final class CollectionService {
         Map<String, CollectionProtocol.Display> definitions = new TreeMap<>();
         Set<String> visible = new HashSet<>(); snapshot.piles().forEach(pile -> pile.cards().forEach(c -> visible.add(c.definition())));
         for (var definition : session.content().battle().cards().values()) if (session.administrator() && definition.collectible() || visible.contains(definition.id())) {
-            var stats = new Battle.Stats(definition.type(), definition.attack(), definition.maxHealth(), definition.maxHealth(), definition.durability(), false, false, 0, false, false);
+            var stats = Battle.Stats.printed(definition);
             definitions.put(definition.id(), new CollectionProtocol.Display(Battle.face(definition, definition.cost()), stats));
         }
         CollectionNetwork.send(player, new CollectionProtocol.Update(session.id(), request, accepted, message, session.entity(), snapshot, eligibility, definitions,!session.administrator()?List.of():BuiltInRegistries.ENTITY_TYPE.stream().filter(type->type!=EntityType.PLAYER).map(type->new CollectionProtocol.MobType(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString(),type.getDescriptionId())).sorted(Comparator.comparing(CollectionProtocol.MobType::id)).toList(),session.administrator(),false,session.administrator()?session.content().decks().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,e->e.getValue().cards().size())):Map.of()));
@@ -233,6 +235,6 @@ public final class CollectionService {
             else if(!player.isAlive()||BattleSessions.contains(player)||session.administrator()&&!player.hasPermissions(2))release(player,session);
         }
     }
-    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) { EDITORS.release(event.getEntity().getUUID()); }
-    public static void stopped(ServerStoppedEvent event) { EDITORS.clear(); }
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) { EDITORS.release(event.getEntity().getUUID()); REQUEST_RATES.remove(event.getEntity().getUUID()); }
+    public static void stopped(ServerStoppedEvent event) { EDITORS.clear(); REQUEST_RATES.clear(); }
 }

@@ -1,0 +1,34 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "@tobattle_catalog.card.snowball_bear.name",
+  "description": "@tobattle_catalog.card.snowball_bear.description",
+  "cost": 7,
+  "attack": 7,
+  "durability": 0,
+  "max_health": 8,
+  "departure": "default",
+  "programs": {},
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "entity": "minecraft:polar_bear",
+      "frame": "common"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    }
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee",
+    "tobattle:beast"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Большое лечение",
-  "description": "Ваш герой получает лечение {12}",
+  "name": "@tobattle_catalog.card.hero_heal.name",
+  "description": "@tobattle_catalog.card.hero_heal.description",
   "cost": 6,
   "attack": 0,
   "max_health": 0,
@@ -20,11 +20,15 @@
       "frame": "common",
       "item": "minecraft:enchanted_golden_apple"
     },
-    "tobattle:description_values": [
-      {
-        "kind": "heal"
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "heal",
+        "data": "catalog:amount"
       }
-    ]
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    }
   },
   "properties": {
     "catalog:damage_bonus": {

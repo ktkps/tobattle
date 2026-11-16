@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Багровый туман",
-  "description": "Наносит {4} урона всем раненым врагам.",
+  "name": "@tobattle_catalog.card.crimson_mist.name",
+  "description": "@tobattle_catalog.card.crimson_mist.description",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -21,14 +21,18 @@
   "data": {
     "catalog:area": "wounded_enemies",
     "catalog:amount": 4,
-    "tobattle:description_values": [
-      {
-        "kind": "damage"
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "damage",
+        "data": "catalog:amount"
       }
-    ],
+    },
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:dragon_breath"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

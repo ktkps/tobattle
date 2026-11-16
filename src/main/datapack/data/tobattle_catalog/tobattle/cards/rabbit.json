@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Подопытный кролик",
-  "description": "Получает +1 к урону, когда вы разыгрываете чары.",
+  "name": "@tobattle_catalog.card.rabbit.name",
+  "description": "@tobattle_catalog.card.rabbit.description",
   "cost": 1,
   "attack": 0,
   "max_health": 1,
@@ -15,6 +15,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:rabbit"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "listeners": {

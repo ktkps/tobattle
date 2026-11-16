@@ -1,0 +1,38 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "Незеророждённый",
+  "description": "Явление: наносит {1} урон всем существам.",
+  "cost": 4,
+  "attack": 3,
+  "max_health": 4,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:blood_area"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "catalog:area": "creatures",
+    "catalog:amount": 1,
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      }
+    ],
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:zombified_piglin"
+    }
+  },
+  "tags": [
+    "tobattle:melee",
+    "tobattle:undead"
+  ]
+}

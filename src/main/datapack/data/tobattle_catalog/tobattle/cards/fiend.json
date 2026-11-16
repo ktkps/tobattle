@@ -1,33 +1,46 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Исчадие",
-  "description": "Явление: поглощает выбранное существо.",
+  "name": "@tobattle_catalog.card.fiend.name",
+  "description": "@tobattle_catalog.card.fiend.description",
   "cost": 8,
   "attack": 6,
-  "max_health": 6,
   "durability": 0,
+  "max_health": 10,
   "departure": "default",
   "programs": {
     "play": "tobattle_catalog:consume",
-    "play_targets": "tobattle_catalog:blood_targets"
+    "play_targets": "tobattle_catalog:targets"
   },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:zoglin",
+      "keywords": [
+        {
+          "description": "@tobattle_catalog.effect.consume.description",
+          "title": "@tobattle_catalog.effect.consume.name"
+        }
+      ]
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:target_type": "creature",
+    "catalog:side": "any",
+    "tobattle:ai_target": "enemy"
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee",
+    "tobattle:undead"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
     }
-  },
-  "data": {
-    "catalog:selector": "creature",
-    "tobattle:appearance": {
-      "frame": "common",
-      "entity": "minecraft:zoglin"
-    }
-  },
-  "tags": [
-    "tobattle:melee",
-    "tobattle:undead"
-  ]
+  }
 }

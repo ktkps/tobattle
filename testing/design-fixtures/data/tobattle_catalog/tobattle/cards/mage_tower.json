@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
   "name": "Башня маглов",
   "description": "В начале вашего хода уменьшает стоимость {1} случайной карты чар в руке на 1",
   "cost": 3,

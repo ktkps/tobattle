@@ -3,7 +3,7 @@ package com.ktkps.tobattle.client.table;
 /** Shared layout metrics and explicit drawing bands. Card-local depth never escapes a flat surface. */
 public final class BattleUiTheme {
     private BattleUiTheme() {}
-    public static final float PILES = 20, OBJECTS = 100, OBJECT_SPAN = 700;
+    public static final float TABLE = 0, PILES = 20, OBJECTS = 100, OBJECT_SPAN = 700;
     public static final float HUD = 1000, EFFECTS = 1050, HISTORY = 1100, PREVIEW = 1200, CHOICE = 1400, OUTCOME = 1700, MENU = 1900;
     public static final int CARD_WIDTH = 144, CARD_HEIGHT = 200, GALLERY_SIZE = 5;
     public static final int ALLY_COLOR=0xFF72DB8C,ENEMY_COLOR=0xFFF07170;

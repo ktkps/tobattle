@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Собственный путь",
-  "description": "Если в доборе нет карт с нечётной стоимостью, вы берёте 3 карты.",
+  "name": "@tobattle_catalog.card.own_path.name",
+  "description": "@tobattle_catalog.card.own_path.description",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -23,6 +23,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:book"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

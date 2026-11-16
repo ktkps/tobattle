@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Переливание",
   "description": "Наносит выбранной цели {4} урона. Ваш герой получает лечение {4}",
@@ -29,7 +29,8 @@
       {
         "kind": "heal"
       }
-    ]
+    ],
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

@@ -3,6 +3,7 @@ package com.ktkps.tobattle.client.render;
 import com.ktkps.tobattle.client.table.BattleFrame;
 import com.ktkps.tobattle.client.animation.CardStateTransition;
 import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.client.ClientCardTexts;
 import com.ktkps.tobattle.core.CardDefinition;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.Font;
@@ -12,8 +13,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Quaternionf;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+
+
 import static com.ktkps.tobattle.client.table.BattleUiTheme.CARD_WIDTH;
 import static com.ktkps.tobattle.client.table.BattleUiTheme.CARD_HEIGHT;
 
@@ -25,28 +26,30 @@ public final class BattleCardRenderer {
     private static final ResourceLocation SHADOW = texture("card_shadow"), BACK = texture("card_back");
     private BattleCardRenderer() {}
     private static final ArtSurface FACE_SURFACE=new ArtSurface(CARD_WIDTH*3,CARD_HEIGHT*3);
-    private static final Pattern STACK_VALUE=Pattern.compile("\\{([+-]?\\d+)\\}");
-    private record PrintKey(Font font,Battle.Face face,Battle.Stats stats,float stretch) {}
-    private record PrintMask(ArtSurface surface,int texture) {}
-    private static final java.util.Map<PrintKey,PrintMask> PRINTS=new java.util.LinkedHashMap<>(16,.75f,true);
+    private record FaceKey(Battle.Face face,Battle.Stats stats,float stretch,int rim,String appearance,int sideOffset,String language){}
+    private record FaceImage(ArtSurface surface,int texture){}
+    private static final java.util.Map<FaceKey,FaceImage> FACES=new java.util.LinkedHashMap<>(64,.75f,true);
     public static void clear(){
-        try{FACE_SURFACE.clear();}finally{
-            try{
-                RuntimeException failure=null;
-                for(var mask:PRINTS.values())try{mask.surface().clear();}catch(RuntimeException current){
-                    if(failure==null)failure=current;else failure.addSuppressed(current);
-                }
-                PRINTS.clear();
-                if(failure!=null)throw failure;
-            }finally{try{CardFoilRenderer.clear();}finally{BattleCardArt.clear();}}
-        }
+        try{CardTextRenderer.clear();CardTextLayout.clear();for(var image:FACES.values())image.surface().clear();FACES.clear();FACE_SURFACE.clear();}
+        finally{try{CardFoilRenderer.clear();}finally{BattleCardArt.clear();}}
     }
-    public static void render(GuiGraphics g,Font font,BattleFrame.Card visual,boolean highlight,boolean selected,float layer,String participantName,boolean reverseFace,float brightness){
+    public static void render(GuiGraphics g,Font font,BattleFrame.Card visual,boolean highlight,boolean selected,float layer,String participantName,boolean enemy,boolean reversed,float brightness){
         if(visual.width()<=.01f || visual.height()<=.01f)return;
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
+            // Project the shadow onto the table independently of the airborne card face.
+            if(visual.elevation()>0){
+                try(var shadowPose=GuiRenderScope.pose(g)){
+                    g.pose().translate(visual.x()+visual.elevation()*.4f,visual.y()+visual.elevation()*1.4f,layer);
+                    g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(visual.angle()+(enemy?180:0))));
+                    g.pose().scale(visual.width()/CARD_WIDTH,visual.height()/CARD_HEIGHT,1);
+                    RenderSystem.setShaderColor(1,1,1,.65f*(1-visual.dissolve()));
+                    RoundedArtQuad.draw(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),-80,-106,160,216,0,0,0,1,1);
+                }
+                RenderSystem.setShaderColor(1,1,1,1);
+            }
             g.pose().translate(visual.x(),visual.y(),layer);
-            g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(visual.angle()+(reverseFace?180:0))));
+            g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(visual.angle()+(enemy?180:0))));
             g.pose().scale(visual.width()/CARD_WIDTH,visual.height()/CARD_HEIGHT,1);g.pose().translate(-72,-100,0);
             if(highlight || selected){
                 int color=selected?0xFFFFCC66:0xFF77DDC6;g.renderOutline(-3,-3,150,206,color);g.renderOutline(-4,-4,152,208,color);
@@ -56,29 +59,27 @@ public final class BattleCardRenderer {
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1,1,1,1-visual.dissolve());
             if(visual.burn()>0)CardBurnRenderer.shadow(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),visual.id(),visual.burn());
-            else RoundedArtQuad.draw(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),-4,-3,156,212,0,0,0,1,1);
+            else if(visual.elevation()<=0)RoundedArtQuad.draw(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),-4,-3,156,212,0,0,0,1,1);
             BattleCardArt.prepare();
             RenderSystem.setShaderColor(1,1,1,1);
             boolean closedDiscard=visual.shown().zone()==Battle.Zone.DISCARD && !visual.inFlight();
             var foilLight=CardFoilRenderer.light(g);
-            int texture=FACE_SURFACE.render(g,CARD_WIDTH,CARD_HEIGHT,local -> {
-                if(closedDiscard || visual.flip()<.5f){local.blit(BACK,0,0,0,0,144,200,144,200);local.flush();CardRimRenderer.render(local,rim(visual.shown(),reverseFace));}
-                else {
-                    var transition=visual.transition();
-                    boolean oldFace=transition!=null && transition.kind()==CardStateTransition.Kind.TRANSFORM && transition.progress()<.5f;
-                    cardFace(local,font,oldFace?visual.presentationBefore():visual.shown(),participantName,visual.presentationBefore(),transition,
-                            visual.faceStretch(),rim(visual.shown(),reverseFace),foilLight);
-                }
-            });
-            // Crop a flat face in card-local UVs. Rotation never turns a screen scissor into a false burn mask.
-            float edge=Math.clamp(200*(1-visual.burn()),0,200);
-            RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
-            RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            float alpha=1-visual.dissolve();RenderSystem.setShaderColor(alpha*brightness,alpha*brightness,alpha*brightness,alpha);
-            if(visual.burn()>0)CardBurnRenderer.face(g,texture,visual.id(),visual.burn());
-            else if(edge>0)RoundedArtQuad.draw(g,texture,0,0,144,edge,0,0,1,1,1-edge/200);
-            RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
+            var transition=visual.transition();
+            boolean oldFace=transition!=null&&transition.kind()==CardStateTransition.Kind.TRANSFORM&&transition.progress()<.5f;
+            var shown=closedDiscard||visual.flip()<.5f?null:oldFace?visual.presentationBefore():visual.shown();
+            paint(g,font,shown==null?null:shown.face(),shown==null?null:shown.visibleStats(),visual.presentationBefore(),transition,
+                    visual.faceStretch(),rim(visual.shown(),enemy),foilLight,(enemy?2:0)|(reversed?4:0),visual.id(),visual.burn(),1-visual.dissolve(),brightness);
         }
+    }
+    /** Rendering-only viewport rejection, independent of board bounds and legal placement. */
+    static boolean inViewport(org.joml.Matrix4f clip){
+        boolean left=true,right=true,top=true,bottom=true;
+        for(float x:new float[]{-8,152})for(float y:new float[]{-8,208}){
+            var p=new org.joml.Vector4f(x,y,0,1).mul(clip);
+            if(p.w<=0)return true; // Conservative for a plane intersecting the camera.
+            left&=p.x < -p.w;right&=p.x > p.w;top&=p.y < -p.w;bottom&=p.y > p.w;
+        }
+        return !(left||right||top||bottom);
     }
     private static int rim(Battle.CardView card,boolean enemy){
         return card!=null && card.zone()==Battle.Zone.PLAY_AREA
@@ -115,7 +116,7 @@ public final class BattleCardRenderer {
         BattleCardArt.prepare();
         Battle.Face face = card == null ? null : card.face();
         Battle.Stats stats = card == null ? null : card.visibleStats();
-        face(g, font, face, stats, null,previous,transition,verticalStretch,rim,light);
+        paint(g,font,face,stats,previous,transition,verticalStretch,rim,light,0,0,0,1,1);
         }
     }
     /** Empty draw is a zone decoration, not a second card identity. */
@@ -132,9 +133,9 @@ public final class BattleCardRenderer {
         face(g,font,face,stats,CardFoilRenderer.light(g));
     }
     public static void face(GuiGraphics g, Font font, Battle.Face face, Battle.Stats stats, CardFoilRenderer.Light light) {
-        try(var state=GuiRenderScope.state(g)){face(g,font,face,stats,null,null,null,1,0,light);}
+        try(var state=GuiRenderScope.state(g)){paint(g,font,face,stats,null,null,1,0,light,0,0,0,1,1);}
     }
-    /** A collection print uses the same flattened face, artwork and foil path without fabricating battle state. */
+    /** A collection print uses the common material and destination glyph pass without fabricating battle state. */
     public static void print(GuiGraphics g, Font font, Battle.Face face, Battle.Stats stats, float x, float y,
                              float width, float height, float angle, float layer, boolean faceUp, boolean shadow) {
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)) {
@@ -144,189 +145,145 @@ public final class BattleCardRenderer {
             RenderSystem.setShaderColor(1,1,1,1);
             if(shadow) RoundedArtQuad.draw(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(SHADOW).getId(),-4,-3,156,212,0,0,0,1,1);
             var light=CardFoilRenderer.light(g);BattleCardArt.prepare();
-            int texture=FACE_SURFACE.render(g,144,200,local -> {
-                if(faceUp)face(local,font,face,stats,null,null,null,1,0,light);
-                else local.blit(BACK,0,0,0,0,144,200,144,200);
-            });
-            RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
-            RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            RenderSystem.setShaderColor(1,1,1,1);RoundedArtQuad.draw(g,texture,0,0,144,200,0,0,1,1,0);
+            paint(g,font,faceUp?face:null,stats,null,null,1,0,light,0,0,0,1,1);
         }
+    }
+    /** The same composition path is used by table, hand, opening, collection and inspection. */
+    private static void paint(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,Battle.CardView previous,
+                              CardStateTransition transition,float stretch,int rim,CardFoilRenderer.Light light,int sideOffset,
+                              long seed,float burn,float opacity,float brightness){
+        if(opacity<=0||burn>=1||!inViewport(new org.joml.Matrix4f(RenderSystem.getProjectionMatrix())
+                .mul(RenderSystem.getModelViewMatrix()).mul(g.pose().last().pose())))return;
+        if(burn<=0)CardStockRenderer.edge(g,opacity,brightness);
+        var stockTilt=CardStockRenderer.tilt(g);
+        try(var planar=GuiRenderScope.pose(g)){
+            // All printing, including native-resolution glyphs and badges, belongs to one sheet.
+            // Preserve its projected X/Y basis; logical draw-layer Z must not lift ink off the card.
+            g.pose().last().pose().m02(0).m12(0).m20(0).m21(0).m22(1);
+            paintPrint(g,font,face,stats,previous,transition,stretch,rim,light,sideOffset,seed,burn,opacity,brightness);
+            CardStockRenderer.varnish(g,stockTilt,seed,burn,opacity,brightness);
+        }
+    }
+    private static void paintPrint(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,Battle.CardView previous,
+                                   CardStateTransition transition,float stretch,int rim,CardFoilRenderer.Light light,int sideOffset,
+                                   long seed,float burn,float opacity,float brightness){
+        var copy=face==null?null:CardTextLayout.layout(font,face,stats);
+        int texture=faceTexture(g,face,stats,transition,stretch,rim,light,sideOffset);
+        RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
+        RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        RenderSystem.setShaderColor(opacity*brightness,opacity*brightness,opacity*brightness,opacity);
+        if(burn>0)CardBurnRenderer.face(g,texture,seed,burn);
+        else RoundedArtQuad.draw(g,texture,0,0,144,200,0,0,1,1,0);
+        RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
+        if(face==null||burn>=1||opacity<=0)return;
+        float progress=transition!=null&&switch(transition.kind()){case STATS,HEAL,DAMAGE->true;default->false;}?transition.progress():1;
+        var old=previous==null?null:previous.visibleStats();
+        int oldCost=previous==null||previous.face()==null?face.displayCost():previous.face().displayCost();
+        try(var text=CardTextRenderer.begin(g,font,seed,burn,opacity,brightness)){
+            inscriptions(g,font,text,face,stats,copy);
+            numbers(g,font,text,face,stats,old,oldCost,progress,stretch,true,sideOffset);
+        }
+        CardMarkers.render(g,font,face,stats,opacity*(1-burn));
+        CardFoilRenderer.overlay(g,face.art(),light,seed,burn,opacity,brightness);
+        CardRarityEmblem.render(g,CardComposition.rarity(face.art()),light,CardFoilRenderer.applies(face.art()),seed,CardArtAnimation.seconds(),burn,opacity,brightness);
+    }
+    private static int faceTexture(GuiGraphics g,Battle.Face face,Battle.Stats stats,CardStateTransition transition,
+                                   float stretch,int rim,CardFoilRenderer.Light light,int sideOffset){
+        boolean dynamic=transition!=null&&transition.progress()<1||face!=null&&(CardFoilRenderer.applies(face.art())||CardArtAnimation.applies(face.art()));
+        if(dynamic){CardRenderMetrics.dynamic();return FACE_SURFACE.render(g,144,200,local->material(local,face,stats,rim,light));}
+        var key=new FaceKey(face,stats,stretch,rim,face==null?"":BattleCardArt.appearance(face.art()),sideOffset,ClientCardTexts.language());
+        var image=FACES.get(key);if(image!=null){CardRenderMetrics.hit();return image.texture();}
+        CardRenderMetrics.miss();
+        if(FACES.size()>=64){var iterator=FACES.entrySet().iterator();var oldest=iterator.next();oldest.getValue().surface().clear();iterator.remove();}
+        var surface=new ArtSurface(432,600,false);
+        try{int texture=surface.render(g,144,200,local->material(local,face,stats,rim,light));FACES.put(key,new FaceImage(surface,texture));return texture;}
+        catch(RuntimeException failure){surface.clear();throw failure;}
     }
     public static void backThumbnail(GuiGraphics g, int x, int y, int size, float radius) {
         RoundedArtQuad.draw(g, net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(BACK).getId(),
                 x, y, size, size, radius, 0, 0, 1, 1);
     }
-    private static void face(GuiGraphics g, Font font, Battle.Face face, Battle.Stats stats, net.minecraft.world.entity.LivingEntity participant,
-                             Battle.CardView previous,CardStateTransition transition,float verticalStretch,int rim,CardFoilRenderer.Light light) {
-        if (face == null) { g.blit(BACK, 0, 0, 0, 0, 144, 200, 144, 200); g.flush();CardRimRenderer.render(g,rim); return; }
-        RenderSystem.enableBlend();
-        RenderSystem.setShaderColor(1,1,1,1);
-        boolean foil=CardFoilRenderer.applies(face.art());
-        var type=CardComposition.type(stats);
-        float progress=transition!=null && switch(transition.kind()){case STATS,HEAL,DAMAGE -> true;default -> false;}
-                ?transition.progress():1;
-        var oldStats=previous==null?null:previous.visibleStats();
-        int oldCost=previous==null || previous.face()==null?face.displayCost():previous.face().displayCost();
-        if(foil){
-            int subject=BattleCardArt.subjectTexture(g,face.art(),participant,false,type);
-            int print=printTexture(g,font,face,stats,verticalStretch);
-            CardFoilRenderer.render(g,face.art(),light,subject,print,0,0,144,200,8,1);
-        }else BattleCardArt.render(g,face.art(),participant,type);
-        g.flush();
-        CardComposition.panels(g,type,CardComposition.rarity(face.art()),foil);
-        if(!foil)inscriptions(g,font,face,stats,verticalStretch,false);
-        numbers(g,font,face,stats,oldStats,oldCost,progress,verticalStretch,!foil);
-        CardRimRenderer.white(g);
-        CardRimRenderer.render(g,rim);
-        if(stats!=null && stats.demolition())demolitionCross(g);
-        g.flush();
+    /** Cached materials contain no glyphs. Text is emitted only by the destination pass above. */
+    private static void material(GuiGraphics g,Battle.Face face,Battle.Stats stats,int rim,CardFoilRenderer.Light light){
+        if(face==null){g.blit(BACK,0,0,0,0,144,200,144,200);g.flush();CardRimRenderer.render(g,rim);return;}
+        RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
+        boolean foil=CardFoilRenderer.applies(face.art());var type=CardComposition.type(stats);
+        if(foil){int subject=BattleCardArt.subjectTexture(g,face.art(),null,false,type);
+            CardFoilRenderer.render(g,face.art(),light,type,subject,0,0,144,200,8,1);
+        }else BattleCardArt.render(g,face.art(),null,type);
+        g.flush();CardComposition.panels(g,type,stats,CardComposition.layout(face.art()));
+        CardRimRenderer.frame(g,CardComposition.layout(face.art()));CardRimRenderer.render(g,rim);
+        if(stats!=null&&stats.demolition())demolitionCross(g);g.flush();
     }
-    /** Cached static print masks are independent of number animation and the displayed card pose. */
-    private static int printTexture(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,float stretch){
-        var key=new PrintKey(font,face,stats,stretch);
-        var cached=PRINTS.get(key);
-        if(cached!=null)return cached.texture();
-        if(PRINTS.size()>=16){
-            var iterator=PRINTS.entrySet().iterator();var oldest=iterator.next();
-            oldest.getValue().surface().clear();iterator.remove();
-        }
-        var surface=new ArtSurface(432,600,false);
-        try{
-            int texture=surface.render(g,144,200,local->inscriptions(local,font,face,stats,stretch,true));
-            PRINTS.put(key,new PrintMask(surface,texture));return texture;
-        }catch(RuntimeException failure){surface.clear();throw failure;}
+    private static void inscriptions(GuiGraphics g,Font font,CardTextRenderer.Pass text,Battle.Face face,Battle.Stats stats,CardTextLayout.Copy copy){
+        var type=CardComposition.type(stats);var print=CardComposition.layout(face.art());
+        String label=ClientCardTexts.type(face,type);
+        CardComposition.typeDecoration(g::fill,Math.min(print.typeWidth,font.width(label)*print.typeScale),print);
+        fitted(g,font,text,label,72,print.typeTextTop(),print.typeWidth,print.typeColor(),print.typeScale,false);
+        cardText(g,font,text,face,copy,false);
     }
-    /** One layout for both normal card printing and the holographic inscription mask. */
-    private static void inscriptions(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,float verticalStretch,boolean foil){
-        var rarity=CardComposition.rarity(face.art());
-        var type=CardComposition.type(stats);
-        cost(g,verticalStretch,foil,rarity.accent);
-        if(stats!=null){
-            CardSymbol.type(type).draw(g,font,125,11,14,0xFFF0F3F5);
-            if(stats.type()==CardDefinition.Type.BUILDING)
-                fitted(g,font,Integer.toString(stats.level()),125,31,18,0xFFE1E6ED,.8f,!foil);
-        }
-        for (int i = 0; i < rarity.stars; i++) {
-            CardSymbol.STAR.draw(g,font,72+(i-(rarity.stars-1)/2f)*9,11,8,rarity.accent);
-        }
-        cardText(g,font,face,stats,type,!foil);
-        if(stats!=null){
-            if(stats.type()==CardDefinition.Type.CREATURE || stats.type()==CardDefinition.Type.WEAPON)
-                stat(g,font,40,stats.rangedAttack()?CardSymbol.RANGED:CardSymbol.WEAPON,0xFFFFD6A0);
-            if(stats.type()!=CardDefinition.Type.SPELL)
-                stat(g,font,stats.type()==CardDefinition.Type.HERO || stats.type()==CardDefinition.Type.BUILDING?72:104,
-                        stats.type()==CardDefinition.Type.WEAPON || stats.type()==CardDefinition.Type.BUILDING?CardSymbol.DURABILITY:CardSymbol.HEALTH,
-                        stats.type()==CardDefinition.Type.WEAPON || stats.type()==CardDefinition.Type.BUILDING?0xFFC6D9F0:0xFFFFAFAF);
-        }
-        g.flush();
+    private static void cardText(GuiGraphics g,Font font,CardTextRenderer.Pass text,Battle.Face face,CardTextLayout.Copy copy,boolean shadow){
+        var title=copy.title();var print=CardComposition.layout(face.art());
+        textBlock(g,font,text,title,print.titleCenter,copy.titleTop(),print.titleColor(),shadow);
+        textBlock(g,font,text,copy.description(),72,copy.descriptionTop(),print.bodyColor(),shadow);
     }
-    private record TextBlock(List<FormattedCharSequence> lines,float scale,float height) {}
-    private static TextBlock textBlock(Font font,Component text,float maximum,int width,float height){
-        if(text.getString().isBlank() || height<=0)return new TextBlock(List.of(),maximum,0);
-        float scale=maximum;
-        List<FormattedCharSequence> lines;
-        while(true){
-            lines=font.split(text,Math.max(1,(int)(width/scale)));
-            if(lines.size()*(font.lineHeight+1)*scale<=height || scale<=.6f)break;
-            scale=Math.max(.6f,scale-.025f);
-        }
-        int count=Math.min(lines.size(),(int)(height/((font.lineHeight+1)*scale)));
-        if(count<lines.size()){
-            var clipped=new java.util.ArrayList<>(lines.subList(0,count));
-            if(count>0){
-                var last=new StringBuilder();
-                clipped.get(count-1).accept((index,style,codePoint)->{last.appendCodePoint(codePoint);return true;});
-                String tail=font.getSplitter().plainHeadByWidth(last.toString(),
-                        Math.max(1,(int)(width/scale)-font.width("…")),text.getStyle());
-                clipped.set(count-1,FormattedCharSequence.forward(tail+"…",text.getStyle()));
-            }
-            lines=clipped;
-        }
-        return new TextBlock(lines,scale,count*(font.lineHeight+1)*scale);
-    }
-    private static void cardText(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,CardDefinition.Type type,boolean shadow){
-        var title=textBlock(font,Component.literal(face.name()).withStyle(net.minecraft.ChatFormatting.BOLD),1.05f,
-                CardComposition.titleWidth(type),CardComposition.TITLE_HEIGHT);
-        String descriptionText=stackValues(face.description(),
-                stats!=null&&stats.type()==CardDefinition.Type.BUILDING?stats.level():1);
-        float available=CardComposition.descriptionBottom(type)-CardComposition.DESCRIPTION_TOP;
-        var description=textBlock(font,Component.literal(descriptionText),1,122,available);
-        textBlock(g,font,title,CardComposition.TITLE_TOP+(CardComposition.TITLE_HEIGHT-title.height())/2,0xFFFFFFFF,shadow);
-        textBlock(g,font,description,CardComposition.DESCRIPTION_TOP+(available-description.height())/2,0xFFE1E8EE,shadow);
-    }
-    private static String stackValues(String description,int level){
-        Matcher matcher=STACK_VALUE.matcher(description);var result=new StringBuffer();
-        while(matcher.find()){
-            long value=Long.parseLong(matcher.group(1))*level;
-            String replacement=Long.toString(value);
-            if(matcher.group(1).startsWith("+")&&value>0)replacement="+"+replacement;
-            matcher.appendReplacement(result,Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(result);return result.toString();
-    }
-    private static void textBlock(GuiGraphics g,Font font,TextBlock block,float y,int color,boolean shadow){
+    private static void textBlock(GuiGraphics g,Font font,CardTextRenderer.Pass text,CardTextLayout.Block block,float center,float y,int color,boolean shadow){
         try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(72,y,4);g.pose().scale(block.scale(),block.scale(),1);
+            g.pose().translate(center,y,4);g.pose().scale(block.scale(),block.scale(),1);
             for(int i=0;i<block.lines().size();i++){
                 var line=block.lines().get(i);
-                g.drawString(font,line,-font.width(line)/2,i*(font.lineHeight+1),color,shadow);
+                text.draw(line,-font.width(line)/2f,i*(font.lineHeight+1),color,shadow);
             }
-        }
-    }
-    private static void cost(GuiGraphics g,float verticalStretch,boolean foil,int accent){
-        // Board cards and inspection cards can have different displayed proportions. Keep the
-        // badge circular in the destination while leaving the card's model geometry untouched.
-        try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(18,18,0);g.pose().scale(1,1/verticalStretch,1);g.pose().translate(-18,-18,0);
-            g.pose().translate(0,0,3);
-            if(foil)CardComposition.disk(g,18,18,12,0xFF808080);
-            else{
-                CardComposition.disk(g,18,18,12,accent);
-                CardComposition.disk(g,18,18,10,0xFF162332);
-            }
-        }
-    }
-    private static void stat(GuiGraphics g,Font font,int center,CardSymbol symbol,int tint){
-        try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(0,0,3);
-            symbol.draw(g,font,center-15,179,13,tint);
         }
     }
     /** Numbers are a shared color pass above both ordinary and foil printing. */
-    private static void numbers(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,Battle.Stats old,int oldCost,float progress,float stretch,boolean shadow){
+    private static void numbers(GuiGraphics g,Font font,CardTextRenderer.Pass text,Battle.Face face,Battle.Stats stats,Battle.Stats old,int oldCost,float progress,float stretch,boolean shadow,int sideOffset){
         var printed=face.printed();
-        try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(18,18,4);g.pose().scale(1,1/stretch,1);g.pose().translate(-18,-18,0);
-            float scale=Math.min(1.5f,17f/Math.max(1,Math.max(font.width(Integer.toString(oldCost)),font.width(Integer.toString(face.displayCost())))));
-            float top=18-(font.lineHeight-2)*scale/2;
-            changingNumber(g,font,oldCost,face.displayCost(),18,top,17,scale,progress,
-                    CardNumberVisual.color(oldCost,printed.cost(),true),CardNumberVisual.color(face.displayCost(),printed.cost(),true),false);
+        if(CardComposition.showCost(face,stats))try(var pose=GuiRenderScope.pose(g)){
+            g.pose().translate(CardComposition.COST_X,CardComposition.COST_Y,4);g.pose().scale(1,1/stretch,1);g.pose().translate(-CardComposition.COST_X,-CardComposition.COST_Y,0);
+            int costWidth=24;
+            float scale=Math.min(2f,costWidth/(float)Math.max(1,Math.max(font.width(Integer.toString(oldCost)),font.width(Integer.toString(face.displayCost())))));
+            changingNumber(g,font,text,oldCost,face.displayCost(),CardComposition.COST_X,CardComposition.COST_Y,costWidth,scale,progress,
+                    CardNumberVisual.color(oldCost,printed.cost(),true),CardNumberVisual.color(face.displayCost(),printed.cost(),true),true,false);
         }
-        if(stats==null)return;
-        if(stats.type()==CardDefinition.Type.CREATURE || stats.type()==CardDefinition.Type.WEAPON){
-            int before=old==null?stats.attack():old.attack();
-            changingNumber(g,font,before,stats.attack(),48,179,30,1.35f,progress,
-                    CardNumberVisual.color(before,printed.attack(),false),CardNumberVisual.color(stats.attack(),printed.attack(),false),shadow);
-        }
-        if(stats.type()!=CardDefinition.Type.SPELL){
-            boolean weapon=stats.type()==CardDefinition.Type.WEAPON;
-            int value=weapon?stats.durability():stats.health(),before=old==null?value:weapon?old.durability():old.health();
-            int beforeColor=weapon?CardNumberVisual.color(before,printed.durability(),false):CardNumberVisual.healthColor(before,old==null?stats.maximumHealth():old.maximumHealth(),printed.health());
-            int afterColor=weapon?CardNumberVisual.color(value,printed.durability(),false):CardNumberVisual.healthColor(value,stats.maximumHealth(),printed.health());
-            int center=stats.type()==CardDefinition.Type.HERO || stats.type()==CardDefinition.Type.BUILDING?72:104;
-            changingNumber(g,font,before,value,center+8,179,30,1.35f,progress,beforeColor,afterColor,shadow);
+        for(var badge:CardComposition.resources(stats)){
+            int before,after,beforeColor,afterColor;
+            switch(badge.stat()){
+                case ATTACK->{
+                    before=old==null?stats.attack():old.attack();after=stats.attack();
+                    beforeColor=CardNumberVisual.color(before,printed.attack(),false);afterColor=CardNumberVisual.color(after,printed.attack(),false);
+                }
+                case ARMOR->{before=old==null?stats.armor():old.armor();after=stats.armor();beforeColor=afterColor=0xFFE1E8EE;}
+                case HEALTH->{
+                    before=old==null?stats.health():old.health();after=stats.health();
+                    beforeColor=CardNumberVisual.healthColor(before,old==null?stats.maximumHealth():old.maximumHealth(),printed.health());
+                    afterColor=CardNumberVisual.healthColor(after,stats.maximumHealth(),printed.health());
+                }
+                case DURABILITY->{
+                    boolean building=stats.type()==CardDefinition.Type.STRUCTURE;
+                    after=building?stats.health():stats.durability();before=old==null?after:building?old.health():old.durability();
+                    int maximum=building?stats.maximumHealth():stats.maximumDurability(),reference=building?printed.health():printed.durability();
+                    int oldMaximum=old==null?maximum:building?old.maximumHealth():old.maximumDurability();
+                    beforeColor=CardNumberVisual.healthColor(before,oldMaximum,reference);afterColor=CardNumberVisual.healthColor(after,maximum,reference);
+                }
+                default->throw new IllegalStateException("Unknown displayed statistic");
+            }
+            boolean topAligned=badge.stat()==CardComposition.Stat.ARMOR;
+            float y=topAligned?CardComposition.ARMOR_TOP+2:badge.y();
+            changingNumber(g,font,text,before,after,badge.x(),y,badge.numberWidth(),badge.scale(),progress,beforeColor,afterColor,shadow,topAligned);
         }
     }
-    private static void changingNumber(GuiGraphics g,Font font,int before,int after,float center,float y,int width,float scale,float progress,int beforeColor,int afterColor,boolean shadow){
+
+    private static void changingNumber(GuiGraphics g,Font font,CardTextRenderer.Pass text,int before,int after,float center,float y,int width,float scale,float progress,int beforeColor,int afterColor,boolean shadow,boolean topAligned){
         var frame=CardNumberVisual.frame(before,after,progress);
-        float actual=scale*frame.scale();float top=y+(font.lineHeight*scale-font.lineHeight*actual)/2;
-        fitted(g,font,Integer.toString(frame.value()),center,top,width,frame.after()?afterColor:beforeColor,actual,shadow);
+        float actual=Math.min(scale*frame.scale(),width/(float)Math.max(1,font.width(Integer.toString(frame.value()))));
+        float top=topAligned?y:CardComposition.numberTop(y,actual);
+        fitted(g,font,text,Integer.toString(frame.value()),center,top,width,frame.after()?afterColor:beforeColor,actual,shadow);
     }
-    private static void fitted(GuiGraphics g, Font font, String value, float center, float y, int width, int color, float maximum, boolean shadow) {
+    private static void fitted(GuiGraphics g, Font font, CardTextRenderer.Pass text, String value, float center, float y, int width, int color, float maximum, boolean shadow) {
         float scale = Math.min(maximum, width / (float)Math.max(1, font.width(value)));
         try(var guiPose4=GuiRenderScope.pose(g)){ g.pose().translate(center, y, 5); g.pose().scale(scale, scale, 1);
         g.pose().translate(-(font.width(value)-(shadow?0:1))/2f,0,0);
-        g.drawString(font, value, 0, 0, color, shadow); }
+        text.draw(value,0,0,color,shadow); }
     }
 }

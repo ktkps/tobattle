@@ -57,7 +57,7 @@ public final class MinecraftBoosters{
                 for(var card:cards.entrySet())if(Objects.equals(card.getValue().sourcePackId(),entry.getValue().sourcePackId())){
                     String p=card.getKey().getPath();pool.add(card.getKey().getNamespace()+":"+p.substring(15,p.length()-5));
                 }
-                pool.removeIf(card->!content.card(card).collectible());
+                pool.removeIf(card->!content.card(card).boosterEligible());
                 pool.sort(String::compareTo);
                 if(definition.cards()!=null){
                     if(pool.isEmpty())throw new IllegalArgumentException("Random booster has an empty datapack pool");

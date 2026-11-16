@@ -6,7 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 
 /** Standard Unicode symbols present in Minecraft's small monochrome bitmap font. */
 enum CardSymbol {
-    HERO("\u2691"), CREATURE("\u2620"), BUILDING("\u2302"), SPELL("\u26A1"), WEAPON("\u2694"),
+    HERO("\u2691"), CREATURE("\u2620"), STRUCTURE("\u2302"), SPELL("\u26A1"), ITEM("\u2694"),
     RANGED("\uD83C\uDFF9"), HEALTH("\u2665"), DURABILITY("\uD83D\uDEE1"), STAR("\u2605");
 
     private final String text;
@@ -19,9 +19,9 @@ enum CardSymbol {
         return switch (type) {
             case HERO -> HERO;
             case CREATURE -> CREATURE;
-            case BUILDING -> BUILDING;
+            case STRUCTURE -> STRUCTURE;
             case SPELL -> SPELL;
-            case WEAPON -> WEAPON;
+            case ITEM -> ITEM;
         };
     }
 

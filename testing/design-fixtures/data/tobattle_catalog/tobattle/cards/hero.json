@@ -1,8 +1,8 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "hero",
-  "name": "Герой",
+  "name": "{participant_name}",
   "description": "При жертвовании: +1 к максимальной энергии.",
   "cost": 0,
   "attack": 0,
@@ -10,7 +10,6 @@
   "durability": 0,
   "departure": "default",
   "programs": {
-    "sacrifice": "tobattle:standard_sacrifice"
   },
   "listeners": {},
   "properties": {
@@ -24,6 +23,11 @@
       "frame": "common",
       "entity": "minecraft:player"
     },
-    "tobattle:base_hero": true
-  }
+    "tobattle:base_hero": true,
+    "tobattle:subtype": "tobattle:starting"
+  },
+  "uncollectible": false,
+  "tags": [
+    "tobattle:starting"
+  ]
 }

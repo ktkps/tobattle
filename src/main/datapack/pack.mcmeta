@@ -1,10 +1,10 @@
 {
   "pack": {
     "pack_format": 48,
-    "description": "ToBattle: релизные карты беты и классовые колоды"
+    "description": "ToBattle: Legacy Standard — скалярная боевая система"
   },
   "tobattle": {
     "id": "tobattle:standard",
-    "version": 48
+    "version": 63
   }
 }

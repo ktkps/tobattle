@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "creature",
   "name": "Злобный хрюгер",
   "description": "Скорость: может самостоятельно атаковать в ход появления.",
@@ -8,9 +8,7 @@
   "max_health": 1,
   "durability": 0,
   "departure": "default",
-  "programs": {
-    "enter_board": "tobattle:entry_attack"
-  },
+  "programs": {},
   "data": {
     "tobattle:appearance": {
       "frame": "common",
@@ -24,6 +22,8 @@
     }
   },
   "tags": [
-    "tobattle:melee"
-  ]
+    "tobattle:melee",
+    "tobattle:vigor"
+  ],
+  "api": 4
 }

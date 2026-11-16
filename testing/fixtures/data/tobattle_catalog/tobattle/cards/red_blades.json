@@ -1,0 +1,37 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "Красные лезвия",
+  "description": "Наносит {7} урона раненой цели.",
+  "cost": 4,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:blood_targets"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "catalog:effect": "damage",
+    "catalog:amount": 7,
+    "catalog:selector": "wounded",
+    "tobattle:description_values": [
+      {
+        "kind": "damage"
+      }
+    ],
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:red_dye"
+    },
+    "tobattle:ai_target": "harm"
+  },
+  "attack": 0,
+  "durability": 0
+}

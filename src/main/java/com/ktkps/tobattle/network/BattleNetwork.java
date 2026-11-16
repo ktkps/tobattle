@@ -12,6 +12,8 @@ import java.util.function.Consumer;
 public final class BattleNetwork {
     private static Consumer<BattlePayloads.Part> clientReceiver;
     private static Consumer<SceneProtocol.Update> motionReceiver;
+    private static Consumer<SceneProtocol.Targets> targetReceiver;
+    public static void installTargetReceiver(Consumer<SceneProtocol.Targets> receiver){if(targetReceiver!=null)throw new IllegalStateException("Target receiver already installed");targetReceiver=Objects.requireNonNull(receiver);}
     public static void installMotionReceiver(Consumer<SceneProtocol.Update> receiver) {
         if (motionReceiver != null) throw new IllegalStateException("Motion receiver already installed");
         motionReceiver = Objects.requireNonNull(receiver);
@@ -22,7 +24,7 @@ public final class BattleNetwork {
         clientReceiver = Objects.requireNonNull(receiver);
     }
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("40").executesOn(HandlerThread.MAIN);
+        var registrar = event.registrar("55").executesOn(HandlerThread.MAIN);
         registrar.playToServer(BattlePayloads.Command.TYPE, BattlePayloads.Command.CODEC, (payload, context) -> {
             if (!(context.player() instanceof ServerPlayer player)) throw new IllegalStateException("Expected server player");
             BattleSessions.submit(player, payload.value());
@@ -30,6 +32,7 @@ public final class BattleNetwork {
         registrar.playToServer(BattlePayloads.MotionCommand.TYPE, BattlePayloads.MotionCommand.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) BattleSessions.motion(player, payload.value());
         });
+        registrar.playToClient(BattlePayloads.TargetUpdate.TYPE,BattlePayloads.TargetUpdate.CODEC,(payload,context)->{if(targetReceiver!=null)targetReceiver.accept(payload.value());});
         registrar.playToClient(BattlePayloads.MotionUpdate.TYPE, BattlePayloads.MotionUpdate.CODEC, (payload, context) -> {
             if (motionReceiver != null) motionReceiver.accept(payload.value());
         });

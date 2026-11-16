@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Бесполезникус",
-  "description": "Провокация.",
+  "name": "@tobattle_catalog.card.useless.name",
+  "description": "@tobattle_catalog.card.useless.description",
   "cost": 5,
   "attack": 3,
   "max_health": 7,
@@ -23,6 +23,9 @@
     "tobattle:appearance": {
       "frame": "rare",
       "entity": "minecraft:sniffer"
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   },
   "properties": {

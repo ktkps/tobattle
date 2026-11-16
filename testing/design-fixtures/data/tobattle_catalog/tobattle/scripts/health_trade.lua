@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         local function restore()
             return api.perform("query_cards", {participant = c.actor_ref}, function(query)

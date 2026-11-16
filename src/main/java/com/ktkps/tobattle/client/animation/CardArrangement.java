@@ -28,6 +28,14 @@ public final class CardArrangement {
     }
     public BattleLayout.Point target(Battle.CardView card) {
         boolean own = card.controller().equals(viewer);
+        var hero=com.ktkps.tobattle.client.table.WeaponAttachment.hero(card,model.cards().values().stream()
+                .map(ClientBattleState.CardObject::displayed).filter(java.util.Objects::nonNull).toList());
+        if(hero!=null&&hero.pose()!=null){
+            var point=layout.board(hero.pose(),reversed());
+            var anchor=com.ktkps.tobattle.client.table.WeaponAttachment.geometry(new com.ktkps.tobattle.client.table.BattleFrame.Geometry(
+                    point.x(),point.y(),point.angle(),layout.cardWidth,layout.cardHeight),!own);
+            return new BattleLayout.Point(anchor.x(),anchor.y(),anchor.angle());
+        }
         if (card.zone() == Battle.Zone.PLAY_AREA && card.pose() != null) return layout.board(card.pose(), reversed());
         if (card.zone() == Battle.Zone.HAND) {
             var hand = hand(own); int index = 0;

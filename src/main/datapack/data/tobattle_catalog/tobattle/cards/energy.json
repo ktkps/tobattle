@@ -1,26 +1,33 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Запас энергии",
-  "description": "+2 к максимальной энергии. Сжигается.",
+  "name": "@tobattle_catalog.card.energy.name",
+  "description": "@tobattle_catalog.card.energy.description",
   "cost": 1,
   "attack": 0,
-  "max_health": 0,
   "durability": 0,
+  "max_health": 0,
   "departure": "ash",
   "programs": {
     "play": "tobattle_catalog:effects"
   },
+  "listeners": {},
   "data": {
-    "catalog:resource": "maximum_energy",
-    "catalog:effect": "resource",
-    "catalog:amount": 2,
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:blaze_powder"
-    }
+      "item": "minecraft:golden_carrot"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "resource",
+    "catalog:resource": "maximum_energy",
+    "catalog:amount": 2
   },
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

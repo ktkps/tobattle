@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
-  "name": "Длинный дом ярла",
-  "description": "Ответный урон по вашему герою уменьшен на {1}, но не менее 1.",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "@tobattle_catalog.card.husic_house.name",
+  "description": "@tobattle_catalog.card.husic_house.description",
   "cost": 3,
   "attack": 0,
   "max_health": 5,
@@ -13,6 +13,14 @@
     "tobattle:appearance": {
       "frame": "rare",
       "item": "minecraft:oak_log"
+    },
+    "tobattle:description_values": {
+      "value_1": {
+        "value": 1
+      }
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   },
   "listeners": {

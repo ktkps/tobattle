@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "type": "building",
+  "schema": 4,
+  "type": "structure",
   "name": "Гарнизон",
   "description": "Союзные существа получают +1/+1 за каждый уровень, пока Гарнизон на столе.",
   "cost": 2,
@@ -16,5 +16,6 @@
       "item": "minecraft:stone_bricks",
       "frame": "common"
     }
-  }
+  },
+  "api": 4
 }

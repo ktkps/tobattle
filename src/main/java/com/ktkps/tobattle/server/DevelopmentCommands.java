@@ -67,8 +67,8 @@ public final class DevelopmentCommands {
         // Complementary finishes give exactly half the copies across both decks and both heroes.
         var finishes=CardFinish.HOLOGRAPHIC;
         var hero=new Battle.CardPrint(deck.hero(),holographic && offset==0?finishes.getFirst().id():CardFinish.STANDARD.id(),player.hashCode());
-        var prints=java.util.stream.IntStream.range(0,deck.cards().size())
-                .mapToObj(index -> new Battle.CardPrint(deck.cards().get(index),holographic && (index+offset)%2==0
+        var prints=java.util.stream.IntStream.range(0,deck.drawCards().size())
+                .mapToObj(index -> new Battle.CardPrint(deck.drawCards().get(index),holographic && (index+offset)%2==0
                         ?finishes.get((index/2+offset*3+1)%finishes.size()).id():CardFinish.STANDARD.id(),31*player.hashCode()+index/2+1)).toList();
         return new Battle.Participant(player,hero,prints,null,name);
     }

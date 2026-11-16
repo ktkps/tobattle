@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Симпатяга",
   "description": "Явление: восстановите выбранной цели 3 здоровья.",
@@ -17,7 +17,8 @@
     "catalog:effect": "heal",
     "catalog:amount": 3,
     "catalog:side": "any",
-    "catalog:target_type": "character"
+    "catalog:target_type": "character",
+    "tobattle:ai_target": "heal"
   },
   "properties": {
     "catalog:damage_bonus": {

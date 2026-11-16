@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Усиление оружия",
-  "description": "Экипированное оружие получает +3/+3",
+  "name": "@tobattle_catalog.card.weapon_buff.name",
+  "description": "@tobattle_catalog.card.weapon_buff.description",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -19,7 +19,10 @@
       "item": "minecraft:anvil"
     },
     "catalog:attack": 3,
-    "catalog:durability": 3
+    "catalog:durability": 3,
+    "tobattle:collection": {
+      "rarity": "rare"
+    }
   },
   "tags": [],
   "properties": {

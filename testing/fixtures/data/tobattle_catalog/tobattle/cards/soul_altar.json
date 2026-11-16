@@ -1,0 +1,32 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "Алтарь душ",
+  "description": "Когда умирает существо противника, вы получаете копию этой карты существа в руку",
+  "cost": 8,
+  "max_health": 9,
+  "departure": "void",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "legendary",
+      "item": "minecraft:crying_obsidian"
+    }
+  },
+  "listeners": {
+    "creature_died": {
+      "program": "tobattle_catalog:soul_altar",
+      "handler": "creature_died",
+      "condition": "creature_died",
+      "last_known": true
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "attack": 0,
+  "durability": 0
+}

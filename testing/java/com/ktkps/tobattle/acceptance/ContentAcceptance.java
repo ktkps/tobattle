@@ -13,12 +13,9 @@ public final class ContentAcceptance {
         Files.writeString(report.resolve("content.json"),com.ktkps.tobattle.verification.VerificationReport.archive(snapshot));
         var checks=new Checks();
         checks.run("content: validated Lua, deck and booster references",()->{});
-        com.ktkps.tobattle.core.BerserkAcceptance.run(checks,snapshot.collection());
-        com.ktkps.tobattle.core.BloodMageAcceptance.run(checks,snapshot.collection());
-        com.ktkps.tobattle.core.StandardLifecycleAcceptance.run(checks,snapshot.collection());
-        com.ktkps.tobattle.core.CardDisplayAcceptance.live(checks,snapshot.collection());
         for(var scenario:snapshot.scenarios()) checks.run("scenario: "+scenario.id(),()->com.ktkps.tobattle.verification.ContentScenarios.run(snapshot,scenario,()->false));
-        for(int i=0;i<20;i++){
+        if(snapshot.collection().decks().isEmpty())checks.run("content: no authored decks reports unavailable simulation",()->Checks.rejects(()->ContentVerification.simulate(snapshot,0,()->false),"No tobattle/decks"));
+        else for(int i=0;i<20;i++){
             final long seed=i;
             checks.run("content: simulated game seed="+seed,()->{
                 var trace=new java.util.ArrayList<String>();

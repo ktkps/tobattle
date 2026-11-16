@@ -157,3 +157,71 @@ tasks.named('check').configure { dependsOn tasks.named('verifyReleaseIsolation')
 tasks.named('runAcceptanceServer').configure {
     mustRunAfter tasks.named('platformAcceptance'), tasks.named('boosterAcceptance'), tasks.named('cardDesignAcceptance'), tasks.named('contentAcceptance')
 }
+
+tasks.register('scalarCombatAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.core.ScalarCombatAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath
+    workingDir projectDir
+}
+
+tasks.named('check').configure { dependsOn tasks.named('scalarCombatAcceptance') }
+
+tasks.register('battleSceneAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.server.BattleSceneAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath
+    workingDir projectDir
+}
+tasks.named('check').configure { dependsOn tasks.named('battleSceneAcceptance') }
+
+tasks.register('targetShaderAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.TargetShaderAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/targetShaderAcceptance').get().asFile.absolutePath
+    workingDir projectDir
+}
+
+tasks.register('cardTextShaderAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.CardTextShaderAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/cardTextShaderAcceptance').get().asFile.absolutePath
+    workingDir projectDir
+}
+
+// Generic effect tools are exercised by authored release Lua, without loading booster/deck placeholders.
+tasks.register('effectToolsAcceptance', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.core.EffectToolsAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath
+    workingDir layout.buildDirectory.dir('effect-tools-acceptance-run').get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+tasks.named('check').configure { dependsOn tasks.named('effectToolsAcceptance') }
+
+tasks.register('standardCardsAcceptance', JavaExec) {
+ group='verification'
+ dependsOn tasks.named('platformTestClasses')
+ classpath=platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+ mainClass='com.ktkps.tobattle.core.StandardCardsAcceptance'
+ javaLauncher=javaToolchains.launcherFor(java.toolchain)
+ args projectDir.absolutePath
+ workingDir layout.buildDirectory.dir('standard-cards-run').get().asFile
+ doFirst { workingDir.mkdirs() }
+}
+tasks.named('check').configure { dependsOn tasks.named('standardCardsAcceptance') }

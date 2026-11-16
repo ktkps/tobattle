@@ -46,7 +46,7 @@ public final class BoosterOpenings{
             var content=ServerContent.current(player.server).collection();
             UUID item=stack.get(BoosterItems.INSTANCE.get());if(item==null){item=UUID.randomUUID();stack.set(BoosterItems.INSTANCE.get(),item);}
             var sessions=SESSIONS.computeIfAbsent(player.server,s->new HashMap<>());var session=sessions.get(player.getUUID());
-            if(session==null||!session.item.equals(item)||session.hand!=hand||!session.definition.equals(id)||session.expires<player.server.getTickCount()){
+            if(session==null||!session.item.equals(item)||session.hand!=hand||!session.definition.equals(id)||session.expires<player.server.getTickCount()||session.content!=content){
                 session=new Session(UUID.randomUUID(),item,hand,id,catalog,content,player.server.getTickCount()+6000L);sessions.put(player.getUUID(),session);
             }
             return new BoosterOpeningNetwork.Begin(session.token,id);
@@ -56,6 +56,10 @@ public final class BoosterOpenings{
         var prior=player.getData(RECEIPTS.get()).find(token);if(prior!=null)return new BoosterOpeningNetwork.Reply(token,prior,"");
         var sessions=SESSIONS.get(player.server);var session=sessions==null?null:sessions.get(player.getUUID());
         if(session==null||!session.token.equals(token)||session.expires<player.server.getTickCount()||!player.isAlive()||BattleSessions.contains(player))return refusal(token,"session");
+        if (session.content != ServerContent.current(player.server).collection()) {
+            sessions.remove(player.getUUID());
+            return refusal(token,"content");
+        }
         var stack=player.getItemInHand(session.hand);
         if(!stack.is(BoosterItems.BOOSTER.get())||stack.getCount()!=1||!session.item.equals(stack.get(BoosterItems.INSTANCE.get()))||!session.definition.equals(BoosterItems.definition(stack)))return refusal(token,"item");
         var before=player.getData(CollectionPersistence.PLAYER);var ledger=player.getData(RECEIPTS.get());
@@ -70,13 +74,13 @@ public final class BoosterOpenings{
             if(definition.deck()!=null||copies.size()>10)delivered.add(new CardCollection.Pile(UUID.randomUUID(),copies,definition.title(player.clientInformation().language()),new BoardGeometry.Pose(0,0,0)));
             else for(int i=0;i<copies.size();i++)delivered.add(new CardCollection.Pile(UUID.randomUUID(),List.of(copies.get(i)),"",new BoardGeometry.Pose((i%5-2)*24,(i/5)*34,0)));
             delivered.forEach(collection::insert);
-            var visible=copies.stream().map(copy->{var card=session.content.battle().card(copy.definition());return new BoosterOpening.Card(copy,Battle.face(card,card.cost()).withFinish(copy.finish(),copy.foilSeed()),new Battle.Stats(card.type(),card.attack(),card.maxHealth(),card.maxHealth(),card.durability(),false,false,0,false,false));}).toList();
+            var visible=copies.stream().map(copy->{var card=session.content.battle().card(copy.definition());return new BoosterOpening.Card(copy,Battle.face(card,card.cost()).withFinish(copy.finish(),copy.foilSeed()),Battle.Stats.printed(card));}).toList();
             var receipt=new BoosterOpening.Receipt(token,session.definition,definition.deck()!=null,definition.name(),visible,delivered);
             // Validate the complete public response before changing player state.
             if(JSON.toJson(new BoosterOpeningNetwork.Reply(token,receipt,"")).length()>240_000)throw new IllegalArgumentException("Opening result too large");
             var history=new ArrayList<>(ledger.add(receipt).receipts());while(history.size()>1&&JSON.toJson(new BoosterOpening.Ledger(history)).length()>500_000)history.removeFirst();
             player.setData(CollectionPersistence.PLAYER,collection.snapshot());player.setData(RECEIPTS.get(),new BoosterOpening.Ledger(history));player.setItemInHand(session.hand,ItemStack.EMPTY);
-            completed=receipt;player.server.getPlayerList().saveAll();saved=true;sessions.remove(player.getUUID());player.containerMenu.broadcastChanges();
+            completed=receipt;player.server.getPlayerList().save(player);saved=true;sessions.remove(player.getUUID());player.containerMenu.broadcastChanges();
             return new BoosterOpeningNetwork.Reply(token,receipt,"");
         }catch(RuntimeException error){
             if(saved){com.mojang.logging.LogUtils.getLogger().warn("Opening saved; inventory notification failed",error);return new BoosterOpeningNetwork.Reply(token,completed,"");}

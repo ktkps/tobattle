@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Колкость",
   "description": "Явление: 1 урон выбранному существу",
@@ -21,7 +21,8 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:silverfish"
-    }
+    },
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

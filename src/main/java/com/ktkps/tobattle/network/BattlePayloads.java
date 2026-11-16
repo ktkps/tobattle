@@ -82,9 +82,9 @@ public final class BattlePayloads {
     public record MotionUpdate(SceneProtocol.Update value) implements CustomPacketPayload {
         public static final Type<MotionUpdate> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle", "motion_update"));
         public static final StreamCodec<FriendlyByteBuf, MotionUpdate> CODEC = new StreamCodec<>() {
-            public MotionUpdate decode(FriendlyByteBuf b) { return new MotionUpdate(new SceneProtocol.Update(b.readUUID(), b.readVarLong(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Status.class), b.readBoolean()?b.readUUID():null, readMotion(b),new com.ktkps.tobattle.scene.SceneMotion.Bounds(b.readDouble(),b.readDouble()),b.readBoolean())); }
+            public MotionUpdate decode(FriendlyByteBuf b) { return new MotionUpdate(new SceneProtocol.Update(b.readUUID(), b.readVarLong(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readEnum(SceneProtocol.Status.class), b.readBoolean()?b.readUUID():null, readMotion(b),new com.ktkps.tobattle.scene.SceneMotion.Bounds(b.readDouble(),b.readDouble()),b.readBoolean(),b.readVarLong())); }
             public void encode(FriendlyByteBuf b, MotionUpdate p) {
-                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state()); b.writeDouble(v.bounds().halfWidth()); b.writeDouble(v.bounds().halfHeight()); b.writeBoolean(v.docked());
+                var v=p.value; b.writeUUID(v.battle()); b.writeVarLong(v.object()); b.writeUUID(v.gesture()); b.writeUUID(v.owner()); b.writeVarLong(v.generation()); b.writeVarLong(v.sequence()); b.writeVarLong(v.tick()); b.writeEnum(v.status()); b.writeBoolean(v.request()!=null); if(v.request()!=null)b.writeUUID(v.request()); writeMotion(b,v.state()); b.writeDouble(v.bounds().halfWidth()); b.writeDouble(v.bounds().halfHeight()); b.writeBoolean(v.docked()); b.writeVarLong(v.order());
             }
         };
         public MotionUpdate { Objects.requireNonNull(value); }
@@ -109,6 +109,35 @@ public final class BattlePayloads {
         }
         @Override public byte[] bytes() { return bytes.clone(); }
         @Override public Type<Part> type() { return TYPE; }
+    }
+
+    public record TargetUpdate(SceneProtocol.Targets value) implements CustomPacketPayload{
+        public static final Type<TargetUpdate> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle","attack_targets"));
+        public static final StreamCodec<FriendlyByteBuf,TargetUpdate> CODEC=new StreamCodec<>(){
+            public TargetUpdate decode(FriendlyByteBuf b){
+                var battle=b.readUUID();long sequence=b.readVarLong();int count=b.readVarInt();
+                if(count<0||count>8192)throw new IllegalArgumentException("Too many attack sources");
+                var result=new java.util.LinkedHashMap<Long,java.util.List<com.ktkps.tobattle.core.Battle.AttackRay>>();
+                for(int n=0;n<count;n++){long id=b.readVarLong();int length=b.readVarInt();if(length<0||length>4)throw new IllegalArgumentException("Too many rays");
+                    var rays=new java.util.ArrayList<com.ktkps.tobattle.core.Battle.AttackRay>();
+                    for(int r=0;r<length;r++)rays.add(new com.ktkps.tobattle.core.Battle.AttackRay(b.readEnum(com.ktkps.tobattle.core.CardSide.class),b.readVarLong(),b.readEnum(com.ktkps.tobattle.core.CardSide.class)));
+                    if(result.put(id,rays)!=null)throw new IllegalArgumentException("Repeated source");
+                }
+                int skipCount=b.readVarInt();if(skipCount<0||skipCount>8192)throw new IllegalArgumentException("Too many skipped attacks");var skipped=new java.util.LinkedHashSet<Long>();
+                for(int n=0;n<skipCount;n++)if(!skipped.add(b.readVarLong()))throw new IllegalArgumentException("Repeated skipped card");
+                int damageCount=b.readVarInt();if(damageCount<0||damageCount>8192)throw new IllegalArgumentException("Too many forecast cards");var damage=new java.util.LinkedHashMap<Long,com.ktkps.tobattle.core.Battle.IncomingDamage>();
+                for(int n=0;n<damageCount;n++)if(damage.put(b.readVarLong(),new com.ktkps.tobattle.core.Battle.IncomingDamage(b.readVarInt(),b.readBoolean()))!=null)throw new IllegalArgumentException("Repeated forecast card");
+                return new TargetUpdate(new SceneProtocol.Targets(battle,sequence,result,skipped,damage));
+            }
+            public void encode(FriendlyByteBuf b,TargetUpdate payload){
+                var v=payload.value();b.writeUUID(v.battle());b.writeVarLong(v.sequence());b.writeVarInt(v.attacks().size());
+                v.attacks().forEach((id,rays)->{b.writeVarLong(id);b.writeVarInt(rays.size());for(var ray:rays){
+                    b.writeEnum(ray.side());b.writeVarLong(ray.target());b.writeEnum(ray.incoming());
+                }});
+                b.writeVarInt(v.skipped().size());v.skipped().forEach(b::writeVarLong);b.writeVarInt(v.damage().size());v.damage().forEach((id,damage)->{b.writeVarLong(id);b.writeVarInt(damage.amount());b.writeBoolean(damage.lethal());});
+            }
+        };
+        public Type<TargetUpdate> type(){return TYPE;}
     }
     public static List<Part> encode(BattleProtocol.Message message) {
         ByteArrayOutputStream output = new ByteArrayOutputStream() {

@@ -138,26 +138,37 @@ public final class WorldBattles {
         public void abort() { if (!closed) { closed = true; release(); } }
     }
 
-    private record Deck(String hero, List<Battle.CardPrint> cards) {}
+    private record Deck(Battle.CardPrint hero, List<Battle.CardPrint> cards) {}
     private static Deck deck(LivingEntity entity, CollectionContent content) {
         CardCollection.Snapshot snapshot;
         String hero;
         if (entity instanceof ServerPlayer player) {
             snapshot = player.getData(CollectionPersistence.PLAYER);
-            hero = content.battle().baseHero();
+            hero = null;
         } else if (entity instanceof Mob) {
             var workspace = CollectionPersistence.MobCollectionsData.get(entity.getServer()).workspace(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()).revalidate(content.rules(), content.battle());
-            snapshot = workspace.table(); hero = snapshot.active() == null ? null : workspace.heroes().get(snapshot.active());
+            snapshot = workspace.table();hero=null;
         } else return null;
         var collection = CardCollection.restore(content.rules(), snapshot);
-        if (collection.snapshot().active() == null || hero == null) return null;
-        content.requireHero(hero);
+        if (collection.snapshot().active() == null) return null;
+
         var pile = collection.snapshot().piles().stream().filter(p -> p.id().equals(collection.snapshot().active())).findFirst().orElseThrow();
-        return new Deck(hero, pile.cards().stream().map(CardCollection.Copy::print).toList());
+        hero=content.rules().startingHero(pile.cards().stream().map(CardCollection.Copy::definition).toList());
+        String starting=hero;
+        return new Deck(pile.cards().stream().filter(c->c.definition().equals(starting)).findFirst().orElseThrow().print(),pile.cards().stream().filter(c->!c.definition().equals(starting)).map(CardCollection.Copy::print).toList());
     }
     private static Battle.Participant participant(LivingEntity entity, Deck deck) {
-        return new Battle.Participant(entity.getUUID(), new Battle.CardPrint(deck.hero(), CardFinish.STANDARD.id()), deck.cards(),
-                new Battle.HeroVitals((int)Math.ceil(entity.getHealth()), (int)Math.ceil(entity.getMaxHealth())), entity.getDisplayName().getString());
+        return new Battle.Participant(entity.getUUID(), deck.hero(), deck.cards(),
+                new Battle.HeroVitals((int)Math.ceil(entity.getHealth()), (int)Math.ceil(entity.getMaxHealth())), entity.getDisplayName().getString(),snapshotAttributes(entity));
+    }
+    /** Server-only host snapshot: registry IDs and effective values, including attributes supplied by other mods. */
+    public static Map<String,Double> snapshotAttributes(LivingEntity entity) {
+        var snapshot=new TreeMap<String,Double>();
+        BuiltInRegistries.ATTRIBUTE.holders().forEach(attribute -> {
+            if(entity.getAttributes().hasAttribute(attribute))
+                snapshot.put(attribute.key().location().toString(),entity.getAttributeValue(attribute));
+        });
+        return Map.copyOf(snapshot);
     }
     public static boolean isolated(LivingEntity entity) {
         return entity.getServer() != null && (store(entity.getServer()).matches.containsKey(entity.getUUID()) || WorldBattleResults.get(entity.getServer()).get(entity.getUUID()) != null);
@@ -188,6 +199,9 @@ public final class WorldBattles {
     public static boolean intercept(LivingEntity target, LivingEntity actor) {
         if (target.level().isClientSide || store(target.getServer()).resolving.contains(target.getUUID())) return false;
         if (isolated(target) || actor != null && isolated(actor)) return true;
+        // The grace period prevents a mob from immediately reopening a battle after the
+        // result screen closes. Let its ordinary hit resolve; this is not damage immunity.
+        if (actor instanceof Mob && target instanceof ServerPlayer player && hiddenFromMobs(player)) return false;
         if (actor == null || actor == target || actor.getServer() != target.getServer() || !actor.isAlive() || !target.isAlive()
                 || !(actor instanceof ServerPlayer || target instanceof ServerPlayer) || BattleSessions.contains(actor) || BattleSessions.contains(target)) return false;
         try {

@@ -15,28 +15,31 @@ public final class PlatformAcceptance {
         checks.run("resources: all shipped Lua modules and bindings", () -> new LuaEffectRuntime().validate(content));
         checks.run("resources: every shipped setup starts the actual kernel", () -> {
             for (var deck : MinecraftBattleDecks.loadAll(resources, content).values()) {
-                try (var battle = new BattleFixture(content, deck.cards().subList(0, 6), deck.cards().subList(0, 6), 1)) {
+                try (var battle = new BattleFixture(content, deck.drawCards().subList(0, 6), deck.drawCards().subList(0, 6), 1)) {
                     equal(Battle.Stage.ACTIVE, battle.view(A).stage());
                 }
-                var battle = new Battle(content, new LuaEffectRuntime(), new Battle.Participant(A, deck.hero(), deck.cards()), new Battle.Participant(B, deck.hero(), deck.cards()), 12345);
+                var battle = new Battle(content, new LuaEffectRuntime(), new Battle.Participant(A, deck.hero(), deck.drawCards()), new Battle.Participant(B, deck.hero(), deck.drawCards()), 12345);
                 equal(Battle.Stage.MULLIGAN, battle.view(A).stage());
                 equal(Battle.Status.APPLIED, battle.mulligan(A, false, battle.revision()).status());
                 equal(Battle.Status.APPLIED, battle.mulligan(B, false, battle.revision()).status());
                 equal(Battle.Stage.ACTIVE, battle.view(A).stage()); battle.close();
             }
         });
+        com.ktkps.tobattle.client.render.AttackTargetLayoutAcceptance.run(checks);
         ResourceTests.run(checks, project, content);
         VerificationTests.run(checks,project);
         com.ktkps.tobattle.core.ContinuousAcceptance.run(checks,project);
         com.ktkps.tobattle.core.LifecycleContractsAcceptance.run(checks,project);
         com.ktkps.tobattle.core.CardDisplayAcceptance.run(checks,project);
+        com.ktkps.tobattle.core.NewSetFoundationAcceptance.run(checks,project);
+        com.ktkps.tobattle.core.ItemEquipmentAcceptance.run(checks,content);
         KernelTests.run(checks, content);
         CompositionTests.run(checks, content);
         CollectionTests.run(checks);
         AiTests.run(checks,content);
         FoilTests.run(checks,content);
         com.ktkps.tobattle.client.ClientModelAcceptance.run(checks, content);
-        for (var definition : content.cards().values().stream().filter(c -> c.id().startsWith("tobattle_catalog:") || c.id().startsWith("tobattle_lab:"))
+        for (var definition : content.cards().values().stream().filter(c -> !c.tags().contains(CardDefinition.STARTING_HERO_TAG)&&(c.id().startsWith("tobattle_catalog:") || c.id().startsWith("tobattle_lab:")))
                 .sorted(java.util.Comparator.comparing(CardDefinition::id)).toList()) {
             checks.run("content execution: " + definition.id(), () -> {
                 try (var f = new BattleFixture(content, java.util.List.of(definition.id(), "tobattle_lab:chronicle"), java.util.List.of("tobattle_catalog:useless"), 20)) {

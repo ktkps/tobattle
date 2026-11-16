@@ -1,0 +1,43 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "@tobattle_catalog.card.bloodless_steed.name",
+  "description": "@tobattle_catalog.card.bloodless_steed.description",
+  "cost": 9,
+  "attack": 10,
+  "durability": 0,
+  "max_health": 8,
+  "departure": "default",
+  "programs": {
+    "death": "tobattle_catalog:rebirth"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "keywords": [
+        {
+          "description": "@tobattle_catalog.effect.rebirth.description",
+          "title": "@tobattle_catalog.effect.rebirth.name"
+        }
+      ],
+      "entity": "minecraft:zombie_horse"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:health": 1
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee",
+    "tobattle:undead"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,0 +1,48 @@
+[
+  {
+    "title": "@tobattle.taunt",
+    "color": 15123866,
+    "description": "@tobattle.taunt.description",
+    "symbol": "⛨",
+    "field": "target_priority"
+  },
+  {
+    "title": "@tobattle.sleep",
+    "tag": "tobattle:sleeping",
+    "color": 9237247,
+    "description": "@tobattle.sleep.description",
+    "symbol": "☾"
+  },
+  {
+    "title": "@tobattle.burns",
+    "description": "@tobattle.burns.description"
+  },
+  {
+    "title": "@tobattle.rush",
+    "description": "@tobattle.rush.description"
+  },
+  {
+    "title": "@tobattle.ranged",
+    "description": "@tobattle.ranged.description"
+  },
+  {
+    "title": "@tobattle.speed",
+    "description": "@tobattle.rush.description"
+  },
+  {
+    "title": "@tobattle.on_play",
+    "description": "@tobattle.on_play.description"
+  },
+  {
+    "title": "@tobattle.on_death",
+    "description": "@tobattle.on_death.description"
+  },
+  {
+    "title": "@tobattle.secret",
+    "description": "@tobattle.secret.description"
+  },
+  {
+    "title": "@tobattle.consume",
+    "description": "@tobattle.consume.description"
+  }
+]

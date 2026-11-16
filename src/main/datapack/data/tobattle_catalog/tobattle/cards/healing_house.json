@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
-  "name": "Хильня",
-  "description": "В конце вашего хода лечит союзных существ на {1}.",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "@tobattle_catalog.card.healing_house.name",
+  "description": "@tobattle_catalog.card.healing_house.description",
   "cost": 4,
   "attack": 0,
   "max_health": 6,
@@ -18,11 +18,16 @@
       "frame": "rare",
       "item": "minecraft:campfire"
     },
-    "tobattle:description_values": [
-      {
-        "kind": "heal"
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "heal",
+        "data": "catalog:amount"
       }
-    ]
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
+    },
+    "catalog:amount": 1
   },
   "tags": [],
   "properties": {

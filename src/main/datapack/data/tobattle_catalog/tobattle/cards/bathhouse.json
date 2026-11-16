@@ -1,0 +1,41 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "@tobattle_catalog.card.bathhouse.name",
+  "description": "@tobattle_catalog.card.bathhouse.description",
+  "cost": 2,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 4,
+  "departure": "default",
+  "programs": {
+    "turn_start": "tobattle_catalog:hero_healing"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:campfire"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:amount": 1,
+    "tobattle:description_values": {
+      "value_1": {
+        "data": "catalog:amount",
+        "kind": "heal"
+      }
+    }
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

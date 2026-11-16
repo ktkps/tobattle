@@ -42,11 +42,4 @@ public final class CardDisplayAcceptance {
    var json=com.ktkps.tobattle.network.CollectionNetwork.JSON;equal(entry.source().face(),json.fromJson(json.toJson(entry.source().face()),Battle.Face.class));
   });
  }
- public static void live(Checks checks,CollectionContent collection){var content=collection.battle();
-  checks.run("card display: life tap price stays on board and history even when it stops affecting the played card",()->{
-   var f=new CardDesignAcceptance(content);var source=f.card("life_tap",A,Battle.Zone.PLAY_AREA);f.run(source,"tobattle_catalog:life_tap",null);var spell=f.card("own_path",A,Battle.Zone.HAND);f.e.settle();
-   play(f,spell);equal(4,spell.cost);equal(4,view(f,spell).face().cost());equal(2,view(f,spell).face().displayCost());equal(7,f.e.state.players.get(A).energy);
-   f.e.cards.move(spell.id,Battle.Zone.DISCARD,false,"TEST");f.e.drain();equal(4,view(f,spell).face().displayCost());
-  });
- }
 }

@@ -18,10 +18,12 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
                           Battle.ChoiceView choice, boolean boardChoice, List<Integer> selected, boolean canConfirm,
                           List<BattleHistory.Entry> history,List<DamageImpact> impacts,List<BurnTrail> burns,
                           Map<UUID,String> names, float mouseX,float mouseY,long timeNanos,com.ktkps.tobattle.client.animation.OpeningPresentation opening,boolean canOpening,
-                          boolean confirmedOwnTurn,boolean canEndTurn) {
+                          boolean confirmedOwnTurn,boolean canEndTurn,Map<Long,List<Battle.AttackRay>> attackTargets,Set<Long> executingAttacks,
+                          Set<Long> skippedAttacks,Map<Long,Battle.IncomingDamage> incomingDamage,List<com.ktkps.tobattle.client.animation.EffectFlights.Visual> effectFlights) {
     public BattleFrame {
-        cards=Map.copyOf(cards);tokens=Map.copyOf(tokens);drawOrder=List.copyOf(drawOrder); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
+        attackTargets=Map.copyOf(attackTargets);executingAttacks=Set.copyOf(executingAttacks);cards=Map.copyOf(cards);tokens=Map.copyOf(tokens);drawOrder=List.copyOf(drawOrder); objects=List.copyOf(objects); ownHand=List.copyOf(ownHand);
         selected=List.copyOf(selected); history=List.copyOf(history);impacts=List.copyOf(impacts);burns=List.copyOf(burns);names=Map.copyOf(names);
+        effectFlights=List.copyOf(effectFlights);skippedAttacks=Set.copyOf(skippedAttacks);incomingDamage=Map.copyOf(incomingDamage);
     }
     public record Rect(float x,float y,float width,float height) {
         public boolean hit(float px,float py) {return px>=x && px<=x+width && py>=y && py<=y+height;}
@@ -35,7 +37,7 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     public record Card(long id, Battle.CardView shown, Battle.CardView presentationBefore,CardStateTransition transition,
                        Geometry geometry, float faceStretch,float flip,boolean awaitingChoice,float burn,float dissolve,
                        long stackOrder,boolean inFlight,float layer,
-                       Geometry marker,boolean candidate,boolean selected,int selectionOrder) {
+                       boolean candidate,boolean selected,int selectionOrder,float equipmentPulse,float elevation) {
         public float x(){return geometry.x();}
         public float y(){return geometry.y();}
         public float angle(){return geometry.angle();}
@@ -73,6 +75,14 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
         }
     }
     public Card card(long id){return cards.get(id);}
+    public Card equippedHero(long weapon){
+        var card=card(weapon);if(card==null||card.inFlight())return null;
+        var hero=WeaponAttachment.hero(card.shown(),cards.values().stream().map(Card::shown).toList());
+        return hero==null?null:card(hero.id());
+    }
+    public Card hoveredWeapon(){
+        var picked=pick(mouseX,mouseY);return picked!=null&&equippedHero(picked.id())!=null?picked:null;
+    }
     public Token token(long id){return tokens.get(id);}
     public boolean candidate(long id){var card=card(id);return card!=null && card.candidate();}
     public boolean selectedCard(long id){var card=card(id);return card!=null && card.selected();}
@@ -80,15 +90,6 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
     public List<Card> pile(Battle.Zone zone,boolean own){
         return cards.values().stream().filter(card -> !card.inFlight() && card.shown().zone()==zone
                 && card.shown().controller().equals(viewer)==own).sorted(Comparator.comparingLong(card -> card.shown().zoneOrder())).toList();
-    }
-    public Card markerAt(float x,float y){
-        if(handRegion.pick(x,y)!=0)return null;
-        for(int i=drawOrder.size()-1;i>=0;i--){
-            long id=drawOrder.get(i);if(id<0){if(tokens.get(id).hit(x,y))return null;continue;}
-            var card=cards.get(id);if(card.marker()!=null && card.marker().hit(x,y))return card;
-            if(card.hit(x,y,viewer))return null;
-        }
-        return null;
     }
     public Card pick(float x,float y){
         return cards.get(pickObject(x,y));
@@ -99,7 +100,9 @@ public record BattleFrame(UUID viewer, Battle.View view, BattleLayout layout, Ma
             long id=drawOrder.get(i);if(id<0){if(tokens.get(id).hit(x,y))return id;continue;}
             var card=cards.get(id);
             if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && !card.inFlight() && card.id()!=held)continue;
-            if(card.marker()!=null && card.marker().hit(x,y) || card.hit(x,y,viewer))return card.id();
+            var hero=equippedHero(id);
+            if(hero!=null){if(hero.flip()>=.5f&&hero.dissolve()<1&&WeaponAttachment.hit(card,x,y))return id;continue;}
+            if(card.hit(x,y,viewer))return card.id();
         }
         return 0;
     }

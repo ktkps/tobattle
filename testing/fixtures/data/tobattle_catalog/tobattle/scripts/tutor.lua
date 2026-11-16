@@ -1,9 +1,9 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         return api.perform("query_cards", {participant = c.actor_ref, zones = {"draw"}, access = "own"}, function(query)
             local pool = {}
-            for _, card in ipairs(query.cards) do if card.type == "weapon" then pool[#pool + 1] = card.ref end end
+            for _, card in ipairs(query.cards) do if card.type == "item" then pool[#pool + 1] = card.ref end end
             return api.perform("random", {choices = pool}, function(random)
                 if not random.selected[1] then return api.finish() end
                 return api.perform("draw", {count = 1, target = random.selected[1]}, function(draw)

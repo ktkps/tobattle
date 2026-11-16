@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "hero": "tobattle:standard_hero",
+  "schema": 2,
   "cards": [
+    "tobattle:standard_hero",
     "tobattle:basic_energy",
     "tobattle:basic_energy",
     "tobattle:angry_pig",

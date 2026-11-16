@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
   "name": "Дом для друзей",
   "description": "Вы получаете {+1} жетон существа.",
   "cost": 2,

@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Смена стороны",
   "description": "Вражеское существо становится союзным.",
@@ -17,7 +17,8 @@
     "catalog:effect": "steal",
     "catalog:amount": 0,
     "catalog:side": "enemy",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:ai_target": "enemy"
   },
   "properties": {
     "catalog:damage_bonus": {

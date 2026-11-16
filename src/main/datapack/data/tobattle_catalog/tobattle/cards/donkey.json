@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Осёл",
-  "description": "Ваши чары, направленные на это существо, срабатывают ещё один раз",
+  "name": "@tobattle_catalog.card.donkey.name",
+  "description": "@tobattle_catalog.card.donkey.description",
   "cost": 6,
   "attack": 4,
   "max_health": 7,
@@ -25,6 +25,9 @@
     "tobattle:appearance": {
       "frame": "rare",
       "entity": "minecraft:donkey"
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   }
 }

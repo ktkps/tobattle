@@ -24,6 +24,10 @@ final class BattleJournal {
         var parent = state.programs.trace;
         return new Trace(++nextAction, parent == null ? 0 : parent.id(), state.programs.root, kind, actor, source, target, execution);
     }
+    private static Health publicHealth(Health health,Battle.CardView source){
+        if(health==null||health.visual()==null||source!=null&&source.face()!=null)return health;
+        return new Health(health.before(),health.after(),health.amount(),health.damageType());
+    }
     Battle.Event emit(BattleState state, BattleContent content, Kind kind, long cardId, long sourceId, long group, Health health,
                       ResourceDelta resource, Turn turn, Outcome outcome, String cause, Set<UUID> audience) {
         long sequence = ++state.sequence;
@@ -45,7 +49,7 @@ final class BattleJournal {
                     && (kind == Kind.CARD_UPDATED || kind == Kind.CARD_RECALCULATED);
             if (audience.contains(viewer) || visibility) views.put(viewer, new BattleChange(sequence, state.programs.root, state.programs.trace,
                     group, visibility ? Kind.CARD_VISIBILITY_CHANGED : kind, cardId == 0 ? null : new CardDelta(before, after), source,
-                    visibility ? null : health, resource, choice, turn, outcome, cause));
+                    visibility ? null : publicHealth(health,source), resource, choice, turn, outcome, cause));
             // A private notification cannot advance another recipient's historical baseline.
             if (after != null && (audience.contains(viewer) || visibility)) cards.put(cardId, after);
         }

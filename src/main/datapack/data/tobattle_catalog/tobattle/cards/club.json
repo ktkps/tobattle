@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Наглый клубок",
-  "description": "Провокация",
+  "name": "@tobattle_catalog.card.club.name",
+  "description": "@tobattle_catalog.card.club.description",
   "cost": 1,
   "attack": 1,
   "max_health": 1,
@@ -23,6 +23,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:armadillo"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

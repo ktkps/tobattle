@@ -1,0 +1,34 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "Исчадие",
+  "description": "Явление: поглощает выбранное существо.",
+  "cost": 8,
+  "attack": 6,
+  "max_health": 6,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:consume",
+    "play_targets": "tobattle_catalog:blood_targets"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "catalog:selector": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:zoglin"
+    },
+    "tobattle:ai_target": "enemy"
+  },
+  "tags": [
+    "tobattle:melee",
+    "tobattle:undead"
+  ]
+}

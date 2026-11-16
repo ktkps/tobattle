@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "type": "building",
+  "schema": 4,
+  "type": "structure",
   "name": "Склад",
   "description": "В начале вашего хода получите 1 жетон припасов за каждый уровень.",
   "cost": 2,
@@ -16,5 +16,6 @@
       "item": "minecraft:chest",
       "frame": "common"
     }
-  }
+  },
+  "api": 4
 }

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Жатва",
-  "description": "Вы поглощаете выбранное существо со здоровьем 4 или меньше.",
+  "name": "@tobattle_catalog.card.harvest.name",
+  "description": "@tobattle_catalog.card.harvest.description",
   "cost": 6,
   "attack": 0,
   "max_health": 0,
@@ -26,6 +26,10 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:glistering_melon_slice"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:ai_target": "enemy"
   }
 }

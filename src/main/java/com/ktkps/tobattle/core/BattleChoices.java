@@ -84,8 +84,7 @@ final class BattleChoices {
                 var definition = content.card(ref.identity());
                 options.add(new Battle.ChoiceOption(index, 0,
                         spec.reveal() ? Battle.face(definition, definition.cost()) : null,
-                        spec.reveal() ? new Battle.Stats(definition.type(), definition.attack(), definition.maxHealth(), definition.maxHealth(), definition.durability(),
-                                true, false, 0, false, false,1,Battle.BuildingSlot.NONE,false,definition.tags()) : null));
+                        spec.reveal() ? Battle.Stats.printed(definition) : null));
             }
         }
         var source=state.cards.get(pending.source());

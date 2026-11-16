@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "spell",
   "name": "Второй шанс",
   "description": "Бесплатно разыграйте выбранную карту из своего сброса.",
@@ -16,5 +16,6 @@
       "frame": "common",
       "item": "minecraft:recovery_compass"
     }
-  }
+  },
+  "api": 4
 }

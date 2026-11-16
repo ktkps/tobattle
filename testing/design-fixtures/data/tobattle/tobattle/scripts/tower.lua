@@ -8,7 +8,7 @@ run = function(context)
     local function attackTags(object)
         if object.type ~= "hero" then return object.tags end
         for _, weapon in ipairs(context.objects) do
-            if weapon.type == "weapon" and weapon.zone == "play_area"
+            if weapon.type == "item" and weapon.zone == "play_area"
                     and weapon.controller == object.controller and weapon.durability > 0 then
                 return weapon.tags
             end

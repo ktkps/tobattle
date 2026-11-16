@@ -17,6 +17,9 @@ final class TurnFlow {
     TurnFlow(BattleExecution execution) { this.execution = execution; this.state = execution.state; }
 
     void begin(boolean firstTurn) {
+        for(var card:state.cards.values())if(card.controller.equals(state.active)&&card.skipOrdinaryAttack){
+            card.skipOrdinaryAttack=false;execution.change(BattleChange.Kind.CARD_UPDATED,card.id,"ATTACK_PHASE_RESET");
+        }
         execution.schedule(e -> e.turnStep("refill", true),
                 e -> e.changeResource(e.state.active, Resource.ENERGY, null, Operation.SET, e.state.players.get(e.state.active).maximum),
                 e -> e.turnStep("refill", false), e -> e.turnStep("draw", true),
@@ -29,15 +32,14 @@ final class TurnFlow {
     }
     void end() {
         execution.schedule(e -> {
-            e.schedule(next -> next.turnStep("attacks", true), next -> new TurnFlow(next).nextAttack()); e.stage(Battle.Stage.ATTACKS);
+            e.schedule(next -> {next.turnStep("attacks", true);}, next -> new TurnFlow(next).nextAttack()); e.stage(Battle.Stage.ATTACKS);
         });
 
         execution.stage(Battle.Stage.END_LOCK);
     }
     private void nextAttack() {
         Card attacker = state.cards.values().stream().filter(card -> execution.combat.canAutoAttack(card) || execution.buildings.queued(card))
-                .min(Comparator.comparingDouble((Card card) -> card.pose.x())
-                        .thenComparingDouble(card -> card.pose.y()).thenComparingLong(card -> card.id)).orElse(null);
+                .min(BattleCombat.TABLE_ORDER).orElse(null);
         if (attacker != null) {
             execution.schedule(e -> new TurnFlow(e).nextAttack());
             if(execution.buildings.queued(attacker))execution.buildings.demolish(attacker);

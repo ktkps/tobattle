@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Колкость",
   "description": "Явление: 2 магического урона выбранному существу.",
@@ -17,7 +17,8 @@
     "catalog:effect": "damage",
     "catalog:amount": 2,
     "catalog:side": "any",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

@@ -1,0 +1,30 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "hero",
+  "name": "@tobattle_catalog.card.knight.name",
+  "description": "@tobattle_catalog.card.knight.description",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 30,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "battle_start": "tobattle_catalog:armor_from_participant"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "legendary",
+      "entity": "minecraft:player"
+    },
+    "tobattle:collection": {
+      "rarity": "legendary"
+    },
+    "tobattle:subtype": "tobattle:starting",
+    "catalog:attribute": "minecraft:generic.armor"
+  },
+  "tags": [
+    "tobattle:starting"
+  ]
+}

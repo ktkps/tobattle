@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Древний прилив",
-  "description": "Поглощает всех существ на столе и призывает голема с суммой характеристик поглощённых.",
+  "name": "@tobattle_catalog.card.ancient_tide.name",
+  "description": "@tobattle_catalog.card.ancient_tide.description",
   "cost": 10,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:heart_of_the_sea"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

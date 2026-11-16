@@ -1,25 +1,39 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Магическая волна",
-  "description": "Наносит всем врагам 4 урона.",
-  "cost": 7,
+  "name": "@tobattle_catalog.card.wave.name",
+  "description": "@tobattle_catalog.card.wave.description",
+  "cost": 6,
   "attack": 0,
-  "max_health": 0,
   "durability": 0,
+  "max_health": 0,
   "departure": "default",
   "programs": {
     "play": "tobattle_catalog:effects"
   },
+  "listeners": {},
   "data": {
-    "catalog:effect": "all_damage",
-    "catalog:amount": 4,
     "tobattle:appearance": {
-      "frame": "rare",
+      "frame": "common",
       "item": "minecraft:wind_charge"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "all_damage",
+    "catalog:side": "enemy",
+    "catalog:amount": 3,
+    "tobattle:description_values": {
+      "value_1": {
+        "data": "catalog:amount",
+        "kind": "damage"
+      }
     }
   },
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

@@ -1,0 +1,37 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "Дом для друзей",
+  "description": "Вы получаете {+1} жетон существа.",
+  "cost": 2,
+  "max_health": 3,
+  "departure": "void",
+  "programs": {},
+  "listeners": {
+    "card_entered_board": {
+      "program": "tobattle_catalog:friends_house",
+      "condition": "self",
+      "per_level": false
+    },
+    "building_upgraded": {
+      "program": "tobattle_catalog:friends_house",
+      "condition": "self",
+      "per_level": false
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:oak_planks"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "attack": 0,
+  "durability": 0
+}

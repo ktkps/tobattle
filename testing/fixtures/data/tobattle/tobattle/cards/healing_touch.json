@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "spell",
   "name": "Исцеление",
   "description": "Восстановите 3 здоровья выбранному раненому союзному существу или герою.",
@@ -17,5 +17,6 @@
       "frame": "common",
       "item": "minecraft:golden_apple"
     }
-  }
+  },
+  "api": 4
 }

@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Удваивающий посох",
   "description": "Не даёт урона герою. Удваивает урон ваших чар; при розыгрыше чар теряет 1 прочность.",
   "cost": 6,
@@ -10,7 +10,8 @@
   "durability": 4,
   "departure": "default",
   "data": {
-    "catalog:double": true
+    "catalog:double": true,
+    "tobattle:subtype": "tobattle:weapon"
   },
   "listeners": {
     "action_outgoing": {

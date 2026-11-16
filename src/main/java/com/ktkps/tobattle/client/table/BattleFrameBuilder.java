@@ -32,33 +32,25 @@ public final class BattleFrameBuilder {
             float flipWidth=(float)Math.abs(Math.cos(card.flip*Math.PI));
             if(card.transition!=null && card.transition.kind()==CardStateTransition.Kind.TRANSFORM)
                 flipWidth*=(float)Math.abs(Math.cos(card.transition.progress()*Math.PI));
-            var geometry=new BattleFrame.Geometry(card.x(),card.y(),card.angle(),card.width*life*flipWidth,card.height*life);
+            float elevation=card.lift*layout.boardScale;
+            var geometry=new BattleFrame.Geometry(card.x(),card.y()-elevation,card.angle(),card.width*life*flipWidth,card.height*life*(float)Math.cos(Math.toRadians(card.pitch)));
             // The printed face keeps its aspect during a flip or uniform play pulse.
             float faceStretch=card.height*BattleUiTheme.CARD_WIDTH/(card.width*BattleUiTheme.CARD_HEIGHT);
-            BattleFrame.Geometry marker=null;var stats=card.shown().visibleStats();
-            boolean changingForm=card.transition!=null && (card.transition.kind()==CardStateTransition.Kind.TRANSFORM
-                    || card.transition.kind()==CardStateTransition.Kind.DEPARTURE);
-            if(header!=null && stats!=null && life>.01f && card.burn==0 && card.dissolve==0 && !changingForm && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(header.activePlayer())
-                    && (header.stage()==Battle.Stage.ACTIVE || header.stage()==Battle.Stage.ATTACKS)
-                    && (stats.type()==CardDefinition.Type.CREATURE || stats.type()==CardDefinition.Type.HERO) && (stats.attackReady() || stats.attackSkipped())){
-                double rad=Math.toRadians(geometry.angle());float distance=geometry.height()/2+6;
-                marker=new BattleFrame.Geometry(geometry.x()+(float)Math.sin(rad)*distance,geometry.y()-(float)Math.cos(rad)*distance,geometry.angle(),geometry.width()+4,12);
-            }
             int order=0;
             if(input.choice()!=null && input.choice().ordered())for(var option:input.choice().options())
                 if(option.card()==card.id)order=input.selected().indexOf(option.index())+1;
             var gesture=card.identity.gesture();
             boolean awaitingChoice=gesture!=null && gesture.phase()==ClientBattleState.GesturePhase.CHOICE;
             copied.put(card.id,new BattleFrame.Card(card.id,card.shown(),card.identity.presentationBefore(),card.transition,geometry,faceStretch,card.flip,awaitingChoice,card.burn,card.dissolve,
-                    card.motion.order(),card.inFlight || card.shown().zone()==Battle.Zone.HAND && card.motion.owner()!=TableMovement.Owner.LAYOUT,
-                    0,marker,input.candidate(card.id),input.selectedCard(card.id),order));
+                    card.motion.order(),card.inFlight || (card.shown().zone()==Battle.Zone.HAND||card.shown().visibleStats()!=null&&card.shown().visibleStats().type()==com.ktkps.tobattle.core.CardDefinition.Type.ITEM) && card.motion.owner()!=TableMovement.Owner.LAYOUT,
+                    0,input.candidate(card.id),input.selectedCard(card.id),order,card.equipmentPulse,elevation));
         }
         long hovered=handHover;
         if(hovered==0 && interactive){
             for(int i=visible.size()-1;i>=0;i--){
                 var card=copied.get(visible.get(i).id);if(card==null)continue;
                 if(card.shown().zone()==Battle.Zone.HAND && card.shown().controller().equals(viewer) && !card.inFlight() && card.id()!=input.held())continue;
-                if(card.marker()!=null && card.marker().hit(mouseX,mouseY) || card.hit(mouseX,mouseY,viewer)){hovered=card.id();break;}
+                if(card.hit(mouseX,mouseY,viewer)){hovered=card.id();break;}
             }
         }
         long held=input.held();
@@ -86,13 +78,20 @@ public final class BattleFrameBuilder {
         }).thenComparingLong(id -> {
             var card=copied.get(id);return card!=null && card.shown().zone()==Battle.Zone.HAND?card.shown().zoneOrder():movement.body(id).order();
         }));
+        // Equipment belongs to the hero's draw group, so higher cards cover both together.
+        for(long id:List.copyOf(order)){
+            var weapon=copied.get(id);if(weapon==null||weapon.inFlight())continue;
+            var hero=WeaponAttachment.hero(weapon.shown(),copied.values().stream().map(BattleFrame.Card::shown).toList());
+            if(hero==null||!order.contains(hero.id()))continue;
+            order.remove(id);order.add(order.indexOf(hero.id())+1,id);
+        }
         List<BattleFrame.Card> objects=new ArrayList<>();
         for(int i=0;i<order.size();i++){
             long id=order.get(i);float layer=BattleUiTheme.OBJECTS+BattleUiTheme.OBJECT_SPAN*i/Math.max(1,order.size());
             if(id<0){var token=tokenFrames.get(id);tokenFrames.put(id,new BattleFrame.Token(token.shown(),token.geometry(),layer,token.opacity(),token.animated()));continue;}
             var old=copied.get(id);
             var card=new BattleFrame.Card(old.id(),old.shown(),old.presentationBefore(),old.transition(),old.geometry(),old.faceStretch(),old.flip(),old.awaitingChoice(),old.burn(),old.dissolve(),old.stackOrder(),old.inFlight(),
-                    layer,old.marker(),old.candidate(),old.selected(),old.selectionOrder());
+                    layer,old.candidate(),old.selected(),old.selectionOrder(),old.equipmentPulse(),old.elevation());
             objects.add(card);copied.put(id,card);
         }
         if(hovered!=0 && handRegion.pick(mouseX,mouseY)==0){
@@ -103,9 +102,12 @@ public final class BattleFrameBuilder {
         var view=header==null?null:new Battle.View(header.id(),header.revision(),header.stage(),header.turn(),header.activePlayer(),header.hero(),header.reversed(),header.winner(),header.draw(),header.resources(),liveCards,header.choice(),header.opponentResources(),header.opening());
         Map<UUID,String> names=new LinkedHashMap<>();
         if(model.sessionInfo()!=null)model.sessionInfo().participants().forEach(person -> names.put(person.id(),person.name()));
+        var executing=animator.executingTargets();
+        var targets=animator.busy()?executing:model.targets();
         return new BattleFrame(viewer,view,layout,copied,tokenFrames,order,objects,animator.hand(true).stream().map(card -> card.id).toList(),handRegion,hovered,
                 held,input.dragging(),animator.busy(),input.ready(),input.canSurrender(),model.available(),input.feedback(),model.secondsRemaining(),animator.turnTransition(),animator.result(),
                 input.choice(),input.boardChoice(),input.selected(),input.canConfirm(),model.history().entries(),animator.impacts(),animator.burns(),names,mouseX,mouseY,System.nanoTime(),animator.opening(),input.canOpening(),
-                model.view()!=null && model.view().activePlayer().equals(viewer),input.canEndTurn());
+                model.view()!=null && model.view().activePlayer().equals(viewer),input.canEndTurn(),targets,executing.keySet(),
+                animator.busy()?Set.of():model.skippedAttacks(),animator.busy()?animator.executingDamage():model.incomingDamage(),animator.effectFlights());
     }
 }

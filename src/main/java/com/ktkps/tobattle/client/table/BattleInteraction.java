@@ -85,6 +85,9 @@ public final class BattleInteraction {
     }
     public boolean press(long id,float x,float y) {
         if(held!=0 || !activeFrame() || frame.layout()!=motionLayout || !connection.movementReady())return false;
+        if(id>0&&choice()!=null&&boardChoice()){selectCard(id);return true;}
+        var equippedHero=frame.equippedHero(id);
+        if(equippedHero!=null&&!equippedHero.shown().controller().equals(viewer))return false;
         var snapshot=connection.state().view();
         BattleFrame.Geometry drawn;
         if(id<0){
@@ -93,6 +96,9 @@ public final class BattleInteraction {
         }else{
             var card=frame.card(id);var current=connection.state().cards().get(id);
             if(card==null || current==null || current.confirmed()==null || current.confirmed().zone()!=card.shown().zone())return false;
+            if(card.shown().zone()==Battle.Zone.PLAY_AREA&&current.confirmed().visibleStats()!=null
+                    &&current.confirmed().visibleStats().type()!=com.ktkps.tobattle.core.CardDefinition.Type.SPELL
+                    &&!snapshot.activePlayer().equals(viewer))return false;
             if(card.shown().zone()==Battle.Zone.HAND && (current.gesture()!=null || !card.shown().controller().equals(viewer)
                     || !snapshot.activePlayer().equals(viewer) || snapshot.stage()!=Battle.Stage.ACTIVE || choice()!=null))return false;
             if(card.shown().zone()!=Battle.Zone.PLAY_AREA && card.shown().zone()!=Battle.Zone.HAND)return false;
@@ -106,7 +112,6 @@ public final class BattleInteraction {
         if (Math.hypot(x - startX, y - startY) > 5) moved = true;
         motion.drag(x, y);
     }
-    public void rotate(double amount) { if (held != 0) { motion.rotate(amount); moved = true; } }
     public void release(float x,float y) {
         if (held == 0) return;
         move(x, y);
@@ -148,6 +153,7 @@ public final class BattleInteraction {
         return switch (reason) {
             case "insufficient_energy" -> "Недостаточно энергии.";
             case "creature_limit" -> "Достигнут предел существ на столе.";
+            case "item_limit" -> "Нет свободного жетона предмета.";
             case "building_limit" -> "Личный и общий слоты построек заняты.";
             case "building_maximum_level" -> "Постройка уже достигла максимального уровня.";
             case "duplicate_building" -> "Такая постройка уже есть на столе.";

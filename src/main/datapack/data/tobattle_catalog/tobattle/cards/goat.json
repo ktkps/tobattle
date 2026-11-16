@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Верховный магл",
-  "description": "Явление: наносит 2 урона всем врагам",
+  "name": "@tobattle_catalog.card.goat.name",
+  "description": "@tobattle_catalog.card.goat.description",
   "cost": 3,
   "attack": 1,
   "max_health": 2,
@@ -18,6 +18,9 @@
     "tobattle:appearance": {
       "frame": "rare",
       "entity": "minecraft:goat"
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   },
   "properties": {

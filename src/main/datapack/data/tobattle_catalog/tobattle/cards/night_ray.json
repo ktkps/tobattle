@@ -1,0 +1,35 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "@tobattle_catalog.card.night_ray.name",
+  "description": "@tobattle_catalog.card.night_ray.description",
+  "cost": 2,
+  "attack": 3,
+  "durability": 0,
+  "max_health": 1,
+  "departure": "default",
+  "programs": {},
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "entity": "minecraft:phantom",
+      "frame": "common"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    }
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee",
+    "tobattle:undead",
+    "tobattle:vigor"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

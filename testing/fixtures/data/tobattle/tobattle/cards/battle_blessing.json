@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "spell",
   "name": "Боевое благословение",
   "description": "Выбранное союзное существо получает +2/+2.",
@@ -17,5 +17,6 @@
       "frame": "common",
       "item": "minecraft:enchanted_book"
     }
-  }
+  },
+  "api": 4
 }

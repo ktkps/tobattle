@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Злобный хрюгер",
   "description": "Скорость.",
@@ -9,17 +9,8 @@
   "max_health": 1,
   "durability": 0,
   "departure": "default",
-  "programs": {
-    "enter_board": "tobattle_catalog:entry"
-  },
+  "programs": {},
   "data": {
-    "catalog:entry": [
-      {
-        "property": "entry_attack_allowed",
-        "value": true,
-        "operation": "set"
-      }
-    ],
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:pig"
@@ -32,6 +23,7 @@
     }
   },
   "tags": [
-    "tobattle:melee"
+    "tobattle:melee",
+    "tobattle:vigor"
   ]
 }

@@ -1,5 +1,5 @@
 return {
- api_version=2,
+ api_version=4,
  run=function(c)
   if not c.target then return api.finish() end
   return api.perform("change_card",{target=c.target,property="attack",operation="add",value=2},function(a)

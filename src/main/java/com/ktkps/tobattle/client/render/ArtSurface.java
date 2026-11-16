@@ -37,9 +37,26 @@ final class ArtSurface {
             GlStateManager._bindTexture(texture==color || texture==depthTexture?0:texture);
         }
     }
+    int texture(){if(target==null)throw new IllegalStateException("Artwork has not been captured");return target.getColorTextureId();}
+    /** Smooth sampling for the cached colour artwork. */
+    void filterLinear(){
+        if(target==null)return;
+        int texture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try{target.setFilterMode(GL11.GL_LINEAR);}finally{GlStateManager._bindTexture(texture);}
+    }
+    /** Physical card items are sampled in perspective after capture; keep their print stable at a distance. */
+    void filterForMinification(){
+        if(target==null)return;
+        int texture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try{GlStateManager._bindTexture(target.getColorTextureId());
+            GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_LINEAR_MIPMAP_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_NEAREST);
+        }finally{GlStateManager._bindTexture(texture);}
+    }
     int render(GuiGraphics parent,int logicalWidth,int logicalHeight,Consumer<GuiGraphics> paint){
         var mc=Minecraft.getInstance();parent.flush();
-        int framebuffer=GlStateManager.getBoundFramebuffer();int[] viewport=new int[4];GL11.glGetIntegerv(GL11.GL_VIEWPORT,viewport);
+        int drawFramebuffer=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING),readFramebuffer=GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);int[] viewport=new int[4];GL11.glGetIntegerv(GL11.GL_VIEWPORT,viewport);
         var projection=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
         var modelView=RenderSystem.getModelViewStack();
         try(var state=GuiRenderScope.state(parent)){
@@ -61,7 +78,8 @@ final class ArtSurface {
                 try{mc.renderBuffers().bufferSource().endBatch();}
                 finally{
                     modelView.popMatrix();RenderSystem.applyModelViewMatrix();RenderSystem.setProjectionMatrix(projection,sorting);
-                    GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER,framebuffer);
+                    GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER,readFramebuffer);
+                    GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,drawFramebuffer);
                     RenderSystem.viewport(viewport[0],viewport[1],viewport[2],viewport[3]);
                 }
             }

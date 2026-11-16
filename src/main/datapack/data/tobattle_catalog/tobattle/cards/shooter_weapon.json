@@ -1,13 +1,13 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
-  "name": "Стрелковое оружие",
-  "description": "",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "@tobattle_catalog.card.shooter_weapon.name",
+  "description": "@tobattle_catalog.card.shooter_weapon.description",
   "cost": 4,
-  "attack": 3,
-  "max_health": 0,
+  "attack": 4,
   "durability": 2,
+  "max_health": 0,
   "departure": "default",
   "programs": {},
   "listeners": {},
@@ -15,9 +15,14 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:bow"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:subtype": "tobattle:weapon"
   },
   "tags": [
+    "tobattle:base",
     "tobattle:ranged"
   ],
   "properties": {

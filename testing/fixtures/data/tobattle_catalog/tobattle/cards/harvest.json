@@ -1,0 +1,32 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "Жатва",
+  "description": "Вы поглощаете выбранное существо со здоровьем 4 или меньше.",
+  "cost": 6,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:consume",
+    "play_targets": "tobattle_catalog:blood_targets"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "catalog:recipient": "hero",
+    "catalog:selector": "creature",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:glistering_melon_slice"
+    },
+    "catalog:maximum_target_strength": 4,
+    "tobattle:ai_target": "enemy"
+  },
+  "attack": 0,
+  "durability": 0
+}

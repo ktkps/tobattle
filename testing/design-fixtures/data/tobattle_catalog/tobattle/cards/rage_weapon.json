@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Оружие ярости",
   "description": "Когда ваш герой получает урон, это оружие получает +1 к урону",
   "cost": 6,
@@ -13,7 +13,8 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:golden_sword"
-    }
+    },
+    "tobattle:subtype": "tobattle:weapon"
   },
   "listeners": {
     "health_changed": "tobattle_catalog:weapon_growth"

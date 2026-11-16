@@ -5,8 +5,8 @@ import java.util.List;
 
 /** Copyable SplitMix64 stream. Only accepted rule operations consume it; previews never do. */
 final class BattleRandom {
-    record Decision(long sequence, String operation, List<ProgramData.Reference> selected) {
-        Decision { selected = List.copyOf(selected); }
+    record Decision(long sequence, String operation, List<ProgramData.Reference> selected, List<Object> values) {
+        Decision { selected = List.copyOf(selected); values = List.copyOf(values); }
     }
     private final BattleState state;
     private final EffectRuntime.Work work;
@@ -30,17 +30,32 @@ final class BattleRandom {
         return result;
     }
     List<ProgramData.Reference> sample(List<ProgramData.Reference> choices, int count, boolean replacement) {
-        if (count < 0 || count > 2048 || choices.size() > 2048 || new java.util.HashSet<>(choices).size() != choices.size()) throw new IllegalArgumentException("Invalid random sample");
-        List<ProgramData.Reference> pool = new ArrayList<>(choices), selected = new ArrayList<>();
+        var selected = samplePool(choices,count,replacement);
+        remember("sample",selected); return selected;
+    }
+    List<Object> sampleValues(List<Object> choices,int count,boolean replacement) {
+        for(var value:choices) {
+            work.step(); if (!(value instanceof Integer || value instanceof Boolean || value instanceof String text && text.length()<=128))
+                throw new IllegalArgumentException("Random values require integers, booleans or short strings");
+        }
+        var selected = samplePool(choices,count,replacement);
+        remember(new Decision(++state.randomSequence,"sample_values",List.of(),selected)); return selected;
+    }
+    private <T> List<T> samplePool(List<T> choices,int count,boolean replacement) {
+        if (count < 0 || count > 2048 || choices.size() > 2048 || new java.util.HashSet<>(choices).size()!=choices.size()) throw new IllegalArgumentException("Invalid random sample");
+        List<T> pool = new ArrayList<>(choices), selected = new ArrayList<>();
         for (int i = 0; i < count && !pool.isEmpty(); i++) {
             int at = index(pool.size()); selected.add(pool.get(at)); if (!replacement) pool.remove(at);
         }
-        remember("sample", selected); return List.copyOf(selected);
+        return List.copyOf(selected);
     }
     void remember(String operation, List<ProgramData.Reference> selected) {
-        state.randomHistory.add(new Decision(++state.randomSequence, operation, selected));
-        state.randomHistoryWeight += ProgramData.weight(selected);
+        remember(new Decision(++state.randomSequence,operation,selected,List.of()));
+    }
+    private void remember(Decision decision) {
+        state.randomHistory.add(decision);
+        state.randomHistoryWeight += ProgramData.weight(decision.selected()) + ProgramData.weight(decision.values());
         while (state.randomHistory.size() > 256 || state.randomHistoryWeight > 2_097_152)
-            state.randomHistoryWeight -= ProgramData.weight(state.randomHistory.removeFirst().selected());
+        { var expired=state.randomHistory.removeFirst(); state.randomHistoryWeight -= ProgramData.weight(expired.selected())+ProgramData.weight(expired.values()); }
     }
 }

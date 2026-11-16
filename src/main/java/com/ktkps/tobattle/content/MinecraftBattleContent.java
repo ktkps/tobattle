@@ -22,7 +22,7 @@ import java.util.Set;
 
 /** Reads the winning Minecraft datapack resources into one immutable content snapshot. */
 public final class MinecraftBattleContent {
-    private static final String CARDS = "tobattle/cards/";
+    private static final String CARDS="tobattle/cards/";
     private MinecraftBattleContent() {}
 
     public static BattleContent load(ResourceManager manager) throws IOException {
@@ -43,10 +43,10 @@ public final class MinecraftBattleContent {
             String id = location.getNamespace() + ":" + path.substring(CARDS.length(), path.length() - 5);
             try {
                 JsonObject json = JsonParser.parseString(read(entry.getValue(), 16_384, remaining)).getAsJsonObject();
-                if (!Set.of("schema", "api", "type", "cost", "attack", "max_health", "durability", "departure", "tags", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup", "continuous_access", "uncollectible").containsAll(json.keySet())) {
+                if (!Set.of("schema", "api", "type", "cost", "attack", "durability", "max_health", "departure", "tags", "name", "description", "programs", "listeners", "data", "properties", "concealed", "cleanup", "continuous_access", "uncollectible").containsAll(json.keySet())) {
                     throw new IllegalArgumentException("Unknown card definition field");
                 }
-                if (integer(json, "schema") != 1) throw new IllegalArgumentException("Unsupported card schema");
+                if (integer(json, "schema") != 4) throw new IllegalArgumentException("Unsupported card schema");
                 if (json.has("api") && integer(json, "api") != EffectRuntime.API_VERSION) throw new IllegalArgumentException("Unsupported author API version");
                 Map<CardDefinition.Hook, String> hooks = new EnumMap<>(CardDefinition.Hook.class);
                 JsonObject declarations = json.getAsJsonObject("programs");
@@ -85,7 +85,7 @@ public final class MinecraftBattleContent {
                     }
                 }
                 cards.put(id, new CardDefinition(id, CardDefinition.Type.valueOf(string(json.get("type")).toUpperCase(Locale.ROOT)),
-                        integer(json, "cost"), integer(json, "attack"), integer(json, "max_health"), integer(json, "durability"),
+                        integer(json, "cost"), integer(json,"attack"), integer(json, "max_health"), integer(json,"durability"),
                         CardDefinition.Departure.valueOf(string(json.get("departure")).toUpperCase(Locale.ROOT)),
                         tags(json),
                         json.has("name") ? string(json.get("name")) : id,
@@ -96,6 +96,7 @@ public final class MinecraftBattleContent {
                 throw new IllegalArgumentException(location + ": " + failure.getMessage(), failure);
             }
         }
+        CardVisualCatalog.decorate(manager,cards);
         return new BattleContent(cards, programs);
     }
 

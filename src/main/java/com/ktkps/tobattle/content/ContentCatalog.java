@@ -8,7 +8,7 @@ import java.util.List;
 
 /** One validated immutable generation of server content, shared by gameplay and diagnostics. */
 public record ContentCatalog(CollectionContent collection, MinecraftBoosters.Catalog boosters,
-                             List<ContentScenarios.Scenario> scenarios) {
+                             List<ContentScenarios.Scenario> scenarios,com.ktkps.tobattle.core.TextCatalog texts) {
     public ContentCatalog { scenarios=List.copyOf(scenarios); }
     public static ContentCatalog load(ResourceManager manager) throws IOException {
         var collection=CollectionContent.load(manager);
@@ -18,6 +18,6 @@ public record ContentCatalog(CollectionContent collection, MinecraftBoosters.Cat
             try{collection.battle().card(step.card());}
             catch(IllegalArgumentException error){throw new IllegalArgumentException(scenario.id()+": "+error.getMessage(),error);}
         }
-        return new ContentCatalog(collection,MinecraftBoosters.load(manager),scenarios);
+        return new ContentCatalog(collection,MinecraftBoosters.load(manager),scenarios,MinecraftContentTexts.load(manager,collection.battle()));
     }
 }

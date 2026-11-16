@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "hero": "tobattle:combat_hero",
+  "schema": 2,
   "cards": [
+    "tobattle:combat_hero",
     "tobattle:service_keeper",
     "tobattle:four_sacrifices",
     "tobattle:double_blade",

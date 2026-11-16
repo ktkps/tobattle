@@ -21,12 +21,12 @@ final class ResourceTests {
             rejects(() -> MinecraftBattleContent.load(pack), "Unknown card definition field");
         });
         c.run("loader: missing hook resource fails before battle", () -> {
-            var pack = new PackResources(project.resolve("testing/fixtures")); pack.remove("tobattle:tobattle/scripts/entry_attack.lua");
+            var pack = new PackResources(project.resolve("testing/fixtures")); pack.remove("tobattle:tobattle/scripts/heal_on_sacrifice.lua");
             rejects(() -> MinecraftBattleContent.load(pack), "Missing Lua resource");
         });
         c.run("loader: every deck reference is validated", () -> {
             var pack = new PackResources(project.resolve("testing/fixtures"));
-            pack.put("test:tobattle/decks/bad.json", "{\"schema\":1,\"hero\":\"tobattle_lab:hero\",\"cards\":[\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\"]}");
+            pack.put("test:tobattle/decks/bad.json", "{\"schema\":2,\"cards\":[\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\",\"test:missing\"]}");
             rejects(() -> MinecraftBattleDecks.loadAll(pack, content), "Unknown card: test:missing");
         });
         c.run("loader: optional deck value is strict and does not require a separate weight", () -> {

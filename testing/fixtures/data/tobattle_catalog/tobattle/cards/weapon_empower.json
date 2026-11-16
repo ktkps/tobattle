@@ -1,0 +1,31 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "Закалка оружия",
+  "description": "Случайное оружие в вашей руке получает +1 к силе сторон",
+  "cost": 2,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "data": {
+    "catalog:effect": "empower_hand",
+    "catalog:amount": 1,
+    "catalog:target_card_type": "weapon",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:netherite_scrap"
+    },
+    "catalog:strength": 1
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "attack": 0,
+  "durability": 0
+}

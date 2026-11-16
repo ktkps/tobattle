@@ -27,7 +27,6 @@ public final class BattleRewards extends SavedData {
         int progress, surcharge;
         String nextBooster="";
         final Map<String, MobRecord> mobs = new HashMap<>();
-        final Set<String> earnedAdvancements = new HashSet<>();
         final Map<UUID, List<String>> pending = new LinkedHashMap<>();
     }
     private final Map<UUID, PlayerRecord> players = new HashMap<>();
@@ -42,8 +41,8 @@ public final class BattleRewards extends SavedData {
             boolean victory, boolean surrender, boolean draw, String mobType, float maxHealth, long now) {
         var data = get(player.server); var record = data.players.computeIfAbsent(player.getUUID(), ignored -> new PlayerRecord());
         int previousProgress = record.progress, previousGoal = BASE_GOAL + record.surcharge;
-        if (surrender) record.surcharge = Math.min(MAX_SURRENDER_SURCHARGE, record.surcharge + BASE_GOAL / 10);
-        if (victory && !surrender && !draw) {
+        if (WorldBattleConfig.BATTLE_BOOSTER_REWARDS.get() && surrender) record.surcharge = Math.min(MAX_SURRENDER_SURCHARGE, record.surcharge + BASE_GOAL / 10);
+        if (WorldBattleConfig.BATTLE_BOOSTER_REWARDS.get() && victory && !surrender && !draw) {
             var mob = "minecraft:player".equals(mobType) ? null : record.mobs.computeIfAbsent(mobType, ignored -> new MobRecord(0, now));
             if (mob != null && now >= mob.lastWin) mob.fatigue = Math.max(0, mob.fatigue - (now - mob.lastWin) / (float)COOLING_STEP_MS);
             float multiplier = mob == null ? 1f : Math.max(MIN_MULTIPLIER, 1f - .15f * mob.fatigue);
@@ -57,7 +56,7 @@ public final class BattleRewards extends SavedData {
             var eligible = catalog.definitions().values().stream().filter(def -> def.deck() == null).map(def -> def.id()).sorted().toList();
             if(!eligible.isEmpty()){
                 if(!eligible.contains(record.nextBooster))record.nextBooster=eligible.get(player.server.overworld().getRandom().nextInt(eligible.size()));
-                while (record.progress >= goal && boosters.size() < 3 && !eligible.isEmpty()) {
+                while (WorldBattleConfig.BATTLE_BOOSTER_REWARDS.get() && record.progress >= goal && boosters.size() < 3 && !eligible.isEmpty()) {
                     record.progress -= goal; boosters.add(record.nextBooster);
                     record.nextBooster=eligible.get(player.server.overworld().getRandom().nextInt(eligible.size()));
                     record.surcharge = 0; goal = BASE_GOAL;
@@ -81,27 +80,6 @@ public final class BattleRewards extends SavedData {
         data.setDirty(); player.containerMenu.broadcastChanges();
     }
 
-    /** Actual achievements reward once; silent tab roots and recipe bookkeeping do not. */
-    public static void advancement(ServerPlayer player,net.minecraft.advancements.AdvancementHolder advancement) {
-        var value=advancement.value();
-        if(value.display().isEmpty()||value.parent().isEmpty()&&!value.display().get().shouldShowToast())return;
-        var data=get(player.server);var record=data.players.computeIfAbsent(player.getUUID(),ignored->new PlayerRecord());
-        String key=advancement.id().toString();if(record.earnedAdvancements.contains(key))return;
-        try {
-            var catalog = BoosterService.catalog(player.server);
-            var eligible = catalog.definitions().values().stream().filter(def -> def.deck() == null).map(def -> def.id()).sorted().toList();
-            if (eligible.isEmpty()) return;
-            giveOrDrop(player, eligible.get(player.server.overworld().getRandom().nextInt(eligible.size())));
-            record.earnedAdvancements.add(key);data.setDirty();
-        } catch (RuntimeException failure) {
-            com.mojang.logging.LogUtils.getLogger().error("Could not grant advancement booster to {}", player.getUUID(), failure);
-        }
-    }
-
-    public static void advancementEarned(net.neoforged.neoforge.event.entity.player.AdvancementEvent.AdvancementEarnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) advancement(player,event.getAdvancement());
-    }
-
     /** Awards the regular datapack advancement when a pig kills a player during a tabletop match. */
     public static void pigDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !BattleSessions.contains(player)
@@ -111,7 +89,9 @@ public final class BattleRewards extends SavedData {
     }
 
     private static void giveOrDrop(ServerPlayer player, String definition) {
-        var stack = new ItemStack(BoosterItems.BOOSTER.get()); stack.set(BoosterItems.DEFINITION.get(), definition);
+        var stack = new ItemStack(BoosterItems.BOOSTER.get());
+        var booster=BoosterService.catalog(player.server).definitions().get(definition);
+        if(booster!=null)BoosterItems.setDefinition(stack,booster);else stack.set(BoosterItems.DEFINITION.get(),definition);
         if (!player.getInventory().add(stack)) player.drop(stack, false);
     }
 
@@ -122,7 +102,6 @@ public final class BattleRewards extends SavedData {
             var entry = (CompoundTag)raw; var record = new PlayerRecord(); record.progress = Math.max(0, entry.getInt("progress"));
             record.surcharge = Math.clamp(entry.getInt("surcharge"), 0, MAX_SURRENDER_SURCHARGE);
             record.nextBooster=entry.getString("next_booster");
-            for(var id:entry.getList("earned_advancements",Tag.TAG_STRING))record.earnedAdvancements.add(id.getAsString());
             for (var mobRaw : entry.getList("mobs", Tag.TAG_COMPOUND)) { var mob = (CompoundTag)mobRaw; record.mobs.put(mob.getString("id"), new MobRecord(mob.getFloat("fatigue"), mob.getLong("last_win"))); }
             for (var rewardRaw : entry.getList("pending", Tag.TAG_COMPOUND)) {
                 var reward = (CompoundTag)rewardRaw; var ids = new ArrayList<String>();
@@ -138,7 +117,6 @@ public final class BattleRewards extends SavedData {
         root.putInt("schema", 1); var entries = new ListTag();
         players.forEach((id, record) -> {
             var entry = new CompoundTag(); entry.putUUID("player", id); entry.putInt("progress", record.progress); entry.putInt("surcharge", record.surcharge);entry.putString("next_booster",record.nextBooster);
-            var earned=new ListTag();record.earnedAdvancements.stream().sorted().forEach(value->earned.add(StringTag.valueOf(value)));entry.put("earned_advancements",earned);
             var mobs = new ListTag(); record.mobs.forEach((type, mob) -> { var value = new CompoundTag(); value.putString("id", type); value.putFloat("fatigue", mob.fatigue); value.putLong("last_win", mob.lastWin); mobs.add(value); }); entry.put("mobs", mobs);
             var pending = new ListTag(); record.pending.forEach((battle, ids) -> { var value = new CompoundTag(); value.putUUID("battle", battle); var boosters = new ListTag(); ids.forEach(idValue -> boosters.add(StringTag.valueOf(idValue))); value.put("boosters", boosters); pending.add(value); }); entry.put("pending", pending);
             entries.add(entry);

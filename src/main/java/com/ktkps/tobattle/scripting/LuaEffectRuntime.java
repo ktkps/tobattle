@@ -1,6 +1,7 @@
 package com.ktkps.tobattle.scripting;
 
 import com.ktkps.tobattle.core.Battle;
+import com.ktkps.tobattle.core.CardDefinition;
 import com.ktkps.tobattle.core.BattleContent;
 import com.ktkps.tobattle.core.EffectRuntime;
 import com.ktkps.tobattle.core.ProgramData;
@@ -463,6 +464,10 @@ public final class LuaEffectRuntime implements EffectRuntime {
         LuaTable resources = new LuaTable();
         context.resources().forEach((key, value) -> resources.set(key, LuaValue.valueOf(value)));
         input.set("resources", resources);
+        // Host doubles are readable numbers, separate from the integer-only mutable program-data schema.
+        LuaTable participantAttributes=new LuaTable();
+        context.participantAttributes().forEach((key,number)->participantAttributes.set(key,LuaValue.valueOf(number)));
+        input.set("participant_attributes",participantAttributes);
         LuaTable objects = new LuaTable(); int index = 0;
         for (Battle.CardView card : context.objects()) {
             var object = object(context.battle(), card);
@@ -485,11 +490,13 @@ public final class LuaEffectRuntime implements EffectRuntime {
         if (card.visibleStats() != null) {
             Battle.Stats stats = card.visibleStats();
             object.set("tags",value(stats.tags().stream().sorted().toList()));
-            object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack", stats.attack());
-            object.set("health", stats.health()); object.set("maximum_health", stats.maximumHealth());
-            object.set("level",stats.level());object.set("building_slot",stats.buildingSlot().name().toLowerCase(Locale.ROOT));
+            object.set("type", stats.type().name().toLowerCase(Locale.ROOT)); object.set("attack",stats.attack());object.set("durability",stats.durability());object.set("maximum_durability",stats.maximumDurability());object.set("alive",LuaValue.valueOf(stats.alive()));object.set("wounded",LuaValue.valueOf(stats.type()==CardDefinition.Type.ITEM?stats.durability()<stats.maximumDurability():stats.health()<stats.maximumHealth()));
+            if(stats.type()==CardDefinition.Type.HERO||stats.type()==CardDefinition.Type.CREATURE||stats.type()==CardDefinition.Type.STRUCTURE){object.set("health",stats.health());object.set("maximum_health",stats.maximumHealth());}
+            object.set("armor",stats.armor());object.set("level",stats.level());object.set("building_slot",stats.buildingSlot().name().toLowerCase(Locale.ROOT));
             object.set("demolition",LuaValue.valueOf(stats.demolition()));
-            object.set("durability", stats.durability()); object.set("attack_allowed", LuaValue.valueOf(stats.attackAllowed()));
+            if(stats.weapon()!=0)object.set("equipped_item",ref(battle,stats.weapon()));
+             object.set("attack_allowed", LuaValue.valueOf(stats.attackAllowed()));
+            object.set("sleeping", LuaValue.valueOf(stats.sleeping()));
             object.set("entry_attack_allowed", LuaValue.valueOf(stats.entryAttackAllowed())); object.set("target_priority", stats.targetPriority());
         }
         if (card.pose() != null) {
@@ -571,6 +578,13 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 var result = host.change(resource, token, change(payload), integer(payload.get("value")), record(payload.get("data"), context.battle()));
                 receipt.set("value", result.value()); receipt.set("status", result.outcome().name().toLowerCase(Locale.ROOT));
             }
+            case "modify_resource" -> {
+                fields(payload,"resource","value","recipient","per_level","duration");
+                String recipient=optionalText(payload,"recipient","actor");
+                if(!Set.of("actor","controller").contains(recipient))throw new LuaError("Invalid capacity recipient");
+                var result=host.modifyResource(Resource.valueOf(text(payload,"resource").toUpperCase(Locale.ROOT)),integer(payload.get("value")),recipient.equals("controller"),optionalBoolean(payload,"per_level"),term(payload.get("duration"),context));
+                receipt.set("status",result.outcome().name().toLowerCase(Locale.ROOT));if(result.modifier()!=0)receipt.set("modifier",value(new ProgramData.Reference(context.battle(),ProgramData.Kind.MODIFIER,Long.toString(result.modifier()))));
+            }
             case "damage" -> {
                 fields(payload, "targets", "data"); LuaTable targets = payload.get("targets").checktable();
                 int length = denseLength(targets); List<Hit> hits = new ArrayList<>();
@@ -584,7 +598,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
             }
             case "heal" -> {
                 fields(payload, "target", "amount", "data");
-                return health(context.battle(), host.heal(reference(payload.get("target"), context.battle()), integer(payload.get("amount")), record(payload.get("data"), context.battle())));
+                var results=new LuaTable();int index=0;for(var result:host.heal(reference(payload.get("target"),context.battle()),integer(payload.get("amount")),record(payload.get("data"),context.battle())))results.set(++index,health(context.battle(),result));receipt.set("results",results);
             }
             case "health_group" -> {
                 fields(payload, "actions"); var actions = payload.get("actions").checktable(); int count = denseLength(actions); List<HealthAction> group = new ArrayList<>();
@@ -599,8 +613,8 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 fields(payload, "changes"); var changes = payload.get("changes").checktable(); int count = denseLength(changes);
                 List<HealthAction> group = new ArrayList<>();
                 for (int i = 1; i <= count; i++) {
-                    var change = changes.get(i).checktable(); fields(change, "target", "operation", "value");
-                    group.add(new HealthAction(text(change, "operation"), reference(change.get("target"), context.battle()), integer(change.get("value")), 0, Map.of()));
+                    var change = changes.get(i).checktable(); fields(change, "target", "operation", "value", "data");
+                    group.add(new HealthAction(text(change, "operation"), reference(change.get("target"), context.battle()), integer(change.get("value")), 0, record(change.get("data"), context.battle())));
                 }
                 var results = new LuaTable(); int index = 0;
                 for (var result : host.changeDirectHealth(group)) results.set(++index, health(context.battle(), result)); receipt.set("results", results);
@@ -619,6 +633,9 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 fields(payload, "target", "property", "operation", "value", "retain_on_return");
                 return modifierResult(context, host.changeCard(reference(payload.get("target"), context.battle()), Property.parse(text(payload, "property")),
                         change(payload), effectValue(payload, context.battle()), optionalBoolean(payload, "retain_on_return")));
+            }
+            case "sleep" -> {
+                fields(payload,"target");return modifierResult(context,host.sleep(reference(payload.get("target"),context.battle())));
             }
             case "modify_card" -> {
                 fields(payload, "target", "property", "operation", "value", "duration", "retain_on_return");
@@ -656,6 +673,17 @@ public final class LuaEffectRuntime implements EffectRuntime {
             case "move_card" -> {
                 fields(payload, "target", "zone", "top");
                 return cardResult(context, host.moveCard(reference(payload.get("target"), context.battle()), zone(payload, "zone", "hand"), optionalBoolean(payload, "top")));
+            }
+            case "restore_card" -> {
+                fields(payload, "target", "current");
+                return cardResult(context, host.restoreCard(reference(payload.get("target"), context.battle()), integer(payload.get("current"))));
+            }
+            case "configure_effects" -> {
+                fields(payload, "target", "enabled", "modifiers_allowed", "clear_modifiers", "clear_behaviors");
+                return cardResult(context, host.configureEffects(reference(payload.get("target"), context.battle()),
+                        payload.get("enabled").isnil() ? null : payload.get("enabled").checkboolean(),
+                        payload.get("modifiers_allowed").isnil() ? null : payload.get("modifiers_allowed").checkboolean(),
+                        optionalBoolean(payload,"clear_modifiers"), optionalBoolean(payload,"clear_behaviors")));
             }
             case "return_card" -> {
                 fields(payload, "target", "preserve_effects");
@@ -714,7 +742,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
                     LuaTable item = new LuaTable();
                     item.set("ref", value(new ProgramData.Reference(context.battle(), ProgramData.Kind.DEFINITION, def.id())));
                     item.set("id", def.id()); item.set("type", def.type().name().toLowerCase(Locale.ROOT));
-                    item.set("cost", def.cost()); item.set("attack", def.attack()); item.set("maximum_health", def.maxHealth()); item.set("durability", def.durability());
+                    item.set("cost", def.cost()); item.set("attack",def.attack());item.set("durability",def.durability()); item.set("maximum_health", def.maxHealth());
                     item.set("departure", def.departure().name().toLowerCase(Locale.ROOT)); item.set("tags",value(def.tags().stream().sorted().toList()));item.set("continuous_access",def.continuousAccess().name().toLowerCase(Locale.ROOT));
                     item.set("properties", value(def.properties().initial()));
                     item.set("name", def.name()); item.set("description", def.description()); item.set("data", value(def.data())); results.set(++index, item);
@@ -727,6 +755,11 @@ public final class LuaEffectRuntime implements EffectRuntime {
                 for (int i = 1; i <= count; i++) refs.add(typedReference(choices.get(i), context.battle()));
                 var selected = host.random(refs, payload.get("count").isnil() ? 1 : integer(payload.get("count")), optionalBoolean(payload, "replacement"));
                 receipt.set("selected", value(selected));
+            }
+            case "random_values" -> {
+                fields(payload,"choices","count","replacement");var choices=payload.get("choices").checktable();int length=denseLength(choices);
+                List<Object> values=new ArrayList<>();for(int i=1;i<=length;i++)values.add(data(choices.get(i),context.battle()));
+                receipt.set("selected",value(host.randomValues(values,payload.get("count").isnil()?1:integer(payload.get("count")),optionalBoolean(payload,"replacement"))));
             }
             case "summon" -> {
                 fields(payload, "definition"); long card = host.summon(text(payload, "definition"));
@@ -751,7 +784,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         if (raw.isnil()) return Term.permanent();
         if (raw.type() == LuaValue.TSTRING) {
             Duration kind = Duration.valueOf(raw.tojstring().toUpperCase(Locale.ROOT));
-            if (kind != Duration.PERMANENT && kind != Duration.TURN_END) throw new LuaError("Duration requires a declaration");
+            if (kind != Duration.PERMANENT && kind != Duration.TURN_END && kind != Duration.CONTROLLER_TURN_END) throw new LuaError("Duration requires a declaration");
             return new Term(kind, null, null, 0, Set.of());
         }
         var value = raw.checktable(); fields(value, "kind", "edge", "participant", "count", "source_zones");
@@ -801,7 +834,7 @@ public final class LuaEffectRuntime implements EffectRuntime {
         LuaTable receipt = new LuaTable(); receipt.set("target", ref(battle, result.target()));
         receipt.set("status", result.outcome().name().toLowerCase(Locale.ROOT));
         receipt.set("kind", result.kind()); receipt.set("requested_target", ref(battle, result.requestedTarget())); receipt.set("requested", result.requested());
-        receipt.set("amount", result.amount()); receipt.set("before", result.before()); receipt.set("after", result.after()); return receipt;
+        receipt.set("amount", result.amount()); receipt.set("before", result.before()); receipt.set("after", result.after());  return receipt;
     }
     private static LuaTable references(UUID battle, List<Long> cards) {
         LuaTable values = new LuaTable(); int index = 0;
@@ -860,13 +893,9 @@ public final class LuaEffectRuntime implements EffectRuntime {
         if (value.type() != LuaValue.TSTRING) throw new LuaError("Expected string: " + key);
         return value.tojstring();
     }
-    private static InitialCharacteristics initialCharacteristics(LuaValue raw) {
-        if (raw.isnil()) return InitialCharacteristics.DEFAULT;
-        var initial = raw.checktable(); fields(initial,"attack","maximum_health","durability","cost");
-        return new InitialCharacteristics(initial.get("attack").isnil()?null:integer(initial.get("attack")),
-                initial.get("maximum_health").isnil()?null:integer(initial.get("maximum_health")),
-                initial.get("durability").isnil()?null:integer(initial.get("durability")),
-                initial.get("cost").isnil()?null:integer(initial.get("cost")));
+    private static InitialCharacteristics initialCharacteristics(LuaValue raw){
+        if(raw.isnil())return InitialCharacteristics.DEFAULT;var t=raw.checktable();fields(t,"attack","maximum_health","durability","cost");
+        return new InitialCharacteristics(t.get("attack").isnil()?null:integer(t.get("attack")),t.get("maximum_health").isnil()?null:integer(t.get("maximum_health")),t.get("durability").isnil()?null:integer(t.get("durability")),t.get("cost").isnil()?null:integer(t.get("cost")));
     }
     private static Operation change(LuaTable payload) { return Operation.valueOf(text(payload, "operation").toUpperCase(Locale.ROOT)); }
     private static int integer(LuaValue raw) {

@@ -1,0 +1,40 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.sparks.name",
+  "description": "@tobattle_catalog.card.sparks.description",
+  "cost": 0,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:blaze_powder"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "damage",
+    "catalog:amount": 1,
+    "tobattle:ai_target": "harm",
+    "catalog:target_type": "character",
+    "catalog:side": "any"
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

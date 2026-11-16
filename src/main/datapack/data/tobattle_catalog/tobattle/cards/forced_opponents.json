@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Вызов врагам",
-  "description": "До начала вашего следующего хода ваш герой получает 5 брони и провокацию.",
+  "name": "@tobattle_catalog.card.forced_opponents.name",
+  "description": "@tobattle_catalog.card.forced_opponents.description",
   "cost": 2,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:goat_horn"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

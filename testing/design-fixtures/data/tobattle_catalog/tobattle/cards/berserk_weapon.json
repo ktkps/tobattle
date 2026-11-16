@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Оружие берсерка",
   "description": "При розыгрыше ваш герой немедленно атакует",
   "cost": 3,
@@ -19,7 +19,8 @@
       "item": "minecraft:iron_axe"
     },
     "catalog:amount": 0,
-    "catalog:effect": "attack_draw"
+    "catalog:effect": "attack_draw",
+    "tobattle:subtype": "tobattle:weapon"
   },
   "tags": [
     "tobattle:melee"

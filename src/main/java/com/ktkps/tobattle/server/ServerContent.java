@@ -26,6 +26,7 @@ public final class ServerContent {
             var snapshot=ContentCatalog.load(manager);
             com.ktkps.tobattle.network.BoosterNetwork.packets(snapshot.boosters().definitions().values());
             ItemCardDisplays.packets(snapshot.collection().battle());
+            com.ktkps.tobattle.network.ContentTextNetwork.packets(snapshot.texts());
             return snapshot;
         }catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
     }
@@ -47,6 +48,8 @@ public final class ServerContent {
         var server=event.getPlayerList().getServer();
         if(event.getPlayer()==null)publishPrepared(server);
         else current(server);
+        var packets=com.ktkps.tobattle.network.ContentTextNetwork.packets(current(server).texts());
+        event.getRelevantPlayers().forEach(player->packets.forEach(packet->net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,packet)));
     }
     public static void stopped(ServerStoppedEvent event){ACTIVE.remove(event.getServer());}
 }

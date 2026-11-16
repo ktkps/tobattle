@@ -22,8 +22,8 @@ public final class ContentVerification {
         var second = decks.get(random.nextInt(decks.size()));
         UUID a = new UUID(0, 1), b = new UUID(0, 2);
         var battle = new Battle(snapshot.collection().battle(), new LuaEffectRuntime(),
-                new Battle.Participant(a, first.getValue().hero(), first.getValue().cards()),
-                new Battle.Participant(b, second.getValue().hero(), second.getValue().cards()), seed);
+                new Battle.Participant(a, first.getValue().hero(), first.getValue().drawCards()),
+                new Battle.Participant(b, second.getValue().hero(), second.getValue().drawCards()), seed);
         int actions = 0, plays = 0;
         boolean sacrificed=false;
         long turn = -1;

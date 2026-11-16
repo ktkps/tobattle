@@ -1,4 +1,4 @@
-return {api_version=2,run=function(c) return api.finish() end,handlers={attack_finished=function(c)
+return {api_version=4,run=function(c) return api.finish() end,handlers={attack_finished=function(c)
  if c.event.actor~=c.actor or not c.event.card or not refs.same(c.event.card.ref,c.hero) or c.event.values.skipped or not c.event.values.target or not c.event.values.weapon or not refs.same(c.event.values.weapon,c.source) then return api.finish() end
  local amount=math.floor(c.event.values.attack/2)
  if amount<1 then return api.finish() end

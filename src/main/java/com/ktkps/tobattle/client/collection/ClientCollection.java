@@ -17,7 +17,7 @@ public final class ClientCollection {
         private BoardGeometry.Pose destination;
         public boolean flying;
         public boolean captured;
-        private SceneMotion.Bounds bounds = SceneMotion.BOARD_BOUNDS;
+        private SceneMotion.Bounds bounds = com.ktkps.tobattle.collection.CardCollection.DEFAULT_TABLE_BOUNDS;
         private double vx, vy, tiltSpeed;
         Body(UUID id, BoardGeometry.Pose pose) { this.id = id; place(pose); }
         public BoardGeometry.Pose pose() { return motion.pose(); }

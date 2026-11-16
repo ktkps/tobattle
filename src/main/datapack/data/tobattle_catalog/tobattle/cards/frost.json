@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Мерзляк",
-  "description": "Явление: чары в вашей руке получают +2 к урону",
+  "name": "@tobattle_catalog.card.frost.name",
+  "description": "@tobattle_catalog.card.frost.description",
   "cost": 7,
   "attack": 7,
   "max_health": 4,
@@ -18,6 +18,9 @@
     "tobattle:appearance": {
       "frame": "rare",
       "entity": "minecraft:strider"
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   },
   "properties": {

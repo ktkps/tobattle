@@ -27,12 +27,10 @@ public final class BoosterFoilRenderer extends RenderType {
         return LAYERS.computeIfAbsent(texture,key->create("tobattle_booster_foil",DefaultVertexFormat.NEW_ENTITY,VertexFormat.Mode.QUADS,4096,false,false,
                 CompositeState.builder().setShaderState(new ShaderStateShard(()->{
                     var program=shader;int source=Minecraft.getInstance().getTextureManager().getTexture(key.color()).getId();
-                    program.setSampler("SubjectSampler",source);program.setSampler("PrintSampler",source);
+                    program.setSampler("SubjectSampler",source);
                     program.setSampler("FoilMaskSampler",Minecraft.getInstance().getTextureManager().getTexture(key.mask()).getId());
-                    program.safeGetUniform("PrintEnabled").set(0f);
                     program.safeGetUniform("SilverFoil").set(1f);
-                    program.safeGetUniform("FoilPattern").set(5);
-                    program.safeGetUniform("FoilSeed").set(.43f);program.safeGetUniform("FoilColorSeed").set(.24f);
+                    program.safeGetUniform("FoilColorSeed").set(.24f);
                     program.safeGetUniform("FoilLight").set(0f,0f,0f);
                     return program;
                 })).setTextureState(new TextureStateShard(key.color(),false,false)).setCullState(NO_CULL).setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY).createCompositeState(false)));

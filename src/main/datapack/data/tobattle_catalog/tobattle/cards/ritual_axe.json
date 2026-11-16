@@ -1,0 +1,41 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "@tobattle_catalog.card.ritual_axe.name",
+  "description": "@tobattle_catalog.card.ritual_axe.description",
+  "cost": 5,
+  "attack": 4,
+  "durability": 2,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {},
+  "listeners": {
+    "zone_changed": {
+      "condition": "self",
+      "last_known": true,
+      "program": "tobattle_catalog:summon_from_hand_on_destroy"
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:golden_axe"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:subtype": "tobattle:weapon",
+    "catalog:tag": "tobattle:beast"
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

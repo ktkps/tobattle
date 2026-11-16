@@ -1,0 +1,32 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "Оружие двойного удара",
+  "description": "Герой атакует дважды",
+  "cost": 6,
+  "attack": 3,
+  "max_health": 0,
+  "durability": 6,
+  "departure": "default",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "rare",
+      "item": "minecraft:trident"
+    },
+    "tobattle:subtype": "tobattle:weapon"
+  },
+  "listeners": {},
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "programs": {
+    "continuous": "tobattle_catalog:extra_hero_attack"
+  }
+}

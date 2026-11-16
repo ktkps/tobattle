@@ -1,17 +1,15 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Разгромитель",
-  "description": "Скорость. Наносит двойной урон строениям.",
+  "name": "@tobattle_catalog.card.demolisher.name",
+  "description": "@tobattle_catalog.card.demolisher.description",
   "cost": 6,
   "attack": 6,
   "max_health": 4,
   "durability": 0,
   "departure": "default",
-  "programs": {
-    "enter_board": "tobattle_catalog:entry"
-  },
+  "programs": {},
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",
@@ -19,21 +17,18 @@
     }
   },
   "data": {
-    "catalog:entry": [
-      {
-        "property": "entry_attack_allowed",
-        "operation": "set",
-        "value": true
-      }
-    ],
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:ravager"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "tags": [
     "tobattle:melee",
-    "tobattle:monster"
+    "tobattle:monster",
+    "tobattle:vigor"
   ],
   "listeners": {
     "action_outgoing": {

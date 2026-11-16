@@ -1,0 +1,49 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.supplemental_feed.name",
+  "description": "@tobattle_catalog.card.supplemental_feed.description",
+  "cost": 2,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:glistering_melon_slice"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "buff",
+    "catalog:side": "ally",
+    "catalog:target_type": "creature",
+    "catalog:modifiers": [
+      {
+        "property": "attack",
+        "value": 2
+      },
+      {
+        "property": "armor",
+        "value": 2
+      }
+    ],
+    "tobattle:ai_target": "benefit"
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -156,25 +156,6 @@ dependencies {
     // http://www.gradle.org/docs/current/userguide/dependency_management.html
 }
 
-// An isolated experiment: these classes and dependencies are not packaged in the mod.
-sourceSets {
-    luaPrototype
-}
-
-dependencies {
-    luaPrototypeImplementation 'org.luaj:luaj-jse:3.0.1'
-    luaPrototypeImplementation 'com.google.code.gson:gson:2.10.1'
-}
-
-tasks.register('luaPrototype', JavaExec) {
-    group = 'application'
-    description = 'Runs the standalone datapack Lua experiment, without Minecraft.'
-    classpath = sourceSets.luaPrototype.runtimeClasspath
-    mainClass = 'com.ktkps.tobattle.prototype.lua.LuaPrototype'
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    maxHeapSize = '128m'
-}
-
 // This block of code expands all declared replace properties in the specified resource targets.
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

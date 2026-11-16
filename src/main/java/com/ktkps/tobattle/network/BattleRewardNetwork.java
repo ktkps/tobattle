@@ -47,7 +47,7 @@ public final class BattleRewardNetwork {
     public static void install(Consumer<Offer> sink) { receiver = Objects.requireNonNull(sink); }
     public static void send(net.minecraft.server.level.ServerPlayer player, Offer offer) { PacketDistributor.sendToPlayer(player, offer); }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("battle-reward-2").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN)
+        event.registrar("battle-reward-3").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN)
                 .playToClient(Offer.TYPE, Offer.CODEC, (offer, context) -> receiver.accept(offer));
     }
 }

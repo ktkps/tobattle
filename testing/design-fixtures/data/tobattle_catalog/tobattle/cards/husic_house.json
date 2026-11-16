@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
   "name": "Дом Хусика",
   "description": "Ответный урон по вашему герою всегда {-1}",
   "cost": 3,

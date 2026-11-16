@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Жизнеотвод",
-  "description": "До конца хода уменьшает стоимость чар в руке в 2 раза. За каждую энергию, потраченную на чары, вы получаете -1 к здоровью.",
+  "name": "@tobattle_catalog.card.life_tap.name",
+  "description": "@tobattle_catalog.card.life_tap.description",
   "cost": 2,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:ominous_bottle"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

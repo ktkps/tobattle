@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Малое благословение",
-  "description": "Выбранное союзное существо получает +1/+1.",
+  "name": "@tobattle_catalog.card.small_blessing.name",
+  "description": "@tobattle_catalog.card.small_blessing.description",
   "cost": 1,
   "attack": 0,
   "max_health": 0,
@@ -33,7 +33,11 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:glow_ink_sac"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:ai_target": "benefit"
   },
   "properties": {
     "catalog:damage_bonus": {

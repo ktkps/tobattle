@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Сторожевая лама",
   "description": "Дальняя атака.",
@@ -17,5 +17,6 @@
   },
   "tags": [
     "tobattle:ranged"
-  ]
+  ],
+  "data": {}
 }

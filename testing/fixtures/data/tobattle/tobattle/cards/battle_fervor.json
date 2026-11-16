@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "spell",
   "name": "Боевой порыв",
   "description": "Выбранное союзное существо получает +3 к атаке до конца хода.",
@@ -17,5 +17,6 @@
       "frame": "common",
       "item": "minecraft:blaze_powder"
     }
-  }
+  },
+  "api": 4
 }

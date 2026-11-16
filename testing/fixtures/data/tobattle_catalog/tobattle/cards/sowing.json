@@ -1,0 +1,27 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "Посев",
+  "description": "Активирует 4 жертвы.",
+  "cost": 2,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle:four_sacrifices"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:wheat_seeds"
+    }
+  },
+  "attack": 0,
+  "durability": 0
+}

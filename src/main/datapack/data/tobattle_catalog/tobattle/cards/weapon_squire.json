@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Оруженосец",
-  "description": "Явление: возьмите случайную карту оружия из стопки добора.",
+  "name": "@tobattle_catalog.card.weapon_squire.name",
+  "description": "@tobattle_catalog.card.weapon_squire.description",
   "cost": 1,
   "attack": 1,
   "max_health": 1,
@@ -18,6 +18,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:villager"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

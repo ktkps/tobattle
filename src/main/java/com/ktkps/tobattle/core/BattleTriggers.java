@@ -95,6 +95,8 @@ final class BattleTriggers {
             work.step(); var card = state.cards.get(reg.source());
             return reg.status() == Status.ACTIVE && guarded(reg) && reg.spec().event().equals(kind) && card != null
                     && (!reg.spec().cardBound() || reg.form() == card.form)
+                    && (!reg.spec().cardBound() || card.effectsEnabled)
+                    && (!reg.spec().cardBound() || BattleEquipment.active(card))
                     && audience.contains(reg.spec().cardBound() ? card.controller : reg.actor()) && reg.spec().zones().contains(card.zone);
         }).map(reg -> new Candidate(reg.id(), Battle.cardView(state, state.cards.get(reg.source()), reg.spec().cardBound() ? state.cards.get(reg.source()).controller : reg.actor()), state.cards.get(reg.source()).order)).toList();
         return ordered(kind, candidates);
@@ -117,14 +119,15 @@ final class BattleTriggers {
     private static int zoneOrder(Battle.Zone zone) {
         return switch (zone) { case PLAY_AREA -> 0; case HAND -> 1; case DRAW -> 2; case DISCARD -> 3; case ASH -> 4; default -> 5; };
     }
-    private boolean guarded(Registration reg) { return reg.guard() == 0 || state.modifiers.containsKey(reg.guard()) || state.providers.containsKey(reg.guard()); }
+    private boolean guarded(Registration reg) { return reg.guard() == 0 || state.modifiers.containsKey(reg.guard()) || state.providers.containsKey(reg.guard()) || state.resourceModifiers.containsKey(reg.guard()); }
     Registration eligible(Candidate candidate) {
         Registration reg = state.triggers.registrations.get(candidate.registration());
         if (reg == null || !guarded(reg) || reg.status() == Status.CANCELLED || reg.status() == Status.SPENT) return null;
         var card = state.cards.get(reg.source());
-        if (card == null || reg.spec().cardBound() && reg.form() != card.form) return null;
+        if (card == null || reg.spec().cardBound() && (reg.form() != card.form || !card.effectsEnabled)) return null;
         boolean live = reg.status() == Status.ACTIVE && reg.spec().zones().contains(card.zone)
-                && (!reg.spec().cardBound() || card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO && card.type()!=CardDefinition.Type.BUILDING || card.health > 0);
+                && (!reg.spec().cardBound()||BattleEquipment.active(card))
+                && (!reg.spec().cardBound() || card.zone != Battle.Zone.PLAY_AREA || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO && card.type()!=CardDefinition.Type.STRUCTURE || card.alive());
         // Only explicitly retained source-zone reactions survive departure. Execution end is a hard boundary.
         if (reg.status() == Status.EXPIRED && reg.spec().lifetime() == EffectRuntime.Lifetime.EXECUTION) return null;
         if (!live && !reg.spec().lastKnown()) return null;
@@ -135,6 +138,12 @@ final class BattleTriggers {
     }
     boolean hasDefinition(long source, long program, String key) {
         return state.triggers.registrations.values().stream().anyMatch(reg -> reg.source() == source && reg.program() == program && reg.spec().key().equals(key));
+    }
+    void clearAttached(long target) {
+        state.triggers.registrations.replaceAll((id, reg) -> {
+            work.step(); return reg.source() == target && reg.spec().cardBound() && !reg.intrinsic()
+                    ? reg.status(Status.CANCELLED) : reg;
+        });
     }
     void transformed(long source) {
         state.triggers.registrations.replaceAll((id, reg) -> {

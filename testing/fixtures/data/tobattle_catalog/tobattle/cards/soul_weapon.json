@@ -1,0 +1,35 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "Срез знаний",
+  "description": "При атаке наносит другим врагам половину урона",
+  "cost": 8,
+  "attack": 5,
+  "max_health": 0,
+  "durability": 3,
+  "departure": "default",
+  "data": {
+    "tobattle:appearance": {
+      "frame": "mythic",
+      "item": "minecraft:netherite_sword"
+    },
+    "tobattle:subtype": "tobattle:weapon"
+  },
+  "listeners": {
+    "attack_finished": {
+      "program": "tobattle_catalog:soul_weapon",
+      "handler": "attack_finished",
+      "last_known": true
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -9,6 +9,7 @@ import java.util.Set;
 final class AnimationPlan {
     interface Effect {
         default void enter() {}
+        default double duration(double planned) {return planned;}
         default void sample(double progress) {}
         default void finish() {}
         default void cancel() {}
@@ -20,7 +21,7 @@ final class AnimationPlan {
         private List<Node> dependencies;
         private Effect effect;
         private boolean started, finished;
-        private double start, end;
+        private double start, end, duration;
         Node(long id, Set<Long> objects, double seconds, List<Node> dependencies, Effect effect, double notBefore) {
             this.id = id; this.objects = Set.copyOf(objects); this.seconds = seconds;
             this.dependencies = List.copyOf(dependencies); this.effect = effect; this.notBefore = notBefore;
@@ -46,11 +47,13 @@ final class AnimationPlan {
                 if (node.dependencies.stream().anyMatch(dependency -> !dependency.finished)) continue;
                 node.start = node.notBefore;
                 for (Node dependency : node.dependencies) node.start = Math.max(node.start, dependency.end);
-                node.end = node.start + node.seconds;
                 node.dependencies = List.of(); node.started = true;
                 node.effect.enter();
+                node.duration=node.effect.duration(node.seconds);
+                if(!Double.isFinite(node.duration)||node.duration<0)throw new IllegalStateException("Invalid effect duration");
+                node.end = node.start + node.duration;
             }
-            double progress = node.seconds == 0 ? 1 : Math.clamp((now - node.start) / node.seconds, 0, 1);
+            double progress = node.duration == 0 ? 1 : Math.clamp((now - node.start) / node.duration, 0, 1);
             node.effect.sample(progress);
             if (progress < 1) continue;
             node.effect.finish(); node.finished = true; node.effect = null;

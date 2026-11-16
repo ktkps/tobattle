@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Отложенный удар",
   "description": "Существу: 4 урона сейчас и 4 в конце следующего хода противника.",
@@ -15,7 +15,8 @@
   },
   "data": {
     "catalog:side": "any",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

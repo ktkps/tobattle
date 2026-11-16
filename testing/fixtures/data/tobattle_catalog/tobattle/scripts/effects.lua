@@ -22,14 +22,13 @@ local function characters(c, side, kind, next)
         return next(cards)
     end)
 end
-local function freeze(c, targets)
+local function sleep(targets)
     return sequence(targets, function(target, next)
-        return api.perform("modify_card", {target = target, property = "attack_allowed", operation = "deny", value = true,
-            duration = {kind = "boundary", participant = c.actor_ref, edge = "turn_start", count = 1}}, next)
+        return api.perform("sleep", {target = target}, next)
     end, finish)
 end
 return {
-    api_version = 2,
+    api_version=4,
     requires = {definitions = {"tobattle_catalog:useless"}},
     run = function(c)
         local kind = c.data["catalog:effect"]
@@ -56,14 +55,15 @@ return {
             if not target then return finish() end
             if kind == "heal" then return api.perform("heal", {target = target, amount = amount}, finish) end
             return api.perform("damage", {targets = {{target = target, amount = amount}},
-                    data = {["catalog:school"] = c.data["catalog:category"] or "magical"}}, function(hit)
+                    data = {["catalog:school"] = c.data["catalog:category"] or "magical",
+                        ["tobattle:visual"] = c.data["tobattle:damage_visual"] or {kind = "projectile", color = 10279679}}}, function(hit)
                 if kind ~= "siphon" then return finish() end
                 return api.perform("heal", {target = c.hero, amount = c.data["catalog:healing"] or amount}, finish)
             end)
         elseif kind == "buff" then
             if not c.target then return finish() end
             return modify(c.target, c.data["catalog:modifiers"], finish)
-        elseif kind == "freeze" then return freeze(c, c.targets)
+        elseif kind == "sleep" then return sleep(c.targets)
         elseif kind == "steal" then
             if not c.target then return finish() end
             return api.perform("change_controller", {target = c.target, participant = c.actor_ref}, finish)
@@ -80,17 +80,18 @@ return {
                     function(result) return summon(index + 1) end)
             end
             return summon(1)
-        elseif kind == "all_damage" or kind == "all_heal" or kind == "freeze_all" or kind == "drain_group" then
+        elseif kind == "all_damage" or kind == "all_heal" or kind == "sleep_all" or kind == "drain_group" then
             return characters(c, c.data["catalog:side"] or "enemy", c.data["catalog:target_type"], function(cards)
-                if kind == "freeze_all" then
+                if kind == "sleep_all" then
                     local targets = {}
                     for _, card in ipairs(cards) do targets[#targets + 1] = card.ref end
-                    return freeze(c, targets)
+                    return sleep(targets)
                 end
                 local actions = {}
                 for _, card in ipairs(cards) do actions[#actions + 1] = {target = card.ref,
                     kind = kind == "all_heal" and "heal" or "damage", amount = amount,
-                    data = {["catalog:school"] = "magical"}} end
+                    data = {["catalog:school"] = "magical", ["tobattle:visual"] = kind ~= "all_heal" and
+                        (c.data["tobattle:damage_visual"] or {kind = "wave", color = 10279679}) or nil}} end
                 return api.perform("health_group", {actions = actions}, function(hit)
                     local function after()
                         if not c.data["catalog:discount_hand"] then return finish() end
@@ -124,11 +125,19 @@ return {
                 end, finish)
             end)
         elseif kind == "break_weapon" then
-            return api.perform("query_cards", {participant = c.opponent_ref, access = "rules"}, function(query)
-                return sequence(query.cards, function(card, next)
-                    if card.type ~= "weapon" then return next() end
-                    return api.perform("change_card", {target = card.ref, property = "durability", operation = "set", value = 0}, next)
-                end, finish)
+            return api.perform("query_cards", {participant = c.opponent_ref, zones = {"play_area"}, access = "rules"}, function(query)
+                local pool, equipped = {}, nil
+                for _, card in ipairs(query.cards) do
+                    if card.type == "hero" then equipped = card.equipped_item end
+                    if card.type == "item" then pool[#pool + 1] = card.ref end
+                end
+                local function destroy(target)
+                    if not target then return finish() end
+                    return api.perform("destroy_group", {targets = {target}, departure = "default"}, finish)
+                end
+                if equipped then return destroy(equipped) end
+                if #pool == 0 then return finish() end
+                return api.perform("random", {choices = pool}, function(result) return destroy(result.selected[1]) end)
             end)
         elseif kind == "attack_draw" then
             return api.perform("attack", {attacker = c.hero}, function(attack)

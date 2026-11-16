@@ -16,6 +16,7 @@ import java.util.Set;
 public final class MinecraftBattleDecks {
     public record Deck(String hero, List<String> cards, Integer value) {
         public Deck(String hero,List<String> cards){this(hero,cards,null);}
+        public List<String> drawCards(){return cards.stream().filter(id->!id.equals(hero)).toList();}
         public Deck { cards = List.copyOf(cards); if(value!=null&&(value<1||value>100))throw new IllegalArgumentException("Deck value must be 1..100"); }
     }
     private MinecraftBattleDecks() {}
@@ -45,13 +46,12 @@ public final class MinecraftBattleDecks {
                 text.append(buffer, 0, count);
             }
             var json = JsonParser.parseString(text.toString()).getAsJsonObject();
-            if (!json.keySet().containsAll(Set.of("schema", "hero", "cards")) || !Set.of("schema", "hero", "cards", "value").containsAll(json.keySet())) throw new IllegalArgumentException("Invalid deck fields");
+            if (!json.keySet().containsAll(Set.of("schema", "cards")) || !Set.of("schema", "cards", "value").containsAll(json.keySet())) throw new IllegalArgumentException("Invalid deck fields");
             var schema = json.get("schema").getAsJsonPrimitive();
-            if (!schema.isNumber() || schema.getAsBigDecimal().intValueExact() != 1) throw new IllegalArgumentException("Unsupported deck schema");
-            String hero = reference(json.get("hero"));
-            if (content.card(hero).type() != CardDefinition.Type.HERO) throw new IllegalArgumentException("Deck hero must be a hero card");
+            if (!schema.isNumber() || schema.getAsBigDecimal().intValueExact() != 2) throw new IllegalArgumentException("Unsupported deck schema");
+
             var entries = json.getAsJsonArray("cards");
-            if (entries.size() < 6 || entries.size() > 200) throw new IllegalArgumentException("Development deck needs 6..200 cards");
+            if (entries.size() < 7 || entries.size() > 201) throw new IllegalArgumentException("Development deck needs 6..200 cards");
             List<String> cards = new ArrayList<>();
             for (JsonElement entry : entries) {
                 String card = reference(entry);
@@ -59,6 +59,9 @@ public final class MinecraftBattleDecks {
                 if(!content.card(card).collectible())throw new IllegalArgumentException("Non-collectible card in deck: "+card);
                 cards.add(card);
             }
+            var starting=cards.stream().filter(card->content.card(card).tags().contains(CardDefinition.STARTING_HERO_TAG)).toList();
+            if(starting.size()!=1)throw new IllegalArgumentException("Deck requires exactly one starting hero");
+            String hero=starting.getFirst();
             Integer value=null;
             if(json.has("value")){
                 var raw=json.get("value");

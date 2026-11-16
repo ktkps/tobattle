@@ -1,33 +1,43 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Верный волк",
-  "description": "Издыхание: ваш герой получает 4 брони.",
-  "cost": 3,
-  "attack": 3,
-  "max_health": 2,
+  "name": "@tobattle_catalog.card.shield_wolf.name",
+  "description": "@tobattle_catalog.card.shield_wolf.description",
+  "cost": 2,
+  "attack": 2,
   "durability": 0,
+  "max_health": 2,
   "departure": "default",
   "programs": {
     "death": "tobattle_catalog:absorption"
   },
   "listeners": {},
   "data": {
-    "catalog:amount": 4,
     "tobattle:appearance": {
       "frame": "common",
-      "entity": "minecraft:wolf"
+      "entity": "minecraft:armadillo"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:amount": 1,
+    "tobattle:description_values": {
+      "value_1": {
+        "data": "catalog:amount",
+        "kind": "number"
+      }
     }
   },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee",
+    "tobattle:beast"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
     }
-  },
-  "tags": [
-    "tobattle:melee",
-    "tobattle:beast"
-  ]
+  }
 }

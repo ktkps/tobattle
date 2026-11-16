@@ -1,4 +1,4 @@
-return {api_version=2,state={active={type="boolean",default=false}},run=function(c) return api.finish() end,conditions={attack_started=function(c)
+return {api_version=4,state={active={type="boolean",default=false}},run=function(c) return api.finish() end,conditions={attack_started=function(c)
  return c.event.actor==c.actor and c.event.card and refs.same(c.event.card.ref,c.hero) and not c.state.active
 end},handlers={attack_started=function(c)
  return api.perform("read_state",{},function(state)

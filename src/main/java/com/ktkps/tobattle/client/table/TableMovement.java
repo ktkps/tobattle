@@ -21,9 +21,9 @@ public final class TableMovement {
         private SceneMotion.State state=SceneMotion.State.still(new BoardGeometry.Pose(0,0,0));
         private Owner owner=Owner.LAYOUT;
         private Owner afterAnimation;
-        private boolean placed, bounded, released, reported, locallyOwned;
+        private boolean placed, bounded, released, reported, locallyOwned, serverResting;
         private UUID gesture, resultRequest;
-        private long generation, sequence, sent, began,tokenEpoch,order;
+        private long generation, sequence, sent, began,tokenEpoch,order,serverOrder;
         public long order(){return order;}
         private long rotationTick;
         private double neutralAngle,heldAngle,heldSpin,tiltVelocity,mouseVelocity,rotationPointer;
@@ -110,9 +110,18 @@ public final class TableMovement {
     public boolean owns(long id) {var b=bodies.get(id);return b!=null && b.owner!=Owner.LAYOUT;}
     public void layout(long id,BattleLayout.Point point,double dt,boolean hand) {
         var b=body(id);if(b.owner!=Owner.LAYOUT)return;
+        var card=model.cards().get(id);if(card!=null&&card.displayed()!=null&&card.displayed().zone()==Battle.Zone.PLAY_AREA ){b.order=b.serverOrder>0?b.serverOrder:card.displayed().zoneOrder();nextOrder=Math.max(nextOrder,b.order);}
         var target=layout.unproject(point.x(),point.y(),point.angle(),reversed);
         if(!b.placed){b.state=SceneMotion.State.still(target);b.placed=true;return;}
         b.state=SceneMotion.interpolate(b.state,SceneMotion.State.still(target),1-Math.exp(-(hand?24:18)*dt));
+    }
+    /** Equipment follows its hero through this same transform owner, without another scene object. */
+    public void attach(long id,BattleFrame.Geometry geometry){
+        var b=body(id);
+        if(b.owner!=Owner.LAYOUT)return;
+        if(b.owner!=Owner.ANIMATED)b.owner=Owner.LAYOUT;b.locallyOwned=false;
+        b.state=SceneMotion.State.still(layout.unproject(geometry.x(),geometry.y(),geometry.angle(),reversed));
+        b.offsetX=b.offsetY=0;b.placed=true;
     }
     public void seed(long id,BattleLayout.Point point) {
         var b=body(id);if(!b.placed){b.state=SceneMotion.State.still(layout.unproject(point.x(),point.y(),point.angle(),reversed));b.placed=true;}
@@ -156,7 +165,7 @@ public final class TableMovement {
         b.bounds=SlotTokens.isToken(id)?layout.tokenBounds():SceneMotion.BOARD_BOUNDS;
         b.state=SceneMotion.State.still(drawn);
         b.owner=Owner.CAPTURED;b.gesture=UUID.randomUUID();b.resultRequest=null;b.generation=b.sequence=0;
-        b.began=System.nanoTime();b.locallyOwned=true;b.released=b.reported=false;b.samples.clear();b.pointers.clear();
+        b.began=System.nanoTime();b.locallyOwned=true;b.serverResting=false;b.released=b.reported=false;b.samples.clear();b.pointers.clear();
         var pointer=layout.unproject(x,y,b.angle(),reversed);
         // Legacy grab offsets are screen-aligned: turning never swings the centre around the pointer.
         b.gripX=b.pose().x()-pointer.x();b.gripY=b.pose().y()-pointer.y();
@@ -172,12 +181,6 @@ public final class TableMovement {
         var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
         var pointer=layout.unproject(x,y,b.angle(),reversed);
         placeGrip(b,pointer.x(),pointer.y(),b.pose().angle());
-    }
-    public void rotate(double amount) {
-        var b=captured;if(b==null || b.owner!=Owner.CAPTURED)return;
-        b.neutralAngle=b.pose().angle()+amount*10*(reversed?-1:1);b.heldAngle=b.heldSpin=0;
-        b.rotationTick=System.nanoTime();b.rotationPointer=b.pointerX;
-        placeGrip(b,b.pointerX,b.pointerY,b.neutralAngle);
     }
     private void placeGrip(Body b,double x,double y,double angle) {
         var pose=new BoardGeometry.Pose(Math.clamp(x+b.gripX,-500,500),Math.clamp(y+b.gripY,-500,500),angle);
@@ -268,6 +271,17 @@ public final class TableMovement {
                 settle(b.id);
             }return;
         }
+        if(update.order()>0&&update.generation()>=b.generation){b.serverOrder=b.order=update.order();nextOrder=Math.max(nextOrder,b.order);}
+        if(update.status()==SceneProtocol.Status.DISPLACED){
+            if(update.generation()<b.generation||identity.zone()!=Battle.Zone.PLAY_AREA)return;
+            if(captured==b)captured=null;b.locallyOwned=false;b.bounded=true;b.released=true;
+            if(update.generation()>b.generation)b.samples.clear();
+            if(b.samples.isEmpty())b.samples.addLast(new Sample(System.nanoTime()-SceneMotion.BUFFER_NANOS,b.placed?b.state:update.state(),false));
+            b.generation=update.generation();b.sequence=update.sequence();b.gesture=update.gesture();b.bounds=update.bounds();
+            if(b.owner==Owner.ANIMATED)b.afterAnimation=Owner.REMOTE;else b.owner=Owner.REMOTE;
+            b.samples.addLast(new Sample(System.nanoTime(),update.state(),false));
+            while(b.samples.size()>16)b.samples.removeFirst();return;
+        }
         boolean mine=update.owner().equals(viewer) && update.gesture().equals(b.gesture) && b.locallyOwned;
         // A late grant for an already cancelled local click must never become a remote grip.
         if(update.owner().equals(viewer) && !mine){
@@ -296,7 +310,7 @@ public final class TableMovement {
             if(update.status()==SceneProtocol.Status.ENDED){
                 // Hold the streamed rest pose until its typed position/zone change reaches the display cursor.
                 b.owner=Owner.AWAITING_RESULT;
-                b.state=SceneMotion.State.still(mine?b.pose():update.state().pose());b.samples.clear();
+                b.state=SceneMotion.State.still(mine&&!b.bounded?b.pose():update.state().pose());b.samples.clear();
                 return;
             }
             settle(b.id);return;
@@ -306,6 +320,11 @@ public final class TableMovement {
                 b.generation=update.generation();
                 // Keep optimistic local transform; the grant never rewinds the pointer or flight.
                 transmit(b,b.released?SceneProtocol.Operation.RELEASE:SceneProtocol.Operation.SAMPLE);
+            }
+            if(b.bounded&&b.id>0&&b.released&&(update.status()==SceneProtocol.Status.RELEASED||update.status()==SceneProtocol.Status.RESTING)){
+                b.owner=Owner.REMOTE;b.serverResting=update.status()==SceneProtocol.Status.RESTING;
+                b.sequence=update.sequence();b.samples.addLast(new Sample(System.nanoTime(),update.state(),false));
+                while(b.samples.size()>16)b.samples.removeFirst();
             }
             return;
         }
@@ -319,7 +338,7 @@ public final class TableMovement {
         if(b.owner==Owner.ANIMATED)b.afterAnimation=Owner.REMOTE;
         else b.owner=Owner.REMOTE;
         b.generation=update.generation();b.sequence=update.sequence();b.bounds=update.bounds();
-        b.gesture=update.gesture();b.released=update.status()==SceneProtocol.Status.RELEASED;
+        b.gesture=update.gesture();b.released=update.status()==SceneProtocol.Status.RELEASED||update.status()==SceneProtocol.Status.RESTING;
         b.bounded=identity.zone()==Battle.Zone.PLAY_AREA;
         b.samples.addLast(new Sample(System.nanoTime(),update.state(),b.released));
         while(b.samples.size()>16)b.samples.removeFirst();
@@ -343,8 +362,8 @@ public final class TableMovement {
             var p=b.projected();
             boolean outside=!b.bounded && (p.x()+layout.cardWidth/2<0 || p.x()-layout.cardWidth/2>layout.width
                     || p.y()+layout.cardHeight/2<0 || p.y()-layout.cardHeight/2>layout.height);
-            if(b.owner==Owner.INERTIA && !b.reported && b.generation>0 && (b.state.resting() || outside)){
-                b.reported=true;b.owner=Owner.AWAITING_RESULT;b.state=SceneMotion.State.still(b.state.pose());
+            if(!b.reported && b.generation>0 && (b.bounded&&b.id>0?b.owner==Owner.REMOTE&&b.serverResting:b.owner==Owner.INERTIA&&(b.state.resting()||outside))){
+                b.reported=true;b.owner=Owner.AWAITING_RESULT;b.state=SceneMotion.State.still(b.bounded&&b.id>0&&!b.samples.isEmpty()?b.samples.getLast().state.pose():b.state.pose());
                 if(SlotTokens.isToken(b.id))transmit(b,SceneProtocol.Operation.SETTLE);
                 else completed.add(new Rest(b.id,new SceneProtocol.Lease(b.gesture,b.generation)));
             }

@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Удваивающий посох",
   "description": "+2 к урону чар. Когда вы разыгрываете чары, это оружие теряет 1 прочность",
   "cost": 6,
@@ -14,7 +14,8 @@
     "tobattle:appearance": {
       "frame": "rare",
       "item": "minecraft:mace"
-    }
+    },
+    "tobattle:subtype": "tobattle:weapon"
   },
   "listeners": {
     "action_outgoing": {

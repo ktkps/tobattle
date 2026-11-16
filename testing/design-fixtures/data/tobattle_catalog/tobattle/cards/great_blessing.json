@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Великое благословение",
   "description": "Выбранное союзное существо получает +5/+5",
@@ -33,7 +33,8 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:glowstone_dust"
-    }
+    },
+    "tobattle:ai_target": "benefit"
   },
   "properties": {
     "catalog:damage_bonus": {

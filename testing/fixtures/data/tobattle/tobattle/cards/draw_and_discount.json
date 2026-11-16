@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "spell",
   "name": "Разбор находок",
   "description": "Возьмите две карты. Удешевите одну из взятых карт на 1.",
@@ -16,5 +16,6 @@
       "frame": "common",
       "item": "minecraft:feather"
     }
-  }
+  },
+  "api": 4
 }

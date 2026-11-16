@@ -112,12 +112,10 @@ public final class CardBgGenerator {
         return ang;
     }
 
-    /** Seeded shape and palette shared by static and living artwork. */
-    public record Profile(int palette,int family,float cx,float cy,float angle,float phase,int rays,
+    /** Seeded shape and palette used by procedural booster artwork. */
+    private record Profile(int palette,int family,float cx,float cy,float angle,float phase,int rays,
                           float diamonds,float dots,float wavesF,float wavesG,float rings,float stripes,float glowRadius) {}
 
-    /** One seeded description drives both static printing and the animated material. */
-    public static Profile profile(String cardId){return profile(new Rng(javaHash(cardId)));}
     private static Profile profile(Rng r){
         int palIdx = r.i(PALETTES.length);
         int fam = r.i(7); // 7 типов узоров
@@ -142,6 +140,47 @@ public final class CardBgGenerator {
     }
 
     /** Генерирует пиксельный фон всей карты в виде NativeImage 144x200. */
+    /** Type-based scene, independent of individual card identity and rarity. */
+    public static NativeImage generate(com.ktkps.tobattle.core.CardDefinition.Type type, int variant) {
+        NativeImage image=new NativeImage(AW,AH,false);
+        int[] palette=switch(type) {
+            case HERO -> new int[]{0x111B2B,0x43576A,0x85928C};
+            case CREATURE -> new int[]{0x101D20,0x3C5651,0x829079};
+            case ITEM -> new int[]{0x131B26,0x3C5267,0x8597A0};
+            case STRUCTURE -> new int[]{0x1E1B19,0x565447,0x99927A};
+            case SPELL -> new int[]{0x18162D,0x49456D,0x8792B0};
+        };
+        int[] colors=PALETTES[Math.floorMod(variant,PALETTES.length)];
+        // Shared palette variants, muted toward the type material rather than tied to any card ID.
+        for(int i=0;i<3;i++)palette[i]=lerpColor(palette[i],colors[i],.52f);
+        for(int y=0;y<AH;y++)for(int x=0;x<AW;x++) {
+            double dx=(x-72)/72.0,dy=(y-55)/65.0;
+            double glow=Math.exp(-(dx*dx*2+dy*dy));
+            double pattern=pattern(type,x,y);
+            // The original woven fringe comes from ordered dithering across color bands,
+            // not independent random pixels. Keep its contrast low against the subject.
+            double fade=1-Math.clamp((y-90)/55.0,0,1);
+            float t=(float)Math.clamp(.14+glow*.55+pattern*1.6,0,1);
+            float bayer=B4[y&3][x&3];
+            int band=Math.clamp((int)Math.floor(t*6+(bayer-.5f)*.9f+.5f),0,6);
+            int smooth=getPaletteColor(palette,t);
+            int woven=getPaletteColor(palette,band/6f);
+            int rgb=lerpColor(smooth,woven,(float)(.65*fade));
+            image.setPixelRGBA(x,y,FastColor.ABGR32.color(255,rgb&255,(rgb>>8)&255,(rgb>>16)&255));
+        }
+        return image;
+    }
+    /** Continuous background shapes, before Bayer quantization. */
+    private static double pattern(com.ktkps.tobattle.core.CardDefinition.Type type,double x,double y) {
+        return switch(type) {
+            case HERO -> Math.cos(Math.atan2(y-55,x-72)*8)*.025;
+            case CREATURE -> Math.sin(x*.065+Math.sin(y*.07)*2)*Math.cos(y*.045)*.06;
+            case ITEM -> Math.cos((x+y*.45)*.18)*.045;
+            case STRUCTURE -> Math.cos(y*.12)*.018+Math.cos(x*.095)*.018;
+            case SPELL -> Math.cos(Math.sqrt((x-72)*(x-72)+(y-55)*(y-55))*.28)*.05;
+        };
+    }
+
     public static NativeImage generate(String cardId) {
         Rng r = new Rng(javaHash(cardId));
         Profile shape=profile(r);

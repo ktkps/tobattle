@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Магический удар",
   "description": "Нанесите выбранной цели 6 магического урона.",
@@ -17,7 +17,8 @@
     "catalog:effect": "damage",
     "catalog:amount": 6,
     "catalog:side": "any",
-    "catalog:target_type": "character"
+    "catalog:target_type": "character",
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

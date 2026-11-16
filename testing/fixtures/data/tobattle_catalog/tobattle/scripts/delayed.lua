@@ -1,10 +1,10 @@
 return {
-    api_version = 2,
+    api_version=4,
     state = { serial = { type = "integer", default = 0 } },
     run = function(context)
         if not context.target then return api.finish() end
         local amount = 4
-        return api.perform("damage", { targets = { { target = context.target, amount = amount } }, data = {["catalog:school"] = "magical"} }, function(hit)
+        return api.perform("damage", { targets = { { target = context.target, amount = amount } }, data = {["catalog:school"] = "magical", ["tobattle:visual"] = {kind = "projectile", color = 10279679}} }, function(hit)
             return api.perform("read_state", {}, function(state)
                 local serial = state.values.serial + 1
                 return api.perform("write_state", { revision = state.revision, set = { serial = serial } }, function(written)
@@ -24,7 +24,7 @@ return {
     },
     handlers = {
         later = function(context)
-            return api.perform("damage", { targets = { { target = context.data["tobattle:target"], amount = context.data["catalog:amount"] } }, data = {["catalog:school"] = "magical"} }, function(hit)
+            return api.perform("damage", { targets = { { target = context.data["tobattle:target"], amount = context.data["catalog:amount"] } }, data = {["catalog:school"] = "magical", ["tobattle:visual"] = {kind = "projectile", color = 10279679}} }, function(hit)
                 return api.finish()
             end)
         end

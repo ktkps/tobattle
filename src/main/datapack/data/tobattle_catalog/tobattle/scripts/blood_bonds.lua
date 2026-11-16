@@ -1,9 +1,9 @@
-return {api_version=2,state={serial={type='integer',default=0}},
+return {api_version=4,state={serial={type='integer',default=0}},
  run=function(c)
   return api.perform('query_cards',{access='rules'},function(query)
    local changes={}
    for _,card in ipairs(query.cards) do
-    if card.health and card.health>0 and (card.type=='hero' or card.type=='creature' or card.type=='building') then
+    if card.health and card.health>0 and (card.type=='hero' or card.type=='creature' or card.type=='structure') then
      changes[#changes+1]={target=card.ref,operation='set',value=math.ceil(card.health/2)}
     end
    end

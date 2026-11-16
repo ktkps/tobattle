@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "hero",
   "name": "Герой боевого набора",
   "description": "Перед добором получает 3 жетона решимости. Каждый удар тратит 1; без жетона наносит половину урона (минимум 1).",
@@ -9,7 +9,6 @@
   "durability": 0,
   "departure": "default",
   "programs": {
-    "sacrifice": "tobattle:standard_sacrifice",
     "attack_cost": "tobattle:combat_cost"
   },
   "listeners": {
@@ -20,5 +19,9 @@
       "frame": "common",
       "item": "minecraft:iron_helmet"
     }
-  }
+  },
+  "api": 4,
+  "tags": [
+    "tobattle:starting"
+  ]
 }

@@ -26,7 +26,7 @@ public record CollectionContent(BattleContent battle, DeckRules rules, Map<Strin
                     throw new IllegalArgumentException(definition.id() + ": invalid tobattle:collection metadata");
                 legendary = rarity.equals("legendary");
             }
-            cards.put(definition.id(), new DeckRules.Card(legendary,definition.collectible()));
+            cards.put(definition.id(), new DeckRules.Card(legendary,definition.collectible(),definition.tags().contains(CardDefinition.STARTING_HERO_TAG)));
         }
         return new CollectionContent(content, new DeckRules(cards));
     }

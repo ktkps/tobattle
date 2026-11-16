@@ -21,10 +21,11 @@ public final class Battle {
     public record HeroVitals(int health,int maximumHealth) {
         public HeroVitals {if(health<=0||maximumHealth<health)throw new IllegalArgumentException("Invalid initial hero health");}
     }
-    public record Participant(UUID id, CardPrint hero, List<CardPrint> cards,HeroVitals vitals, String name) {
+    public record Participant(UUID id, CardPrint hero, List<CardPrint> cards,HeroVitals vitals, String name,Map<String,Double> attributes) {
+        public Participant(UUID id,CardPrint hero,List<CardPrint> cards,HeroVitals vitals,String name){this(id,hero,cards,vitals,name,Map.of());}
         public Participant(UUID id,CardPrint hero,List<CardPrint> cards,HeroVitals vitals){this(id,hero,cards,vitals,null);}
         public Participant(UUID id,CardPrint hero,List<CardPrint> cards){this(id,hero,cards,null);}
-        public Participant { Objects.requireNonNull(id); Objects.requireNonNull(hero); cards = List.copyOf(cards); }
+        public Participant { Objects.requireNonNull(id); Objects.requireNonNull(hero); cards = List.copyOf(cards); attributes=Map.copyOf(attributes); if(attributes.size()>4096)throw new IllegalArgumentException("Too many participant attributes");attributes.keySet().forEach(CardDefinition::requireId);if(attributes.values().stream().anyMatch(v->!Double.isFinite(v)))throw new IllegalArgumentException("Non-finite participant attribute"); }
         public Participant(UUID id, String hero, List<String> deck) {
             this(id,new CardPrint(hero,CardFinish.STANDARD.id()),deck.stream().map(card -> new CardPrint(card,CardFinish.STANDARD.id())).toList());
         }
@@ -38,34 +39,56 @@ public final class Battle {
         public Transition { events = List.copyOf(events); }
     }
     public enum BuildingSlot { NONE, PERSONAL, SHARED }
-    public enum SlotKind { CREATURE, BUILDING, SHARED_BUILDING }
+    public enum SlotKind { CREATURE, STRUCTURE, SHARED_STRUCTURE, ITEM }
     /** Public occupancy, independent of card face visibility and physical coordinates. */
     public record SlotClaim(SlotKind kind,int index){
-        public SlotClaim{Objects.requireNonNull(kind);if(index<0 || kind!=SlotKind.CREATURE && index!=0)throw new IllegalArgumentException("Invalid slot claim");}
+        public SlotClaim{Objects.requireNonNull(kind);if(index<0 || kind!=SlotKind.CREATURE && kind!=SlotKind.ITEM && index!=0)throw new IllegalArgumentException("Invalid slot claim");}
     }
-    public record Stats(CardDefinition.Type type, int attack, int health, int maximumHealth, int durability,
-                        boolean attackAllowed, boolean entryAttackAllowed, int targetPriority,
-                        boolean attackReady, boolean attackSkipped,int level,BuildingSlot buildingSlot,boolean demolition,Set<String> tags) {
+    public record Stats(CardDefinition.Type type,int attack,int health,int maximumHealth,int durability,int maximumDurability,
+                        boolean attackAllowed,boolean entryAttackAllowed,int targetPriority,boolean attackReady,
+                        int level,BuildingSlot buildingSlot,boolean demolition,Set<String> tags,long weapon,int armor){
+        public Stats{if(armor<0)throw new IllegalArgumentException("Negative armor");Objects.requireNonNull(type);Objects.requireNonNull(buildingSlot);tags=Set.copyOf(tags);tags.forEach(CardDefinition::requireId);if(tags.size()>64||level<1||level>4)throw new IllegalArgumentException("Invalid card stats");}
+        public boolean sleeping(){return tags.contains(CardDefinition.SLEEPING_TAG);}
         public boolean rangedAttack(){return tags.contains(CardDefinition.RANGED_ATTACK_TAG);}
-        public Stats {
-            Objects.requireNonNull(type);Objects.requireNonNull(buildingSlot);
-            tags=Set.copyOf(tags);if(tags.size()>64)throw new IllegalArgumentException("Too many visible tags");tags.forEach(CardDefinition::requireId);
-            if(level<1 || level>4 || type!=CardDefinition.Type.BUILDING && (level!=1 || buildingSlot!=BuildingSlot.NONE || demolition))
-                throw new IllegalArgumentException("Invalid building attributes");
+        public boolean alive(){return type==CardDefinition.Type.SPELL|| (type==CardDefinition.Type.ITEM?durability>0:health>0);}
+        public static Stats printed(CardDefinition d){return new Stats(d.type(),d.attack(),d.maxHealth(),d.maxHealth(),d.durability(),d.durability(),false,false,0,false,1,BuildingSlot.NONE,false,d.tags(),0,d.initialArmor());}
+    }
+    public record AttackRay(CardSide side,long target,CardSide incoming){}
+    public record CardView(long id,UUID controller,Zone zone,String visibleDefinition,Stats visibleStats,BoardGeometry.Pose pose,Face face,List<AttackRay> attacks,long zoneOrder,SlotClaim slot){
+        public CardView{attacks=attacks==null?List.of():List.copyOf(attacks);}
+    }
+    /** Allowlisted visual data only. Definition data and executable programs never enter the face. */
+    public record EntityVisual(String profession,Map<String,String> equipment,int yaw) {
+        public EntityVisual(String profession,Map<String,String> equipment){this(profession,equipment,225);}
+        public static final EntityVisual EMPTY=new EntityVisual("",Map.of());
+        public EntityVisual {
+            if(yaw<0||yaw>360)throw new IllegalArgumentException("Invalid entity visual yaw");
+            profession=profession==null?"":profession;
+            if(!profession.isEmpty())CardDefinition.requireId(profession);
+            equipment=equipment==null?Map.of():Map.copyOf(equipment);
+            for(var entry:equipment.entrySet()) {
+                if(!Set.of("head","chest","legs","feet","mainhand","offhand").contains(entry.getKey()))throw new IllegalArgumentException("Unknown visual equipment slot");
+                CardDefinition.requireId(entry.getValue());
+            }
         }
-        public Stats(CardDefinition.Type type,int attack,int health,int maximumHealth,int durability,boolean attackAllowed,
-                     boolean entryAttackAllowed,int targetPriority,boolean attackReady,boolean attackSkipped){
-            this(type,attack,health,maximumHealth,durability,attackAllowed,entryAttackAllowed,targetPriority,attackReady,attackSkipped,1,BuildingSlot.NONE,false,Set.of());
+        static EntityVisual parse(Object raw) {
+            if(raw==null)return EMPTY;
+            if(!(raw instanceof Map<?,?> fields)||!Set.of("profession","equipment","yaw").containsAll(fields.keySet()))throw new IllegalArgumentException("Invalid entity visual");
+            String profession=fields.get("profession")==null?"":(String)fields.get("profession");var equipment=new java.util.HashMap<String,String>();
+            if(fields.get("equipment")!=null) {
+                if(!(fields.get("equipment") instanceof Map<?,?> items))throw new IllegalArgumentException("Invalid visual equipment");
+                items.forEach((slot,item)->equipment.put((String)slot,(String)item));
+            }
+            return new EntityVisual(profession,equipment,fields.containsKey("yaw")?(Integer)fields.get("yaw"):225);
         }
     }
-    public record CardView(long id, UUID controller, Zone zone, String visibleDefinition, Stats visibleStats,
-                           BoardGeometry.Pose pose, Face face, Long attackTarget, long zoneOrder,SlotClaim slot) {}
-    /** Allowlisted visual data only. Definition data and executable programs never enter the face. */
-    public record Art(String item, String entity, String frame, long seed, String finish, int foilSeed, UUID participant) {
+    public record Art(String item, String entity, String frame, long seed, String finish, int foilSeed, UUID participant,EntityVisual entityVisual) {
+        public Art(String item,String entity,String frame,long seed,String finish,int foilSeed,UUID participant){this(item,entity,frame,seed,finish,foilSeed,participant,EntityVisual.EMPTY);}
         public Art(String item,String entity,String frame,long seed,String finish,int foilSeed){this(item,entity,frame,seed,finish,foilSeed,null);}
         public Art(String item,String entity,String frame,long seed){this(item,entity,frame,seed,CardFinish.STANDARD.id(),0);}
-        public Art withFinish(String value,int foilSeed){return new Art(item,entity,frame,seed,value,foilSeed,participant);}
+        public Art withFinish(String value,int foilSeed){return new Art(item,entity,frame,seed,value,foilSeed,participant,entityVisual);}
         public Art {
+            entityVisual=entityVisual==null?EntityVisual.EMPTY:entityVisual;
             finish=CardFinish.fromId(finish).id();
             item = visualId(item); entity = visualId(entity);
             frame = Set.of("common", "rare", "mythic", "legendary").contains(frame == null ? "" : frame) ? frame : "common";
@@ -75,22 +98,34 @@ public final class Battle {
         }
     }
     /** Display-only definitions authored by the datapack; they never enable a mechanic. */
-    public record Keyword(String title,String description) {
+    public record Keyword(String title,String description,String symbol,String tag,String field,int color,boolean preview) {
+        public Keyword(String title,String description){this(title,description,"","","",0xDCE8EF,false);}
         public Keyword {
             Objects.requireNonNull(title);Objects.requireNonNull(description);
+            Objects.requireNonNull(symbol);Objects.requireNonNull(tag);Objects.requireNonNull(field);
             if(title.isBlank() || title.length()>64 || description.length()>1024)
                 throw new IllegalArgumentException("Invalid keyword text");
+            if(symbol.length()>16||color<0||color>0xFFFFFF||!Set.of("","target_priority","armor","attack","health","durability").contains(field))throw new IllegalArgumentException("Invalid visual marker");
+            if(!tag.isEmpty())CardDefinition.requireId(tag);
+        }
+        public boolean active(Stats stats){
+            if(stats==null||symbol.isEmpty())return false;
+            if(!tag.isEmpty())return stats.tags().contains(tag);
+            return switch(field){case "target_priority"->stats.targetPriority()>0;case "armor"->stats.armor()>0;case "attack"->stats.attack()>0;case "health"->stats.health()>0;case "durability"->stats.durability()>0;default->true;};
         }
     }
     /** Public printed reference values; independent of current gameplay and paid display cost. */
     public record PrintedNumbers(int cost,int attack,int health,int durability) {}
-    public record Face(String name, String description, int cost, Art art,List<Keyword> keywords,PrintedNumbers printed,int displayCost) {
+    public record Face(String name, String description, int cost, Art art,List<Keyword> keywords,PrintedNumbers printed,int displayCost,Map<String,Integer> values,String typeLabel,Map<String,String> textValues,String namePrefix) {
+        public Face(String name,String description,int cost,Art art,List<Keyword> keywords,PrintedNumbers printed,int displayCost,Map<String,Integer> values,String typeLabel,Map<String,String> textValues){this(name,description,cost,art,keywords,printed,displayCost,values,typeLabel,textValues,"");}
+        public Face(String name,String description,int cost,Art art,List<Keyword> keywords,PrintedNumbers printed,int displayCost,Map<String,Integer> values,String typeLabel){this(name,description,cost,art,keywords,printed,displayCost,values,typeLabel,Map.of());}
+        public Face(String name,String description,int cost,Art art,List<Keyword> keywords,PrintedNumbers printed,int displayCost){this(name,description,cost,art,keywords,printed,displayCost,Map.of(),"");}
         public Face(String name,String description,int cost,Art art,List<Keyword> keywords){this(name,description,cost,art,keywords,new PrintedNumbers(cost,0,0,0),cost);}
-        public Face {Objects.requireNonNull(printed);keywords=List.copyOf(keywords);if(keywords.size()>12)throw new IllegalArgumentException("Too many keyword definitions");}
+        public Face {values=Map.copyOf(values);textValues=Map.copyOf(textValues);Objects.requireNonNull(namePrefix);if(namePrefix.length()>128||textValues.size()>32||textValues.entrySet().stream().anyMatch(e->!e.getKey().matches("[a-z][a-z0-9_]*")||e.getValue().length()>256))throw new IllegalArgumentException("Invalid text parameters");Objects.requireNonNull(typeLabel);Objects.requireNonNull(printed);keywords=List.copyOf(keywords);if(keywords.size()>32)throw new IllegalArgumentException("Too many keyword definitions");}
         public Face(String name,String description,int cost,Art art){this(name,description,cost,art,List.of());}
         public Face(String name, String description, int cost) { this(name, description, cost, new Art("", "", "common", 0)); }
         public Face withFinish(String value,int foilSeed) {
-            return new Face(name,description,cost,(art==null?new Art("","","common",0):art).withFinish(value,foilSeed),keywords,printed,displayCost);
+            return new Face(name,description,cost,(art==null?new Art("","","common",0):art).withFinish(value,foilSeed),keywords,printed,displayCost,values,typeLabel,textValues,namePrefix);
         }
     }
     public static Face face(CardDefinition definition, int cost) {
@@ -98,16 +133,21 @@ public final class Battle {
         Map<?, ?> data = raw instanceof Map<?, ?> map ? map : Map.of();
         List<Keyword> keywords=new ArrayList<>();
         if(data.containsKey("keywords")) {
-            if(!(data.get("keywords") instanceof List<?> entries) || entries.size()>12)throw new IllegalArgumentException("Invalid appearance keywords");
+            if(!(data.get("keywords") instanceof List<?> entries) || entries.size()>32)throw new IllegalArgumentException("Invalid appearance keywords");
             for(var entry:entries){
                 if(!(entry instanceof Map<?,?> fields) || !(fields.get("title") instanceof String title)
                         || !(fields.get("description") instanceof String description))throw new IllegalArgumentException("Invalid keyword definition");
-                keywords.add(new Keyword(title,description));
+                keywords.add(new Keyword(title,description,fields.get("symbol") instanceof String symbol?symbol:"",fields.get("tag") instanceof String tag?tag:"",fields.get("field") instanceof String field?field:"",fields.get("color") instanceof Number color?color.intValue():0xDCE8EF,Boolean.TRUE.equals(fields.get("preview"))));
             }
+        }
+        var values=new java.util.TreeMap<String,Integer>();
+        if(definition.data().get("tobattle:description_values") instanceof Map<?,?> named)for(var entry:named.entrySet()){
+            if(!(entry.getKey() instanceof String key)||!key.matches("[a-z][a-z0-9_]*")||!(entry.getValue() instanceof Map<?,?> binding))throw new IllegalArgumentException("Invalid named description value");
+            values.put(key,definition.descriptionBase(binding));
         }
         return new Face(definition.name(), definition.description(), cost,
                 new Art(data.get("item") instanceof String item ? item : "", data.get("entity") instanceof String entity ? entity : "",
-                        data.get("frame") instanceof String frame ? frame : "common", definition.id().hashCode()),keywords,new PrintedNumbers(definition.cost(),definition.attack(),definition.maxHealth(),definition.durability()),cost);
+                        data.get("frame") instanceof String frame ? frame : "common", definition.id().hashCode(),CardFinish.STANDARD.id(),0,null,EntityVisual.parse(data.get("entity_visual"))),keywords,new PrintedNumbers(definition.cost(),definition.attack(),definition.maxHealth(),definition.durability()),cost,values,definition.typeLabel(),Map.of("participant_name",""));
     }
     public record ChoiceOption(int index, long card, Face face, Stats stats) {}
     public record ChoiceView(UUID token, String prompt, int minimum, int maximum, boolean ordered,
@@ -142,16 +182,16 @@ public final class Battle {
 
     private void addParticipant(BattleExecution execution, Participant participant, double y, double angle) {
         CardDefinition hero = content.card(participant.hero.definition());
-        if (hero.type() != CardDefinition.Type.HERO) throw new IllegalArgumentException("Expected a hero definition");
+        if (hero.type() != CardDefinition.Type.HERO||!hero.tags().contains(CardDefinition.STARTING_HERO_TAG)) throw new IllegalArgumentException("Expected a starting hero definition");
         if (participant.cards.size() < 6) throw new IllegalArgumentException("Initial deck needs at least six cards");
-        participant.cards.forEach(card -> content.card(card.definition()));
+        participant.cards.forEach(card -> {if(content.card(card.definition()).tags().contains(CardDefinition.STARTING_HERO_TAG))throw new IllegalArgumentException("Starting hero must not be in the draw pile");});
         var shuffled=execution.random.shuffled(participant.cards);
         execution.random.remember("initial_shuffle/"+participant.id,shuffled.stream()
                 .map(card -> new ProgramData.Reference(id,ProgramData.Kind.DEFINITION,card.definition())).toList());
         BattleState.Player player = new BattleState.Player();
-        player.name = participant.name();
+        player.name = participant.name(); player.attributes=participant.attributes();
         state.players.put(participant.id, player);
-        var heroCard=execution.cards.initial(participant.id, hero, Zone.PLAY_AREA, new BoardGeometry.Pose(-84, y, angle));
+        var heroCard=execution.cards.initial(participant.id, hero, Zone.PLAY_AREA, BoardGeometry.startingHero(y<0));
         if(participant.vitals()!=null){heroCard.initial=new EffectRuntime.InitialCharacteristics(null,participant.vitals().maximumHealth(),null,null);heroCard.maximumHealth=participant.vitals().maximumHealth();heroCard.health=participant.vitals().health();}
         heroCard.finish=participant.hero.finish();heroCard.foilSeed=participant.hero.foilSeed();player.hero=heroCard.id;
         int index = 0;
@@ -181,6 +221,7 @@ public final class Battle {
         checkThread();
         String error=playError(actor,cardId,expectedRevision);
         if(error!=null)return refusal(error);
+        if(pose!=null&&!BoardGeometry.inside(pose))return refusal("outside_table");
         return accept(execution -> execution.requestPlay(actor, cardId, Set.of(Zone.HAND), false, pose, ignored -> {}));
     }
 
@@ -199,12 +240,20 @@ public final class Battle {
     }
     private String sacrificeError(UUID actor,long cardId,long revision){
         String error=activeCommand(actor,revision);
-        return error!=null?error:ownHand(actor,state.cards.get(cardId))?null:"card_not_in_own_hand";
+        if(error!=null)return error;
+        var card=state.cards.get(cardId);
+        if(!ownHand(actor,card))return "card_not_in_own_hand";
+        return card.sacrificeAllowed?null:"sacrifice_not_allowed";
     }
     /** Read-only admission query. Commands and this query use the same checks; no effects are simulated. */
     public record AvailableActions(List<Long> plays,List<Long> sacrifices,Map<Long,BuildingSlot> buildingSlots){
         public static final AvailableActions EMPTY=new AvailableActions(List.of(),List.of(),Map.of());
         public AvailableActions{plays=List.copyOf(plays);sacrifices=List.copyOf(sacrifices);buildingSlots=Map.copyOf(buildingSlots);}
+    }
+    public record BotAdvice(Set<Long> avoidPlays,List<Integer> choices){public BotAdvice{avoidPlays=Set.copyOf(avoidPlays);choices=List.copyOf(choices);}}
+    public BotAdvice botAdvice(UUID actor){
+        checkThread();if(!state.players.containsKey(actor))throw new IllegalArgumentException("Unknown participant");
+        return BattleBotAdvice.query(new BattleExecution(id,content,effects,state.copy(),new ArrayList<>(),new EffectRuntime.Work()),actor);
     }
     public AvailableActions availableActions(UUID actor){
         checkThread();if(activeCommand(actor,state.revision)!=null)return AvailableActions.EMPTY;
@@ -213,7 +262,7 @@ public final class Battle {
             if(sacrificeError(actor,card.id,state.revision)==null)sacrifices.add(card.id);
             if(playError(actor,card.id,state.revision)==null){
                 plays.add(card.id);
-                if(card.type()==CardDefinition.Type.BUILDING){
+                if(card.type()==CardDefinition.Type.STRUCTURE){
                     var duplicate=BattleBuildings.duplicate(state,actor,card.definition,card.id);
                     slots.put(card.id,duplicate==null?BattleBuildings.free(state,actor,card.id):duplicate.buildingSlot);
                 }
@@ -222,33 +271,66 @@ public final class Battle {
         return new AvailableActions(plays,sacrifices,slots);
     }
 
-    public Transition endTurn(UUID actor, long expectedRevision) {
-        checkThread();
-        String error = activeCommand(actor, expectedRevision);
-        return error == null ? accept(execution -> new TurnFlow(execution).end()) : refusal(error);
+    public Transition endTurn(UUID actor,long expectedRevision){return endTurn(actor,expectedRevision,Map.of());}
+    public Transition endTurn(UUID actor,long expectedRevision,Map<Long,BoardGeometry.Pose> positions){
+        checkThread();String error=activeCommand(actor,expectedRevision);if(error!=null)return refusal(error);
+        return accept(e->{
+            positions.forEach((id,pose)->{var card=e.state.cards.get(id);if(card!=null&&card.zone==Zone.PLAY_AREA){
+                BattleEquipment.position(e,actor,card,BoardGeometry.bound(pose));e.change(BattleChange.Kind.CARD_POSITIONED,id,"TURN_FREEZE");
+            }});
+            new TurnFlow(e).end();
+        });
+    }
+    /** Trusted scene port. Stack order never changes zones or authored effect order. */
+    public long raiseTableCard(long id){
+        checkThread();var card=state.cards.get(id);
+        if(card==null||card.zone!=Zone.PLAY_AREA)return 0;
+        return card.stackOrder=state.nextStackOrder=Math.incrementExact(Math.max(state.nextStackOrder,state.nextCard));
+    }
+    public record TableCard(long id,UUID controller,CardDefinition.Type type,BoardGeometry.Pose pose,long order){}
+    public List<TableCard> tableCards(){
+        checkThread();return state.cards.values().stream().filter(c->c.zone==Zone.PLAY_AREA&&c.alive())
+                .map(c->new TableCard(c.id,c.controller,c.type(),c.pose,c.stackOrder)).toList();
+    }
+    /** Server AI input: only visible board facts, never the private battle state or scripts. */
+    public BattleTactics.Position tacticalPosition(UUID viewer){
+        checkThread();return BattleTactics.project(state,viewer);
+    }
+    public BattleTactics.Deployment tacticalDeployment(UUID viewer,long hand){
+        checkThread();return BattleTactics.deployment(state,viewer,hand);
+    }
+    /** Read-only preview through the actual combat selector, with streamed scene poses. */
+    public record IncomingDamage(int amount,boolean lethal){public IncomingDamage{if(amount<=0)throw new IllegalArgumentException("Invalid incoming damage");}}
+    public record AttackPreview(Map<Long,List<AttackRay>> attacks,Set<Long> skipped,Map<Long,IncomingDamage> damage){
+        public AttackPreview{attacks=Map.copyOf(attacks);skipped=Set.copyOf(skipped);damage=Map.copyOf(damage);}
+    }
+    public AttackPreview attackPreview(UUID viewer,Map<Long,BoardGeometry.Pose> poses){
+        checkThread();if(!tableMovementAllowed())return new AttackPreview(Map.of(),Set.of(),Map.of());
+        var combat=new BattleCombat(state,poses);var rays=new java.util.LinkedHashMap<Long,List<AttackRay>>();var skipped=new java.util.LinkedHashSet<Long>();
+        for(var card:state.cards.values()){
+            if(!card.faceVisibleTo(viewer)||!card.controller.equals(state.active)||!card.alive())continue;
+            var weapon=card.type()==CardDefinition.Type.HERO?combat.weapon(card.controller):null;
+            if(weapon!=null&&!weapon.faceVisibleTo(viewer))continue;
+            if(card.zone==Zone.PLAY_AREA&&card.skipOrdinaryAttack&&combat.readyToAttack(card)){skipped.add(card.id);continue;}
+            if(!combat.canAutoAttack(card))continue;
+            var selected=combat.rays(card);if(!selected.isEmpty())rays.put(card.id,selected);
+        }
+        return new AttackPreview(rays,skipped,BattleTactics.incoming(BattleTactics.project(state,viewer),poses,rays.keySet()));
     }
     public Transition toggleDemolition(UUID actor,long cardId,long expectedRevision){
         checkThread();String error=activeCommand(actor,expectedRevision);
         if(error!=null)return refusal(error);
         var card=state.cards.get(cardId);
-        if(card==null || card.zone!=Zone.PLAY_AREA || card.type()!=CardDefinition.Type.BUILDING || !card.controller.equals(actor))
+        if(card==null || card.zone!=Zone.PLAY_AREA || card.type()!=CardDefinition.Type.STRUCTURE || !card.controller.equals(actor))
             return refusal("not_an_allied_building");
         return accept(e -> e.buildings.toggle(e.card(cardId)));
     }
-
-    /** Changes only the voluntary automatic-attack choice for this turn, not effect-imposed attack rules. */
-    public Transition toggleAttackSkip(UUID actor, long cardId, long expectedRevision) {
-        checkThread();
-        String error = activeCommand(actor, expectedRevision);
-        if (error != null) return refusal(error);
-        BattleState.Card card = state.cards.get(cardId);
-        if (card == null || card.zone != Zone.PLAY_AREA || !card.controller.equals(actor)
-                || card.type() != CardDefinition.Type.CREATURE && card.type() != CardDefinition.Type.HERO) {
-            return refusal("not_an_allied_character");
-        }
-        BattleCombat combat = new BattleCombat(state);
-        if (!combat.attackSkipped(card) && !combat.readyToAttack(card)) return refusal("attack_not_ready");
-        return accept(execution -> execution.toggleAttackSkip(execution.state.cards.get(cardId)));
+    public Transition toggleAttackSkip(UUID actor,long cardId,long expectedRevision){
+        checkThread();String error=activeCommand(actor,expectedRevision);if(error!=null)return refusal(error);
+        var card=state.cards.get(cardId);
+        if(card==null||card.zone!=Zone.PLAY_AREA||!card.controller.equals(actor)
+                ||card.type()!=CardDefinition.Type.CREATURE&&card.type()!=CardDefinition.Type.HERO)return refusal("not_an_allied_attacker");
+        return accept(e->{var subject=e.card(cardId);subject.skipOrdinaryAttack=!subject.skipOrdinaryAttack;e.change(BattleChange.Kind.CARD_UPDATED,cardId,"ATTACK_PHASE_SKIP");});
     }
 
     /** Trusted board-layout port. The host supplies positions; the kernel owns spatial attack rules. */
@@ -257,10 +339,21 @@ public final class Battle {
         if (!tableMovementAllowed()) return;
         positions.forEach((id, pose) -> {
             var card = state.cards.get(id);
-            if (card != null && card.zone == Zone.PLAY_AREA) card.pose = Objects.requireNonNull(pose);
+            if (card != null && card.zone == Zone.PLAY_AREA) card.pose = BoardGeometry.bound(Objects.requireNonNull(pose));
         });
     }
     public boolean tableMovementAllowed() {checkThread();return state.rulesStage()==Stage.ACTIVE;}
+    /** Motion permission without building a rendered/public snapshot. */
+    public Zone movableCard(UUID actor,long id){
+        checkThread();if(!state.players.containsKey(actor)||!tableMovementAllowed())return null;
+        var card=state.cards.get(id);if(card==null)return null;
+        if(card.zone==Zone.PLAY_AREA&&card.type()==CardDefinition.Type.SPELL)return card.zone;
+        if(!state.active.equals(actor))return null;
+        if(card.equipped&&!card.controller.equals(actor))return null;
+        if(card.zone==Zone.PLAY_AREA)return card.zone;
+        return card.zone==Zone.HAND&&card.controller.equals(actor)&&state.active.equals(actor)
+                &&state.stage==Stage.ACTIVE&&state.programs.waiting==null?card.zone:null;
+    }
     /** A released gesture changes the shared layout atomically, including while selecting a target. */
     public Transition reposition(UUID actor, long cardId, long expectedRevision, BoardGeometry.Pose pose) {
         checkThread();
@@ -269,9 +362,11 @@ public final class Battle {
         if (!tableMovementAllowed()) return refusal("table_locked");
         var card = state.cards.get(cardId);
         if (card == null || card.zone != Zone.PLAY_AREA || pose == null) return refusal("not_a_board_card");
-        if (Math.abs(pose.x()) > 150 || Math.abs(pose.y()) > 130) return refusal("outside_table");
+        if (card.type()!=CardDefinition.Type.SPELL&&!state.active.equals(actor)) return refusal("not_active_player");
+        if(card.equipped&&!card.controller.equals(actor))return refusal("foreign_equipment");
+        if (!BoardGeometry.inside(pose)) return refusal("outside_table");
         return accept(e -> {
-            e.state.cards.get(cardId).pose = pose;
+            BattleEquipment.position(e,actor,e.state.cards.get(cardId),pose);
             e.change(BattleChange.Kind.CARD_POSITIONED, cardId, "REPOSITION");
         });
     }
@@ -400,19 +495,30 @@ public final class Battle {
     }
     static CardView cardView(BattleState state, BattleState.Card card, UUID viewer, boolean visible) {
         BattleCombat combat = new BattleCombat(state);
-        return new CardView(card.id, card.controller, card.zone, visible ? card.definition.id() : null,
-                visible ? new Stats(card.type(), card.attack, card.health, card.maximumHealth, card.durability,
-                        card.attackAllowed, card.entryAttackAllowed, card.targetPriority,
-                        (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card), combat.attackSkipped(card),
-                        card.type()==CardDefinition.Type.BUILDING?card.buildingLevel:1,
-                        card.zone==Zone.PLAY_AREA && card.type()==CardDefinition.Type.BUILDING?card.buildingSlot:BuildingSlot.NONE,card.demolition,card.tags) : null,
-                card.zone == Zone.PLAY_AREA ? card.pose : null,
-                visible ? cardFace(state,card).withFinish(card.finish,card.foilSeed) : null,
-                visible && (state.stage == Stage.ACTIVE || state.stage == Stage.ATTACKS) && combat.canAutoAttack(card)
-                        ? combat.target(card).id : null, card.zone == Zone.DRAW || card.zone == Zone.VOID ? 0 : card.order,
-                card.zone!=Zone.PLAY_AREA?null:card.type()==CardDefinition.Type.CREATURE && card.creatureSlot>=0?new SlotClaim(SlotKind.CREATURE,card.creatureSlot)
-                    :card.type()==CardDefinition.Type.BUILDING?new SlotClaim(card.buildingSlot==BuildingSlot.SHARED?SlotKind.SHARED_BUILDING:SlotKind.BUILDING,0):null);
+        var weapon=card.type()==CardDefinition.Type.HERO&&card.zone==Zone.PLAY_AREA?combat.weapon(card.controller):null;
+        boolean showWeapon=weapon!=null&&weapon.faceVisibleTo(viewer);
+        int attack=showWeapon?weapon.attack:card.type()==CardDefinition.Type.HERO?0:card.attack;
+        int durability=showWeapon?weapon.durability:card.durability,maximumDurability=showWeapon?weapon.maximumDurability:card.maximumDurability;
+        Set<String> tags=new java.util.HashSet<>(card.tags);if(showWeapon)tags.addAll(weapon.tags);
+        boolean showAttack=visible&&(weapon==null||showWeapon);
+        Face shown=visible?cardFace(state,card).withFinish(card.finish,card.foilSeed):null;
+        if(shown!=null&&showWeapon){
+            var printed=new PrintedNumbers(shown.printed().cost(),weapon.initial.attack(weapon.definition),shown.printed().health(),weapon.initial.durability(weapon.definition));
+            shown=new Face(shown.name(),shown.description(),shown.cost(),shown.art(),shown.keywords(),printed,shown.displayCost(),shown.values(),shown.typeLabel(),shown.textValues(),shown.namePrefix());
+        }
+        return new CardView(card.id,card.controller,card.zone,visible?card.definition.id():null,
+            visible?new Stats(card.type(),attack,card.health,card.maximumHealth,durability,maximumDurability,card.attackAllowed,card.entryAttackAllowed,card.targetPriority,
+                showAttack&&(state.stage==Stage.ACTIVE||state.stage==Stage.ATTACKS)&&combat.canAutoAttack(card),
+                card.type()==CardDefinition.Type.STRUCTURE?card.buildingLevel:1,
+                card.zone==Zone.PLAY_AREA&&card.type()==CardDefinition.Type.STRUCTURE?card.buildingSlot:BuildingSlot.NONE,card.demolition,tags,showWeapon?weapon.id:0,card.armor):null,
+            card.zone==Zone.PLAY_AREA?card.pose:null,shown,
+            showAttack&&(state.stage==Stage.ACTIVE||state.stage==Stage.ATTACKS)&&combat.canAutoAttack(card)?combat.rays(card):List.of(),
+            card.zone==Zone.DRAW||card.zone==Zone.VOID?0:card.order,
+            card.zone!=Zone.PLAY_AREA?null:card.type()==CardDefinition.Type.CREATURE&&card.creatureSlot>=0?new SlotClaim(SlotKind.CREATURE,card.creatureSlot)
+                :card.type()==CardDefinition.Type.ITEM&&card.itemSlot>=0?new SlotClaim(SlotKind.ITEM,card.itemSlot)
+                :card.type()==CardDefinition.Type.STRUCTURE?new SlotClaim(card.buildingSlot==BuildingSlot.SHARED?SlotKind.SHARED_STRUCTURE:SlotKind.STRUCTURE,0):null);
     }
+
     static long creatureCount(BattleState state, UUID owner) {
         return state.cards.values().stream().filter(card -> card.zone == Zone.PLAY_AREA
                 && card.type() == CardDefinition.Type.CREATURE && card.controller.equals(owner)).count();
@@ -422,12 +528,12 @@ public final class Battle {
         var printed=new PrintedNumbers(card.initial.cost(card.definition),card.initial.attack(card.definition),
                 Math.addExact(card.initial.maximumHealth(card.definition),card.buildingHealthBonus),card.initial.durability(card.definition));
         int display=card.playedDisplayCost!=null?card.playedDisplayCost:card.cost;
-        var face=new Face(raw.name(),raw.description(),raw.cost(),raw.art(),raw.keywords(),printed,display);
-        if(card.presentation!=null)return new Face(card.presentation.name(),face.description(),card.cost,card.presentation.art(),face.keywords(),printed,display);
-        if(Boolean.TRUE.equals(card.definition.data().get("tobattle:base_hero"))) {
+        var face=new Face(raw.name(),raw.description(),raw.cost(),raw.art(),raw.keywords(),printed,display,raw.values(),raw.typeLabel(),raw.textValues(),raw.namePrefix());
+        if(card.presentation!=null)return new Face(card.presentation.name(),face.description(),card.cost,card.presentation.art(),face.keywords(),printed,display,face.values(),face.typeLabel(),card.presentation.textValues(),card.presentation.namePrefix());
+        if(card.definition.tags().contains(CardDefinition.STARTING_HERO_TAG)) {
             var art=face.art();var name=state.players.get(card.controller).name;
-            return new Face(name==null?face.name():name,face.description(),card.cost,
-                    new Art(art.item(),art.entity(),art.frame(),art.seed(),art.finish(),art.foilSeed(),card.controller),face.keywords(),printed,display);
+            return new Face(face.name(),face.description(),card.cost,
+                    new Art(art.item(),art.entity(),art.frame(),art.seed(),art.finish(),art.foilSeed(),card.controller,art.entityVisual()),face.keywords(),printed,display,face.values(),face.typeLabel(),Map.of("participant_name",name==null?"":name));
         }
         return face;
     }

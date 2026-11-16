@@ -1,13 +1,11 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
   "name": "Хильня",
   "description": "В конце вашего хода лечит союзных существ на {1}.",
   "cost": 4,
-  "attack": 0,
   "max_health": 6,
-  "durability": 0,
   "departure": "default",
   "programs": {
     "turn_end": "tobattle_catalog:healing_house"
@@ -30,5 +28,7 @@
       "type": "integer",
       "default": 0
     }
-  }
+  },
+  "attack": 0,
+  "durability": 0
 }

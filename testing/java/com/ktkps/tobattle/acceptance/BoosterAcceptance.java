@@ -12,7 +12,7 @@ public final class BoosterAcceptance{
         var content=MinecraftBattleContent.load(resources);
         checks.run("boosters: shipped definitions and physical datapack pool",()->{
             var catalog=MinecraftBoosters.load(resources);equal(2,catalog.definitions().size());
-            equal(content.cards().size(),catalog.pools().get("tobattle:standard").size());
+            equal(content.cards().values().stream().filter(com.ktkps.tobattle.core.CardDefinition::collectible).map(com.ktkps.tobattle.core.CardDefinition::id).sorted().toList(),catalog.pools().get("tobattle:standard"));
             equal(5,catalog.definitions().get("tobattle:standard").cards());
             equal("Стандартное издание",catalog.definitions().get("tobattle:standard").title("ru_ru"));
             equal(new BoosterDefinition.Subject("entity","minecraft:zombie","floating_head","none","minecraft:pig"),catalog.definitions().get("tobattle:standard").style().subject());
@@ -147,7 +147,7 @@ public final class BoosterAcceptance{
     private static com.ktkps.tobattle.booster.BoosterOpening.Receipt receipt(com.ktkps.tobattle.core.BattleContent content,int count,boolean deck){
         var definition=content.cards().values().stream().sorted(Comparator.comparing(com.ktkps.tobattle.core.CardDefinition::id)).findFirst().orElseThrow();
         var cards=new ArrayList<com.ktkps.tobattle.booster.BoosterOpening.Card>();
-        for(int i=0;i<count;i++)cards.add(new com.ktkps.tobattle.booster.BoosterOpening.Card(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),definition.id()),com.ktkps.tobattle.core.Battle.face(definition,definition.cost()),new com.ktkps.tobattle.core.Battle.Stats(definition.type(),definition.attack(),definition.maxHealth(),definition.maxHealth(),definition.durability(),false,false,0,false,false)));
+        for(int i=0;i<count;i++)cards.add(new com.ktkps.tobattle.booster.BoosterOpening.Card(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),definition.id()),com.ktkps.tobattle.core.Battle.face(definition,definition.cost()),com.ktkps.tobattle.core.Battle.Stats.printed(definition)));
         var pile=new com.ktkps.tobattle.collection.CardCollection.Pile(UUID.randomUUID(),cards.stream().map(com.ktkps.tobattle.booster.BoosterOpening.Card::copy).toList(),"Test",new com.ktkps.tobattle.core.BoardGeometry.Pose(0,0,0));
         return new com.ktkps.tobattle.booster.BoosterOpening.Receipt(UUID.randomUUID(),"test:opening",deck,Map.of("en_us","Test"),cards,List.of(pile));
     }

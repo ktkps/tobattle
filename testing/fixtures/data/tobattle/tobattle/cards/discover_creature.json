@@ -1,12 +1,10 @@
 {
-  "schema": 1,
+  "schema": 4,
   "type": "spell",
   "name": "Поиск союзника",
   "description": "Выберите определение существа и создайте его карту в руке.",
   "cost": 0,
-  "attack": 0,
   "max_health": 0,
-  "durability": 0,
   "departure": "default",
   "programs": {
     "play": "tobattle:discover_creature"
@@ -16,5 +14,8 @@
       "frame": "common",
       "item": "minecraft:egg"
     }
-  }
+  },
+  "api": 4,
+  "attack": 0,
+  "durability": 0
 }

@@ -11,19 +11,19 @@ final class BattleBuildings {
     private final BattleState state;
     BattleBuildings(BattleExecution execution){this.execution=execution;state=execution.state;}
     static Card duplicate(BattleState state,UUID controller,CardDefinition definition,long excluding){
-        return state.cards.values().stream().filter(c -> c.id!=excluding && c.zone==Battle.Zone.PLAY_AREA && c.type()==Type.BUILDING
+        return state.cards.values().stream().filter(c -> c.id!=excluding && c.zone==Battle.Zone.PLAY_AREA && c.type()==Type.STRUCTURE
                 && c.controller.equals(controller) && c.definition.id().equals(definition.id())).findFirst().orElse(null);
     }
     static Battle.BuildingSlot free(BattleState state,UUID controller,long excluding){
         boolean personal=false,shared=false;
-        for(var card:state.cards.values())if(card.id!=excluding && card.zone==Battle.Zone.PLAY_AREA && card.type()==Type.BUILDING){
+        for(var card:state.cards.values())if(card.id!=excluding && card.zone==Battle.Zone.PLAY_AREA && card.type()==Type.STRUCTURE){
             personal|=card.buildingSlot==Battle.BuildingSlot.PERSONAL && card.controller.equals(controller);
             shared|=card.buildingSlot==Battle.BuildingSlot.SHARED;
         }
         return !personal?Battle.BuildingSlot.PERSONAL:!shared?Battle.BuildingSlot.SHARED:Battle.BuildingSlot.NONE;
     }
     static String error(BattleState state,UUID controller,CardDefinition definition,long excluding,boolean upgrade,int levels){
-        if(definition.type()!=Type.BUILDING)return null;
+        if(definition.type()!=Type.STRUCTURE)return null;
         var existing=duplicate(state,controller,definition,excluding);
         if(existing!=null)return upgrade?(existing.buildingLevel+levels>4?"building_maximum_level":null):"duplicate_building";
         return free(state,controller,excluding)==Battle.BuildingSlot.NONE?"building_limit":null;
@@ -35,7 +35,7 @@ final class BattleBuildings {
         card.buildingSlot=slot;card.demolition=false;
     }
     boolean absorb(Card copy){
-        if(copy.type()!=Type.BUILDING)return false;
+        if(copy.type()!=Type.STRUCTURE)return false;
         var existing=duplicate(state,copy.controller,copy.definition,copy.id);if(existing==null)return false;
         if(existing.buildingLevel+copy.buildingLevel>4)throw new IllegalStateException("Building level overflow");
         int previousLevel=existing.buildingLevel;
@@ -52,6 +52,6 @@ final class BattleBuildings {
     }
     void toggle(Card card){card.demolition=!card.demolition;execution.change(DEMOLITION_CHANGED,card.id,"DEMOLITION");}
     boolean queued(Card card){return card.zone==Battle.Zone.PLAY_AREA && card.controller.equals(state.active)
-            && card.type()==Type.BUILDING && card.demolition;}
+            && card.type()==Type.STRUCTURE && card.demolition;}
     void demolish(Card card){card.demolition=false;execution.depart(card,Battle.Zone.VOID,"DEMOLITION");execution.settle();}
 }

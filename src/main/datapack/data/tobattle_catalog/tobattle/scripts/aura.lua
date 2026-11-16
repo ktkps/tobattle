@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         local effects = {}
         for _, card in ipairs(c.objects) do

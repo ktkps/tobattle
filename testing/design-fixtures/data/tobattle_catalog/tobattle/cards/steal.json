@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Смена стороны",
   "description": "Выбранное существо противника становится союзным.",
@@ -21,7 +21,8 @@
     "tobattle:appearance": {
       "frame": "rare",
       "item": "minecraft:lead"
-    }
+    },
+    "tobattle:ai_target": "enemy"
   },
   "properties": {
     "catalog:damage_bonus": {

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Три залпа",
-  "description": "Наносит 3 урона, случайно распределённых по врагам",
+  "name": "@tobattle_catalog.card.pings.name",
+  "description": "@tobattle_catalog.card.pings.description",
   "cost": 1,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:fire_charge"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     state = {serial = {type = "integer", default = 0}},
     run = function(c)
         return api.perform("read_state", {}, function(state)

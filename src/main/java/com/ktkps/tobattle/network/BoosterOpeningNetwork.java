@@ -39,7 +39,7 @@ public final class BoosterOpeningNetwork{
         };public Type<Result> type(){return TYPE;}
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var r=event.registrar("booster-opening-2").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN);
+        var r=event.registrar("booster-opening-3").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN);
         r.playToClient(Start.TYPE,Start.CODEC,(p,c)->begin.accept(p.value));
         r.playToClient(Result.TYPE,Result.CODEC,(p,c)->reply.accept(p.value));
         r.playToServer(Commit.TYPE,Commit.CODEC,(p,c)->{if(c.player() instanceof ServerPlayer player)com.ktkps.tobattle.server.BoosterOpenings.commit(player,p.token);});

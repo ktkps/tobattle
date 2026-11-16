@@ -1,13 +1,13 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Наводчик Боб",
-  "description": "Существа и оружие с дальним типом атаки получают +2 к урону",
+  "name": "@tobattle_catalog.card.bob.name",
+  "description": "@tobattle_catalog.card.bob.description",
   "cost": 3,
-  "attack": 1,
-  "max_health": 1,
+  "attack": 2,
   "durability": 0,
+  "max_health": 4,
   "departure": "default",
   "programs": {
     "continuous": "tobattle_catalog:ranged_aura"
@@ -15,11 +15,19 @@
   "listeners": {},
   "data": {
     "tobattle:appearance": {
-      "frame": "rare",
-      "entity": "minecraft:villager"
-    }
+      "frame": "common",
+      "entity": "minecraft:villager",
+      "entity_visual": {
+        "profession": "minecraft:fletcher"
+      }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:amount": 2
   },
   "tags": [
+    "tobattle:base",
     "tobattle:ranged"
   ],
   "properties": {

@@ -31,11 +31,17 @@ public final class ToBattleClient {
         modBus.addListener(ToBattleClient::reloadListeners);
         modBus.addListener(ToBattleClient::registerKeys);
         modBus.addListener(com.ktkps.tobattle.client.render.CardFoilRenderer::register);
-        modBus.addListener(com.ktkps.tobattle.client.render.LiveCardArtRenderer::register);
+        modBus.addListener(com.ktkps.tobattle.client.render.CardFoilArt::register);
+        modBus.addListener(com.ktkps.tobattle.client.render.CardStockRenderer::register);
+        modBus.addListener(com.ktkps.tobattle.client.render.CardTextRenderer::register);
+        modBus.addListener(com.ktkps.tobattle.client.render.CardRarityEmblem::register);
         BattleNetwork.installClientReceiver(CONNECTION::receive);
         com.ktkps.tobattle.network.BattleRewardNetwork.install(com.ktkps.tobattle.client.BattleRewardClient::receive);
+        BattleNetwork.installTargetReceiver(CONNECTION.state()::targets);
+        modBus.addListener(com.ktkps.tobattle.client.render.AttackTargetRenderer::register);
         BattleNetwork.installMotionReceiver(update -> {if(session!=null)session.motion(update);});
         com.ktkps.tobattle.network.CollectionNetwork.install(com.ktkps.tobattle.client.collection.ClientCollection.INSTANCE::receive);
+        com.ktkps.tobattle.network.ContentTextNetwork.install(ClientCardTexts::install);
         NeoForge.EVENT_BUS.addListener(ClientDevelopmentCommands::register);
         NeoForge.EVENT_BUS.addListener(ToBattleClient::loggedOut);
         NeoForge.EVENT_BUS.addListener(ToBattleClient::tick);
@@ -54,6 +60,8 @@ public final class ToBattleClient {
         com.ktkps.tobattle.client.BattleRewardClient.clear();
         com.ktkps.tobattle.client.booster.BoosterAppearance.clear();
         com.ktkps.tobattle.network.BoosterNetwork.clearClient();
+        com.ktkps.tobattle.network.ContentTextNetwork.clearClient();
+        ClientCardTexts.install(com.ktkps.tobattle.core.TextCatalog.EMPTY);
         com.ktkps.tobattle.client.collection.ClientCollection.INSTANCE.clear();
         if (session != null) session.close(); session = null; CONNECTION.clear(); BattleCardRenderer.clear();CardInspectionRenderer.clear();
         com.ktkps.tobattle.client.render.DrawPileRenderer.clear();

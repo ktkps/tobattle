@@ -19,10 +19,13 @@ public final class MobBattleAgents {
         var agent=new MobBattleAi(mob.getUUID(),battle,new MobBattleAi.Host(){
             public Battle.View view(){return mob.isRemoved()?null:BattleSessions.view(mob);}
             public Battle.AvailableActions availableActions(){return BattleSessions.availableActions(mob);}
+            public Battle.BotAdvice botAdvice(){return BattleSessions.botAdvice(mob);}
+            public com.ktkps.tobattle.core.BattleTactics.Position tacticalPosition(){return BattleSessions.tacticalPosition(mob);}
+            public com.ktkps.tobattle.core.BattleTactics.Deployment tacticalDeployment(long card){return BattleSessions.tacticalDeployment(mob,card);}
             public Ack submit(Request request){return BattleSessions.submit(mob,request);}
             public void motion(SceneProtocol.Command command){BattleSessions.motion(mob,command);}
             public SceneProtocol.Lease lease(long card,UUID gesture){return BattleSessions.lease(mob,card,gesture);}
-        });
+        },MobBattleCharacter.style(mob));
         AGENTS.computeIfAbsent(mob.getServer(),ignored->new HashMap<>()).put(mob.getUUID(),agent);
         agent.tick(tick);
     }

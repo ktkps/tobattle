@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Симпатяга",
-  "description": "Явление: выбранная цель получает лечение {2}",
+  "name": "@tobattle_catalog.card.cutie.name",
+  "description": "@tobattle_catalog.card.cutie.description",
   "cost": 2,
   "attack": 2,
   "max_health": 2,
@@ -22,11 +22,16 @@
       "frame": "common",
       "entity": "minecraft:axolotl"
     },
-    "tobattle:description_values": [
-      {
-        "kind": "heal"
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "heal",
+        "data": "catalog:amount"
       }
-    ]
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:ai_target": "heal"
   },
   "properties": {
     "catalog:damage_bonus": {

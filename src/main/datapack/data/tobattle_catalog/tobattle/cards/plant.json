@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Опасная клумба",
-  "description": "Провокация.",
+  "name": "@tobattle_catalog.card.plant.name",
+  "description": "@tobattle_catalog.card.plant.description",
   "cost": 2,
   "attack": 0,
   "max_health": 4,
@@ -23,6 +23,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:turtle"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

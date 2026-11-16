@@ -58,7 +58,7 @@ public final class ContentScenarios {
     public static void run(com.ktkps.tobattle.content.ContentCatalog snapshot,Scenario scenario,BooleanSupplier cancelled) {
         UUID a=new UUID(0,1),b=new UUID(0,2);var ids=List.of(a,b);
         var first=snapshot.collection().decks().get(scenario.first());var second=snapshot.collection().decks().get(scenario.second());
-        var battle=new Battle(snapshot.collection().battle(),new LuaEffectRuntime(),new Battle.Participant(a,first.hero(),first.cards()),new Battle.Participant(b,second.hero(),second.cards()),scenario.seed());
+        var battle=new Battle(snapshot.collection().battle(),new LuaEffectRuntime(),new Battle.Participant(a,first.hero(),first.drawCards()),new Battle.Participant(b,second.hero(),second.drawCards()),scenario.seed());
         int index=0;
         try {
             applied(battle.mulligan(a,false,battle.revision()));applied(battle.mulligan(b,false,battle.revision()));

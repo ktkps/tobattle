@@ -1,4 +1,7 @@
 {
+  "itemGroup.tobattle.boosters": "Бустеры и наборы ToBattle",
+  "item.tobattle.language": "ru_ru",
+  "item.tobattle.booster.named": "Бустер %s",
   "booster.tobattle.cards": "Набор из %s карт",
   "booster.tobattle.deck": "Готовая колода",
   "item.tobattle.booster": "Бустер",

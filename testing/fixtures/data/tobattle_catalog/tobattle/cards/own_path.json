@@ -1,0 +1,28 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "Собственный путь",
+  "description": "Если в доборе нет карт с нечётной стоимостью, вы берёте 3 карты.",
+  "cost": 4,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:effects"
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "data": {
+    "catalog:effect": "even_draw",
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:book"
+    }
+  },
+  "attack": 0,
+  "durability": 0
+}

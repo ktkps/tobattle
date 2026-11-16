@@ -1,0 +1,44 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "@tobattle_catalog.card.pigstep_fan.name",
+  "description": "@tobattle_catalog.card.pigstep_fan.description",
+  "cost": 6,
+  "attack": 4,
+  "durability": 0,
+  "max_health": 8,
+  "departure": "default",
+  "programs": {},
+  "listeners": {
+    "attack_finished": {
+      "program": "tobattle_catalog:draw_on_attack",
+      "last_known": true
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "entity_visual": {
+        "equipment": {
+          "mainhand": "minecraft:music_disc_pigstep"
+        }
+      },
+      "frame": "common",
+      "entity": "minecraft:piglin"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:amount": 1
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

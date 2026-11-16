@@ -23,7 +23,7 @@ public final class OpeningRenderer {
             g.pose().translate(0,0,2000);g.fill(0,0,width,height,((int)(strength*115)<<24)|0x080C12);
             g.pose().scale(frame.layout().scale,frame.layout().scale,1);
             int layer=5;
-            for(var card:frame.objects())if(card(card,frame))BattleCardRenderer.render(g,font,card,false,false,layer++,frame.participantName(frame.viewer()),false,1);
+            for(var card:frame.objects())if(card(card,frame))BattleCardRenderer.render(g,font,card,false,false,layer++,frame.participantName(frame.viewer()),false,false,1);
             if(phase.phase()==OpeningPresentation.Phase.EXIT)return;
             var opening=frame.view().opening();boolean enabled=frame.canOpening() && opening!=null && !opening.ready() && phase.phase()!=OpeningPresentation.Phase.ENTER;
             var a=replaceButton(frame.layout());var b=keepButton(frame.layout());

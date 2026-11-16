@@ -26,6 +26,7 @@ final class BattleActions {
     Intent seed(String kind, long target, int amount, long source, UUID actor, Map<String, Object> data) {
         execution.work.step(); Map<String, Object> values = new LinkedHashMap<>(data);
         values.putIfAbsent("origin", "effect");
+        if(kind.equals("damage")){values.putIfAbsent(DamageType.KEY,DamageType.MAGICAL.key());DamageType.from(values);}
         if (source != 0) {
             var card = execution.card(source); values.put("source_type", card.type().name().toLowerCase(Locale.ROOT)); values.put("source_definition", card.definition.id());
         }
@@ -102,12 +103,16 @@ final class BattleActions {
                 long target = result.target() == null ? current.target() : result.target();
                 int amount = result.amount() == null ? current.amount() : result.amount();
                 if (!phase.equals("action_replace") && (!kind.equals(current.kind()) || target != current.target())) throw new IllegalArgumentException("Type changes and redirection require action_replace");
-                boolean health = Set.of("damage", "heal").contains(initial.originalKind());
-                if (health && !Set.of("damage", "heal").contains(kind) || !health && !kind.equals(initial.originalKind())) throw new IllegalArgumentException("Incompatible action replacement");
+                boolean health = Set.of("damage", "heal", "repair").contains(initial.originalKind());
+                if (health && !Set.of("damage", "heal", "repair").contains(kind) || !health && !kind.equals(initial.originalKind())) throw new IllegalArgumentException("Incompatible action replacement");
                 if (initial.originalKind().equals("play") && amount != 0) throw new IllegalArgumentException("Play intent has no numeric quantity");
                 if (!phase.equals("action_replace") && !result.data().isEmpty()) throw new IllegalArgumentException("Category changes require action_replace");
                 Map<String, Object> metadata = new LinkedHashMap<>(current.data());
                 result.data().forEach((name, value) -> { CardDefinition.requireId(name); metadata.put(name, value); });
+                if(target!=current.target()&&!result.data().containsKey("tobattle:side")&&(Objects.equals(metadata.get("origin"),"attack")||Objects.equals(metadata.get("origin"),"retaliation"))){
+                    var source=state.cards.get(current.source());var receiver=state.cards.get(target);
+                    if(source!=null&&source.pose!=null&&receiver!=null&&receiver.pose!=null)metadata.put("tobattle:side",BoardGeometry.incoming(source.pose,receiver.pose).key());
+                }
                 if (amount < 0 && !kind.equals("resource")) throw new IllegalArgumentException("Negative action amount");
                 if (target != 0) execution.card(target);
                 if(result.absorbed()>0){
@@ -152,8 +157,14 @@ final class BattleActions {
             var target = execution.card(intent.target());
             return target.zone == Battle.Zone.PLAY_AREA && target.type() == CardDefinition.Type.HERO && target.health > 0 && state.players.get(target.controller).hero == target.id;
         }
-        if (!Set.of("damage", "heal").contains(intent.kind())) return true;
+        if (!Set.of("damage", "heal", "repair").contains(intent.kind())) return true;
+        if(intent.kind().equals("damage"))intent.damageType();
         var card = execution.card(intent.target());
-        return card.zone == Battle.Zone.PLAY_AREA && card.health > 0 && (card.type() == CardDefinition.Type.CREATURE || card.type() == CardDefinition.Type.HERO || card.type()==CardDefinition.Type.BUILDING);
+        if(card.zone!=Battle.Zone.PLAY_AREA||!card.alive())return false;
+        return switch(intent.kind()){
+            case "heal"->card.type()==CardDefinition.Type.CREATURE||card.type()==CardDefinition.Type.HERO;
+            case "repair"->card.type()==CardDefinition.Type.ITEM||card.type()==CardDefinition.Type.STRUCTURE;
+            default->card.type()!=CardDefinition.Type.SPELL;
+        };
     }
 }

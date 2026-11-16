@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Поиск оружия",
-  "description": "Возьмите случайное оружие из добора и уменьшите его стоимость на 1",
+  "name": "@tobattle_catalog.card.weapon_tutor.name",
+  "description": "@tobattle_catalog.card.weapon_tutor.description",
   "cost": 2,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "rare",
       "item": "minecraft:bundle"
+    },
+    "tobattle:collection": {
+      "rarity": "rare"
     }
   }
 }

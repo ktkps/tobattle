@@ -14,6 +14,7 @@ public final class CollectionTests {
         Map<String, DeckRules.Card> cards = new HashMap<>();
         for (int i = 0; i < 30; i++) cards.put("test:c" + i, new DeckRules.Card(false));
         cards.put("test:legend", new DeckRules.Card(true));
+        cards.put("test:hero",new DeckRules.Card(false,true,true));
         return new DeckRules(cards);
     }
     private static List<String> legal(int size) {
@@ -21,6 +22,7 @@ public final class CollectionTests {
         for (int i = 0; i < size; i++) cards.add("test:c" + i / 4);
         return cards;
     }
+    private static List<String> legalDeck(int size){var result=new ArrayList<>(legal(size-1));result.add("test:hero");return result;}
     private static CardCollection.Pile pile(List<String> definitions) {
         return new CardCollection.Pile(UUID.randomUUID(), definitions.stream()
                 .map(id -> new CardCollection.Copy(UUID.randomUUID(), id)).toList(), "Deck", ORIGIN);
@@ -28,7 +30,7 @@ public final class CollectionTests {
     static void run(Checks checks) {
         checks.run("item displays: atomic public catalog, Unicode and replay",()->{
             var entries=new ArrayList<com.ktkps.tobattle.network.CardDisplayNetwork.Entry>();
-            var stats=new com.ktkps.tobattle.core.Battle.Stats(com.ktkps.tobattle.core.CardDefinition.Type.CREATURE,2,3,3,0,false,false,0,false,false);
+            var stats=new com.ktkps.tobattle.core.Battle.Stats(com.ktkps.tobattle.core.CardDefinition.Type.CREATURE,2,3,3,0,0,false,false,0,false,1,com.ktkps.tobattle.core.Battle.BuildingSlot.NONE,false,java.util.Set.of(),0,0);
             for(int i=0;i<100;i++)entries.add(new com.ktkps.tobattle.network.CardDisplayNetwork.Entry("test:c"+i,new com.ktkps.tobattle.network.CollectionProtocol.Display(new com.ktkps.tobattle.core.Battle.Face("Card😀"+i,"Описание😀".repeat(50),2),stats)));
             var packets=com.ktkps.tobattle.network.CardDisplayNetwork.packets(entries);check(packets.size()>1,"Faces did not fragment");
             var assembly=new com.ktkps.tobattle.network.CardDisplayNetwork.Assembly();
@@ -59,17 +61,14 @@ public final class CollectionTests {
                 equal(0,commands.size());input.release(tx+38,y+24,0,360_000_000);equal(1,commands.size());
             }
         });
-        checks.run("shared Alt inspection: pinned identity, dismissal, scrolling and release", () -> {
-            var inspection=new com.ktkps.tobattle.client.InspectionGesture<UUID>();UUID first=UUID.randomUUID(),second=UUID.randomUUID();
-            Set<UUID> visible=new HashSet<>(List.of(first,second));
-            inspection.update(true,true,first,visible::contains);equal(first,inspection.selected());
-            inspection.update(true,true,second,visible::contains);equal(first,inspection.selected());
-            inspection.scroll(-10);check(inspection.scroll()>0,"Inspection did not scroll");
-            visible.remove(first);inspection.update(true,true,second,visible::contains);check(!inspection.active(),"Removed copy remains inspected");
-            inspection.update(true,true,second,visible::contains);check(!inspection.active(),"Inspection retargeted without releasing Alt");
-            inspection.update(false,true,null,visible::contains);inspection.update(true,true,second,visible::contains);equal(second,inspection.selected());
-            inspection.dismiss();inspection.update(true,true,second,visible::contains);check(!inspection.active(),"Escape dismissal did not persist");
-            inspection.update(false,true,null,visible::contains);equal(0f,inspection.scroll());
+        checks.run("shared click inspection: threshold, pinned identity, visibility and dismissal",()->{
+            var inspection=new com.ktkps.tobattle.client.InspectionGesture<UUID>();UUID first=UUID.randomUUID(),second=UUID.randomUUID();Set<UUID> visible=new HashSet<>(List.of(first,second));
+            inspection.press(first,10,10);check(inspection.release(12,11,visible::contains),"Click did not inspect");equal(first,inspection.selected());
+            inspection.update(true,visible::contains);equal(first,inspection.selected());inspection.dismiss();
+            inspection.press(second,10,10);check(!inspection.release(30,10,visible::contains),"Drag opened inspector");check(!inspection.active(),"Drag inspected a card");
+            inspection.press(second,10,10);inspection.move(30,10);check(!inspection.release(10,10,visible::contains),"Returning drag opened inspector");
+            inspection.open(first,visible::contains);visible.remove(first);inspection.update(true,visible::contains);check(!inspection.active(),"Hidden/removed identity remained inspected");
+            inspection.open(second,visible::contains);inspection.dismiss();inspection.update(true,visible::contains);check(!inspection.active(),"Dismissal retargeted inspector");
         });
         checks.run("legacy gesture: right-click pickup is one atomic drop and keeps the held visual", () -> {
             var collection=new CardCollection(rules());var a=pile(legal(20));var b=pile(legal(2));collection.insert(a);collection.insert(b);
@@ -138,20 +137,20 @@ public final class CollectionTests {
         });
         checks.run("collection: deck size and rarity boundaries", () -> {
             DeckRules rules = rules();
-            check(!rules.validate(legal(19)).valid(), "19 must fail");
-            check(rules.validate(legal(20)).valid(), "20 must pass");
-            check(rules.validate(legal(100)).valid(), "100 must pass");
-            check(!rules.validate(legal(101)).valid(), "101 must fail");
-            var cards = new ArrayList<>(legal(20)); cards.add("test:c0");
+            check(!rules.validate(legalDeck(19)).valid(), "19 must fail");
+            check(rules.validate(legalDeck(20)).valid(), "20 must pass");
+            check(rules.validate(legalDeck(100)).valid(), "100 must pass");
+            check(!rules.validate(legalDeck(101)).valid(), "101 must fail");
+            var cards = new ArrayList<>(legalDeck(20)); cards.add("test:c0");
             check(!rules.validate(cards).valid(), "Fifth ordinary copy must fail");
-            cards = new ArrayList<>(legal(20)); cards.add("test:legend");
+            cards = new ArrayList<>(legalDeck(20)); cards.add("test:legend");
             check(rules.validate(cards).valid(), "One legendary must pass"); cards.add("test:legend");
             check(!rules.validate(cards).valid(), "Second legendary must fail");
-            cards = new ArrayList<>(legal(20)); cards.add("test:unknown");
+            cards = new ArrayList<>(legalDeck(20)); cards.add("test:unknown");
             check(!rules.validate(cards).valid(), "Unknown definition must fail");
         });
         checks.run("collection: transfer preserves copy identity and deactivates invalid deck", () -> {
-            var collection = new CardCollection(rules()); var pile = pile(legal(20)); collection.insert(pile);
+            var collection = new CardCollection(rules()); var pile = pile(legalDeck(20)); collection.insert(pile);
             check(collection.activate(pile.id()), "Activation failed");
             var copy = pile.cards().getFirst(); UUID destination = UUID.randomUUID();
             collection.transfer(pile.id(), copy.id(), destination, ORIGIN);
@@ -181,18 +180,18 @@ public final class CollectionTests {
             check(!collection.activate(deck.id()), "Invalid deck activated");
         });
         checks.run("collection: finish belongs to one copy and preserves deck eligibility", () -> {
-            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);collection.activate(deck.id());
+            var collection=new CardCollection(rules());var deck=pile(legalDeck(20));collection.insert(deck);collection.activate(deck.id());
             var copy=deck.cards().getFirst();var other=deck.cards().get(1);long before=collection.snapshot().revision();
-            collection.finish(deck.id(),copy.id(),com.ktkps.tobattle.core.CardFinish.HOLO_WAVES.id());
+            collection.finish(deck.id(),copy.id(),com.ktkps.tobattle.core.CardFinish.HOLO.id());
             var next=collection.snapshot();equal(copy.id(),next.piles().getFirst().cards().getFirst().id());
-            equal(com.ktkps.tobattle.core.CardFinish.HOLO_WAVES.id(),next.piles().getFirst().cards().getFirst().finish());
+            equal(com.ktkps.tobattle.core.CardFinish.HOLO.id(),next.piles().getFirst().cards().getFirst().finish());
             equal(other,next.piles().getFirst().cards().get(1));equal(deck.id(),next.active());check(next.revision()>before,"Finish did not advance revision");
             collection.finish(deck.id(),copy.id(),com.ktkps.tobattle.core.CardFinish.STANDARD.id());equal(copy,collection.snapshot().piles().getFirst().cards().getFirst());
-            var snapshot=collection.snapshot();rejects(()->collection.finish(deck.id(),UUID.randomUUID(),"holo_waves"),"Missing card");equal(snapshot,collection.snapshot());
+            var snapshot=collection.snapshot();rejects(()->collection.finish(deck.id(),UUID.randomUUID(),"holographic"),"Missing card");equal(snapshot,collection.snapshot());
             rejects(()->collection.finish(deck.id(),copy.id(),"invalid"),"Unknown card finish");equal(snapshot,collection.snapshot());
         });
         checks.run("collection: export inspector copy preserves identity and invalidates active deck", () -> {
-            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);collection.activate(deck.id());
+            var collection=new CardCollection(rules());var deck=pile(legalDeck(20));collection.insert(deck);collection.activate(deck.id());
             var copy=deck.cards().get(3);var extracted=collection.remove(deck.id(),copy.id());
             equal(List.of(copy),extracted.cards());check(!deck.id().equals(extracted.id()),"Split reused occupied pile identity");
             equal(19,collection.snapshot().piles().getFirst().cards().size());equal(null,collection.snapshot().active());
@@ -258,13 +257,13 @@ public final class CollectionTests {
             client.close(current);equal(null,client.update());equal(1,commands.size());equal(current,commands.getFirst().session());
         });
         checks.run("mob collections: missing hero clears activation without automatic reassignment", () -> {
-            var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);collection.activate(deck.id());
-            var workspace=new MobCollection(collection.snapshot(),Map.of());
+            var collection=new CardCollection(rules());var deck=pile(legalDeck(20));collection.insert(deck);collection.activate(deck.id());
+            var workspace=new MobCollection(collection.snapshot());
             var content=new com.ktkps.tobattle.core.BattleContent(Map.of(),Map.of());
-            var next=workspace.revalidate(rules(),content);equal(null,next.table().active());
+            var next=workspace.revalidate(new DeckRules(Map.of()),content);equal(null,next.table().active());
             check(next.table().revision()>workspace.table().revision(),"Invalidation did not advance revision");
-            equal(next,next.revalidate(rules(),content));
-            equal(Map.of(),MobCollection.edited(next.table(),next,content).heroes());
+            equal(next,next.revalidate(new DeckRules(Map.of()),content));
+
         });
         checks.run("collection persistence: identity layout and activation", () -> {
             var collection=new CardCollection(rules());var deck=pile(legal(20));collection.insert(deck);

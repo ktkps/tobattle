@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         return api.perform("end_scope", {scope = "secret"}, function(ended)
             return api.perform("change_card", {target = c.source, property = "cleanup_allowed", operation = "set", value = false}, function(kept)
@@ -15,7 +15,7 @@ return {
         return api.perform("end_scope", {scope = "secret"}, function(ended)
             return api.perform("reveal_card", {target = c.source}, function(revealed)
                 return api.perform("change_card", {target = c.source, property = "tobattle:armed", operation = "set", value = false}, function(disarmed)
-                    return api.perform("damage", {targets = {{target = c.event.card.ref, amount = 6}}, data = {["catalog:school"] = "magical"}}, function(hit)
+                    return api.perform("damage", {targets = {{target = c.event.card.ref, amount = c.data["catalog:amount"]}}, data = {["catalog:school"] = "magical", ["tobattle:visual"] = {kind = "projectile", color = 10279679}}}, function(hit)
                         return api.perform("change_card", {target = c.source, property = "cleanup_allowed", operation = "set", value = true}, function(cleanup) return api.finish() end)
                     end)
                 end)

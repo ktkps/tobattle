@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Потасовка",
-  "description": "Одно случайное существо выживает; остальные существа погибают.",
+  "name": "@tobattle_catalog.card.brawl.name",
+  "description": "@tobattle_catalog.card.brawl.description",
   "cost": 7,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:heavy_core"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

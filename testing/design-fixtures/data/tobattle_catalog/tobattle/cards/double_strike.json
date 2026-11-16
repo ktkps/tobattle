@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Оружие двойного удара",
   "description": "Герой атакует дважды",
   "cost": 6,
@@ -13,7 +13,8 @@
     "tobattle:appearance": {
       "frame": "rare",
       "item": "minecraft:trident"
-    }
+    },
+    "tobattle:subtype": "tobattle:weapon"
   },
   "listeners": {
     "attack_started": {

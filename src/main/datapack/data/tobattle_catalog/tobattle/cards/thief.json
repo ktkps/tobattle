@@ -1,0 +1,33 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "hero",
+  "name": "@tobattle_catalog.card.thief.name",
+  "description": "@tobattle_catalog.card.thief.description",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 30,
+  "durability": 0,
+  "departure": "default",
+  "programs": {},
+  "listeners": {
+    "attack_finished": {
+      "handler": "discard",
+      "program": "tobattle_catalog:hero_discard",
+      "condition": "enemy_hero"
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "legendary",
+      "entity": "minecraft:player"
+    },
+    "tobattle:collection": {
+      "rarity": "legendary"
+    },
+    "tobattle:subtype": "tobattle:starting"
+  },
+  "tags": [
+    "tobattle:starting"
+  ]
+}

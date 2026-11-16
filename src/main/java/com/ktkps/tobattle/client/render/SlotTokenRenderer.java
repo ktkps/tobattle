@@ -14,12 +14,13 @@ public final class SlotTokenRenderer {
     public static void render(GuiGraphics g,Font font,BattleFrame.Token token,UUID viewer,boolean held){
         if(token.opacity()<=.01f)return;
         var shape=token.geometry();var shown=token.shown();boolean own=viewer.equals(shown.participant());
-        boolean building=shown.kind()!=Battle.SlotKind.CREATURE,shared=shown.kind()==Battle.SlotKind.SHARED_BUILDING;
+        boolean item=shown.kind()==Battle.SlotKind.ITEM,building=shown.kind()!=Battle.SlotKind.CREATURE&&!item,shared=shown.kind()==Battle.SlotKind.SHARED_STRUCTURE;
         int body=shared?0x497C9A:building?(own?0x8E24AA:0x512DA8):(own?0xD4AF37:0x8B0000);
         int rim=shared?0x182D3B:building?0x311432:own?0x3E2723:0x21080A;
         int inner=shared?0x9BCDE2:building?0xBA68C8:own?0xFFC107:0xB71C1C;
         int core=shared?0x142430:building?0x1D0924:own?0x2C1E14:0x1A090C;
         int icon=shared?0xDBF5FF:building?0xE1BEE7:own?0xFFD54F:0xFFCDD2;
+        if(item){body=own?0x397B86:0x294E64;rim=0x102C35;inner=0x80D8DE;core=0x10252E;icon=0xDCFAFF;}
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
             RenderSystem.setShaderColor(1,1,1,token.opacity());
@@ -37,7 +38,8 @@ public final class SlotTokenRenderer {
                 g.fill(x-1,y-1,x+1,y+1,0xFFF3E5D5);
             }
             int color=0xFF000000|icon;
-            if(building){
+            if(item){g.fill(-1,-6,2,2,color);g.fill(-4,0,5,2,color);g.fill(0,2,2,6,color);}
+            else if(building){
                 g.fill(-4,-2,5,5,color);g.fill(-5,-5,-2,-1,color);g.fill(-1,-5,2,-1,color);g.fill(3,-5,6,-1,color);
                 g.fill(-1,1,2,5,0xFF000000|core);
             }else{
@@ -54,7 +56,7 @@ public final class SlotTokenRenderer {
     /** The shared slot stays empty while occupied; its card carries the shared rim and owner's colour. */
     public static void buildingOwner(GuiGraphics g,BattleFrame.Card card,UUID viewer){
         if(card.shown().zone()!=Battle.Zone.PLAY_AREA || card.shown().slot()==null
-                || card.shown().slot().kind()!=Battle.SlotKind.SHARED_BUILDING || card.burn()>0 || card.dissolve()>0)return;
+                || card.shown().slot().kind()!=Battle.SlotKind.SHARED_STRUCTURE || card.burn()>0 || card.dissolve()>0)return;
         boolean own=viewer.equals(card.shown().controller());
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);

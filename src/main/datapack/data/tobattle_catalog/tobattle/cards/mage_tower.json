@@ -1,13 +1,13 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
-  "name": "Башня маглов",
-  "description": "В начале вашего хода уменьшает стоимость {1} случайной карты чар в руке на 1",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "@tobattle_catalog.card.mage_tower.name",
+  "description": "@tobattle_catalog.card.mage_tower.description",
   "cost": 3,
   "attack": 0,
-  "max_health": 5,
   "durability": 0,
+  "max_health": 6,
   "departure": "default",
   "programs": {
     "turn_start": "tobattle_catalog:mage_tower"
@@ -15,11 +15,24 @@
   "listeners": {},
   "data": {
     "tobattle:appearance": {
-      "frame": "rare",
+      "frame": "common",
       "item": "minecraft:amethyst_block"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:amount": 1,
+    "catalog:discount": 1,
+    "tobattle:description_values": {
+      "value_1": {
+        "data": "catalog:amount",
+        "kind": "number"
+      }
     }
   },
-  "tags": [],
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

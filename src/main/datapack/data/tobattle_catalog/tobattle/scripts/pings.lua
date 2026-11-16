@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         local function ping(index)
             if index > 3 then return api.finish() end
@@ -11,7 +11,7 @@ return {
                 return api.perform("random", {choices = pool}, function(random)
                     if not random.selected[1] then return api.finish() end
                     return api.perform("damage", {targets = {{target = random.selected[1], amount = 1}},
-                        data = {["catalog:school"] = "magical"}}, function(hit) return ping(index + 1) end)
+                        data = {["catalog:school"] = "magical", ["tobattle:visual"] = {kind = "projectile", color = 10279679}}}, function(hit) return ping(index + 1) end)
                 end)
             end)
         end

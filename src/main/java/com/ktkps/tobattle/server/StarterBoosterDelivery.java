@@ -14,8 +14,11 @@ public final class StarterBoosterDelivery {
         if (!(event.getEntity() instanceof ServerPlayer player)
                 || player.getData(CollectionPersistence.STARTER_BOOSTER_GIVEN.get())) return;
 
+        var definition=ServerContent.current(player.server).boosters().definitions().get(STARTER_DEFINITION);
+        if (definition==null) return;
+
         ItemStack booster = new ItemStack(BoosterItems.BOOSTER.get());
-        booster.set(BoosterItems.DEFINITION.get(), STARTER_DEFINITION);
+        BoosterItems.setDefinition(booster,definition);
         int slot = player.getInventory().getFreeSlot();
         if (slot >= 0) player.getInventory().setItem(slot, booster);
         else player.drop(booster, false);

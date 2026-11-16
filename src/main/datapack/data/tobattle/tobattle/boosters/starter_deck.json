@@ -1,8 +1,15 @@
 {
   "schema": 1,
-  "name": {"ru_ru": "Стартовый набор", "en_us": "Starter Set"},
+  "name": {
+    "ru_ru": "Стартовый набор",
+    "en_us": "Starter Set"
+  },
   "deck": "tobattle_catalog:starter",
   "holographic_chance": 0,
   "cost": 250,
-  "style": {"background": "#243C35", "accent": "#E6C879", "pattern": "tobattle:starter_deck"}
+  "style": {
+    "background": "#243C35",
+    "accent": "#E6C879",
+    "pattern": "tobattle:starter_deck"
+  }
 }

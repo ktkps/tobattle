@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Возвращение",
   "description": "Верните союзное существо в руку с сохранением усилений и ослаблений; оно дешевеет на 1.",
@@ -17,7 +17,8 @@
     "catalog:effect": "return",
     "catalog:amount": 0,
     "catalog:side": "ally",
-    "catalog:target_type": "creature"
+    "catalog:target_type": "creature",
+    "tobattle:ai_target": "ally"
   },
   "properties": {
     "catalog:damage_bonus": {

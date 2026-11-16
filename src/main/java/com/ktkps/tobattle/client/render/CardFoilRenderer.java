@@ -2,6 +2,7 @@ package com.ktkps.tobattle.client.render;
 
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.CardFinish;
+import com.ktkps.tobattle.core.CardDefinition;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -15,20 +16,13 @@ import org.joml.Vector3f;
 
 import java.io.IOException;
 
-/** One silver print material for background, subject and inscriptions, with directed diffraction masks. */
+/** Rough collector coating with spectral reflection over the shared animated print. */
 public final class CardFoilRenderer {
     public record Light(float x, float y, float angle) {}
     private static final ArtSurface SURFACE = new ArtSurface(432, 600, false);
     private static ShaderInstance shader;
 
     private CardFoilRenderer() {}
-    /** A local material comparison only; saved finishes and card identities stay authoritative. */
-    public static boolean prismaticPreview(){return CardArtPreview.selected()==CardArtPreview.PRISMATIC;}
-    public static void setPrismaticPreview(boolean enabled){
-        if(enabled)CardArtPreview.select(CardArtPreview.PRISMATIC);
-        else if(prismaticPreview())CardArtPreview.select(CardArtPreview.SAVED);
-    }
-
     public static void register(RegisterShadersEvent event) {
         shader = null;
         try {
@@ -41,7 +35,7 @@ public final class CardFoilRenderer {
         }
     }
 
-    public static void clear() { SURFACE.clear(); }
+    public static void clear() { try{SURFACE.clear();}finally{CardFoilArt.clear();} }
 
     /** Capture the card's displayed pose before entering a surface. Neither cursor nor time drives the material. */
     public static Light light(GuiGraphics graphics) {
@@ -53,8 +47,11 @@ public final class CardFoilRenderer {
     /** Pure pose mapping also used by the GPU check; no input or animation clock is sampled. */
     public static Light light(Matrix4f matrix,int width,int height){
         var center = new Vector3f(72, 100, 0).mulPosition(matrix);
-        return new Light(Math.clamp(center.x / width * 2 - 1, -2, 2),
-                Math.clamp(center.y / height * 2 - 1, -2, 2), (float)Math.atan2(matrix.m01(), matrix.m00()));
+        var horizontal=new Vector3f(matrix.m00(),matrix.m01(),matrix.m02());
+        var vertical=new Vector3f(matrix.m10(),matrix.m11(),matrix.m12());
+        var normal=horizontal.cross(vertical).normalize();
+        return new Light(Math.clamp(center.x / width * 2 - 1 + normal.x*2.6f, -2, 2),
+                Math.clamp(center.y / height * 2 - 1 + normal.y*2.6f, -2, 2), (float)Math.atan2(matrix.m01(), matrix.m00()));
     }
 
     public static Light light(GuiGraphics graphics,float x,float y,float width,float height) {
@@ -64,35 +61,34 @@ public final class CardFoilRenderer {
         }
     }
 
-    public static boolean applies(Battle.Art art){return art!=null && CardArtPreview.selected()!=CardArtPreview.LIVING && (prismaticPreview() || CardFinish.fromId(art.finish()).holographic()) && shader!=null;}
+    public static boolean applies(Battle.Art art){return art!=null && CardFinish.fromId(art.finish()).holographic() && shader!=null;}
 
-    public static void render(GuiGraphics graphics, Battle.Art art, Light light, int subject,int inscriptions,
+    public static void render(GuiGraphics graphics, Battle.Art art, Light light, CardDefinition.Type type,int subject,
                               float x,float y,float width,float height,float radius,float cropBottom) {
         if(!applies(art))return;
-        int pattern=prismaticPreview()?4:switch(CardFinish.fromId(art.finish())){
-            case HOLO_DIAMONDS -> 0;
-            case HOLO_FAN -> 1;
-            case HOLO_WAVES -> 2;
-            case HOLO_RINGS -> 3;
-            case HOLO_CRYSTALS -> 4;
-            case HOLO_SATIN -> 5;
-            case HOLO_MOIRE -> 6;
-            case HOLO_FLOW -> 7;
-            case STANDARD -> throw new IllegalArgumentException("Standard cards have no foil material");
-        };
         try(var state=GuiRenderScope.state(graphics)) {
             var program=shader;
+            int artwork=CardFoilArt.texture(graphics,art,type);
             int texture=SURFACE.render(graphics,144,200,local -> {
                 RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();
                 // The finished print has premultiplied alpha at its rounded edge.
                 RenderSystem.disableBlend();
                 RenderSystem.setShaderColor(1,1,1,1);RenderSystem.setShader(() -> program);
                 program.setSampler("SubjectSampler",subject);
-                program.setSampler("PrintSampler",inscriptions<0?subject:inscriptions);
-                program.safeGetUniform("PrintEnabled").set(inscriptions<0?0f:1f);
-                program.safeGetUniform("PrismaticPreview").set(prismaticPreview()?1f:0f);
-                program.safeGetUniform("FoilPattern").set(pattern);
-                program.safeGetUniform("FoilSeed").set((art.seed() & 0xFFFFFFL)/16777216f);
+                program.setSampler("BackgroundSampler",artwork);
+                var stage=CardArtStage.collectible(type);
+                double time=CardArtAnimation.seconds();
+                var flow=CardArtAnimation.flow(art,time);
+                var motion=CardArtAnimation.item(art,type,time);
+                boolean square=cropBottom<.99f;
+                var pivot=stage.pivot(type,square);
+                float motionScale=square?.6f:1;
+                program.safeGetUniform("LivingArt").set(1f);
+                program.safeGetUniform("ArtMotion").set(flow.first(),flow.second());
+                program.safeGetUniform("SubjectMotion").set(motion.x()*motionScale,motion.y()*motionScale,motion.roll()*motionScale);
+                program.safeGetUniform("SubjectAnchor").set(pivot.x,pivot.y);
+                program.safeGetUniform("SilverFoil").set(0f);
+                program.safeGetUniform("OverlayOnly").set(0f);
                 int colorSeed=Integer.rotateLeft(art.foilSeed()*0x9E3779B9,13);
                 program.safeGetUniform("FoilColorSeed").set((colorSeed & 0xFFFFFF)/16777216f);
                 program.safeGetUniform("FoilLight").set(light.x(),light.y(),light.angle());
@@ -108,6 +104,41 @@ public final class CardFoilRenderer {
                     GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.setShaderColor(1,1,1,1);
             RoundedArtQuad.draw(graphics,texture,x,y,width,height,radius,0,1,1,1-cropBottom);
+        }
+    }
+
+    /** Collector coating covers the finished print, including lettering and resource widgets. */
+    public static void overlay(GuiGraphics graphics,Battle.Art art,Light light,long seed,float burn,float opacity,float brightness){
+        overlay(graphics,art,light,seed,burn,opacity,brightness,1,8);
+    }
+    /** History thumbnails use the same coating, clipped to their square artwork crop. */
+    public static void thumbnailOverlay(GuiGraphics graphics,Battle.Art art,Light light,float x,float y,float size,float radius){
+        try(var pose=GuiRenderScope.pose(graphics)){
+            graphics.pose().translate(x,y,0);graphics.pose().scale(size/144,size/144,1);
+            overlay(graphics,art,light,0,0,1,1,144f/200,radius*144/size);
+        }
+    }
+    private static void overlay(GuiGraphics graphics,Battle.Art art,Light light,long seed,float burn,float opacity,float brightness,float crop,float radius){
+        if(!applies(art)||burn>=1||opacity<=0)return;
+        try(var state=GuiRenderScope.state(graphics);var pose=GuiRenderScope.pose(graphics)){
+            graphics.pose().translate(0,0,8);
+            RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                    GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            RenderSystem.setShaderColor(1,1,1,1);var program=shader;RenderSystem.setShader(()->program);
+            program.safeGetUniform("OverlayOnly").set(1f);
+            program.safeGetUniform("OverlayBounds").set(144f,200*crop,radius);
+            float colorSeed=(Integer.rotateLeft(art.foilSeed()*0x9E3779B9,13)&0xFFFFFF)/16777216f;
+            program.safeGetUniform("FoilColorSeed").set(colorSeed);
+            program.safeGetUniform("FoilLight").set(light.x(),light.y(),light.angle());
+            program.safeGetUniform("Burn").set(burn,(float)((seed%997)*.317));
+            program.safeGetUniform("Opacity").set(opacity);program.safeGetUniform("Brightness").set(brightness);
+            var mesh=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
+            var matrix=graphics.pose().last().pose();
+            vertex(mesh,matrix,0,0,0,0);vertex(mesh,matrix,0,200*crop,0,crop);
+            vertex(mesh,matrix,144,200*crop,1,crop);vertex(mesh,matrix,144,0,1,0);
+            BufferUploader.drawWithShader(mesh.buildOrThrow());
+
         }
     }
 

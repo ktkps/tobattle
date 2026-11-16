@@ -1,0 +1,5 @@
+return {api_version=4,run=function(c)
+ local choices={};for _,card in ipairs(c.objects) do if (card.type=="creature" or card.type=="hero") and card.zone=="play_area" and card.alive and card.controller~=c.actor then choices[#choices+1]=card.ref end end;return choices
+end}
+
+

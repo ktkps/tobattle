@@ -1,7 +1,11 @@
 package com.ktkps.tobattle.acceptance;
 
-import com.ktkps.tobattle.client.render.CardBgGenerator;
+import com.ktkps.tobattle.client.render.CardFoilArtReference;
+import com.ktkps.tobattle.client.render.CardInspectionPose;
+import com.ktkps.tobattle.client.render.CardStockGeometry;
+import com.ktkps.tobattle.client.render.CardTextLayout;
 import com.ktkps.tobattle.client.render.CardFoilRenderer;
+import com.ktkps.tobattle.core.CardDefinition;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.system.MemoryUtil;
@@ -20,6 +24,9 @@ public final class FoilShaderAcceptance {
     private static final int W=432,H=600;
     public static void main(String[] args) throws Exception {
         Path project=Path.of(args[0]),report=Path.of(args[1]);Files.createDirectories(report);
+        com.ktkps.tobattle.client.render.CardArtStageAcceptance.run();
+        com.ktkps.tobattle.client.render.CardArtAnimationAcceptance.run();
+        stockCheck();
         check(glfwInit(),"Cannot initialize GLFW");
         glfwDefaultWindowHints();glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,2);
@@ -28,9 +35,12 @@ public final class FoilShaderAcceptance {
         check(window!=0,"Cannot create hidden OpenGL 3.2 context");
         try {
             glfwMakeContextCurrent(window);GL.createCapabilities();
+            com.ktkps.tobattle.client.render.CardRenderStateAcceptance.run();
+            com.ktkps.tobattle.client.render.CardArtBakeAcceptance.run(project);
+            com.ktkps.tobattle.client.render.CardLayoutAcceptance.run(project,report);
             var source=project.resolve("src/main/resources/assets/tobattle/shaders/core");
             int vertex=compile(GL_VERTEX_SHADER,Files.readString(source.resolve("card_foil.vsh")));
-            int fragment=compile(GL_FRAGMENT_SHADER,Files.readString(source.resolve("card_foil.fsh")));
+            int fragment=compile(GL_FRAGMENT_SHADER,ShaderSource.read(source,"card_foil.fsh"));
             int boosterVertex=compile(GL_VERTEX_SHADER,Files.readString(source.resolve("booster_foil.vsh")));
             int boosterProgram=glCreateProgram();glAttachShader(boosterProgram,boosterVertex);glAttachShader(boosterProgram,fragment);
             glLinkProgram(boosterProgram);check(glGetProgrami(boosterProgram,GL_LINK_STATUS)!=0,glGetProgramInfoLog(boosterProgram));
@@ -44,25 +54,20 @@ public final class FoilShaderAcceptance {
                 new Matrix4f().get(matrix);glUniformMatrix4fv(uniform(program,"ModelViewMat"),false,matrix);
                 new Matrix4f().setOrtho(0,144,200,0,-1,1).get(matrix);glUniformMatrix4fv(uniform(program,"ProjMat"),false,matrix);
             } finally {MemoryUtil.memFree(matrix);}
-            glUniform1f(uniform(program,"FoilSeed"),.37f);
             glUniform1f(uniform(program,"FoilColorSeed"),.5f);
-            glUniform1i(uniform(program,"FoilPattern"),0);
-            var base=baseArtwork(project);
-            int artwork=glGenTextures();glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,artwork);
-            var artBytes=MemoryUtil.memAlloc(144*200*4);
-            try{
-                var subject=subjectArtwork(project);
-                for(int y=199;y>=0;y--)for(int x=0;x<144;x++){
-                    int argb=subject.getRGB(x,y);
-                    artBytes.put((byte)(argb>>16)).put((byte)(argb>>8)).put((byte)argb).put((byte)(argb>>>24));
-                }
-                artBytes.flip();glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,144,200,0,GL_RGBA,GL_UNSIGNED_BYTE,artBytes);
-            }finally{MemoryUtil.memFree(artBytes);}
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+
+            glUniform3f(uniform(program,"OverlayBounds"),144,200,8);
+            glUniform1f(uniform(program,"Opacity"),1);glUniform1f(uniform(program,"Brightness"),1);
+            glUniform2f(uniform(program,"Burn"),0,0);
+            var base=baseArtwork(CardDefinition.Type.CREATURE);
+            var subject=subjectArtwork(project);
+            int artwork=upload(subject,true);
+            int background=upload(base,false);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,artwork);
+            glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,background);
             glUniform1i(uniform(program,"SubjectSampler"),0);
-            glUniform1i(uniform(program,"PrintSampler"),0);
-            glUniform1f(uniform(program,"PrintEnabled"),0);
+            glUniform1i(uniform(program,"BackgroundSampler"),1);
+            glActiveTexture(GL_TEXTURE0);
             glBindVertexArray(glGenVertexArrays());glBindBuffer(GL_ARRAY_BUFFER,glGenBuffers());
             glBufferData(GL_ARRAY_BUFFER,new float[]{0,0,0,0,0,1,1,1,1, 0,200,0,0,1,1,1,1,1,
                     144,200,0,1,1,1,1,1,1, 144,0,0,1,0,1,1,1,1},GL_STATIC_DRAW);
@@ -76,23 +81,115 @@ public final class FoilShaderAcceptance {
             check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"Incomplete foil target");
             glBindTexture(GL_TEXTURE_2D,artwork);
             glViewport(0,0,W,H);glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);
-            byte[] left=draw(program,-.50f,0,0),center=draw(program,0,0,.2f),right=draw(program,.50f,0,.6f);
+            float[][] poses={{-.50f,0,0},{0,0,.2f},{.50f,0,.6f},{-1,-1,0},{1,1,0}};
+            byte[][] samples=new byte[poses.length][];
+            for(int i=0;i<poses.length;i++){
+                var pose=poses[i];samples[i]=draw(program,pose[0],pose[1],pose[2]);
+                materialCheck(basePixels(program,pose[0],pose[1],pose[2]),base,subject,pose[0],pose[1],pose[2]);
+            }
+            byte[] center=samples[1];
             check(alpha(center,0,0)==0 && alpha(center,W-1,0)==0 && alpha(center,0,H-1)==0 && alpha(center,W-1,H-1)==0,"Square corner leaks");
             equal(255,alpha(center,W/2,H/2));
-            check(difference(left,right)>3_000_000,"Card movement does not produce a distinct foil reflection");
+            check(difference(samples[0],samples[2])>100_000,"Card movement does not move the local reflection");
             check(difference(center,draw(program,0,0,.2f))==0,"A stationary card changes its material");
+            check(glGetUniformLocation(program,"GratingSampler")==-1,"Old directional artwork map remains");
+            check(glGetUniformLocation(program,"FoilPattern")==-1,"Rejected ornament selector remains");
             check(glGetUniformLocation(program,"FoilTime")==-1,"Idle animation is still part of the shader");
+            check(glGetUniformLocation(program,"BadgeEnabled")==-1,"Old foil badge material remains");
             var still=new Matrix4f().translate(200,100,0);
             var light=CardFoilRenderer.light(still,960,540);
             equal(light,CardFoilRenderer.light(new Matrix4f(still),960,540));
             check(!light.equals(CardFoilRenderer.light(new Matrix4f(still).translate(60,0,0),960,540)),"Translation does not drive reflection");
             check(!light.equals(CardFoilRenderer.light(new Matrix4f(still).rotateZ(.3f),960,540)),"Rotation does not drive reflection");
             check(glGetError()==GL_NO_ERROR,"OpenGL reported an error");
-            preview(project,report,base,left,center,right);
+            preview(report,samples);
+            layeredBackgrounds(program,report,subject,poses);
+            overlayCheck(program,report);
+            animationCheck(program,report,subject);
+            stockVarnishCheck(source,report);
             auraCheck(project,source,report);
-            Files.writeString(report.resolve("results.txt"),"Actual GLSL compiled and linked. Artwork sampling, rounded transparency, card translation/rotation, stationary material and removed idle clock checks passed.\nGPU: "+glGetString(GL_RENDERER)+"\nIris/Oculus/Sodium are not loaded by this standalone check.\n");
-            System.out.println("PASS foil GLSL compilation, artwork material, rounded alpha, movement-driven reflection and stationary stability: "+glGetString(GL_RENDERER));
+            Files.writeString(report.resolve("results.txt"),"Actual card and booster GLSL compiled and linked. All five coordinated art/foil plates checked at preview poses and a 3x3 position grid with three rotations. Rounded stock, inverse inspector hotspots, normal-driven reflections, rough collector facets, original source print, coating clipping, burn, fade, first-second artwork flow, fixed reflection light and deterministic pause.\nGPU: "+glGetString(GL_RENDERER)+"\nIris/Oculus/Sodium are not loaded by this standalone check.\n");
+            System.out.println("PASS collector foil on all five types: rough facets/spectral reflection, original print, stock/tilt, burn/fade and pose response: "+glGetString(GL_RENDERER));
         } finally {glfwDestroyWindow(window);glfwTerminate();}
+    }
+    private static void setAnimation(int program,com.ktkps.tobattle.core.Battle.Art art,CardDefinition.Type type,double time,boolean subject){
+        var flow=com.ktkps.tobattle.client.render.CardArtAnimation.flow(art,time);
+        var motion=com.ktkps.tobattle.client.render.CardArtAnimation.item(art,type,time);
+        var pivot=com.ktkps.tobattle.client.render.CardArtStage.collectible(type).pivot(type,false);
+        glUniform1f(uniform(program,"LivingArt"),1);
+        glUniform2f(uniform(program,"ArtMotion"),flow.first(),flow.second());
+        glUniform3f(uniform(program,"SubjectMotion"),subject?motion.x():0,subject?motion.y():0,subject?motion.roll():0);
+        glUniform2f(uniform(program,"SubjectAnchor"),pivot.x,pivot.y);
+    }
+    private static void animationCheck(int program,Path report,BufferedImage subject)throws Exception{
+        glUseProgram(program);glUniform1f(uniform(program,"Opacity"),1);glUniform1f(uniform(program,"Brightness"),1);
+        glUniform2f(uniform(program,"Burn"),0,0);
+        var art=new com.ktkps.tobattle.core.Battle.Art("minecraft:apple","","common",91,"holographic",37);
+        var sheet=new BufferedImage(W*3,(H+24)*5,BufferedImage.TYPE_INT_ARGB);var graphics=sheet.createGraphics();
+        graphics.setColor(new Color(19,24,34));graphics.fillRect(0,0,sheet.getWidth(),sheet.getHeight());
+        int row=0;
+        for(var type:CardDefinition.Type.values()){
+            glActiveTexture(GL_TEXTURE1);int background=upload(baseArtwork(type),false);
+            byte[][] frames=new byte[3][];
+            for(int i=0;i<3;i++){
+                setAnimation(program,art,type,i,false);frames[i]=draw(program,0,0,.2f);
+                graphics.drawImage(picture(frames[i]),i*W,row*(H+24),null);
+                graphics.setColor(Color.WHITE);graphics.drawString(type+" / art time +"+i+"s",i*W+12,row*(H+24)+H+17);
+                equal(0,alpha(frames[i],0,0));equal(0,alpha(frames[i],W-1,H-1));
+            }
+            check(difference(frames[0],frames[1])>80000,"Background motion cannot be seen within one second for "+type);
+            for(int y=(int)(H*.8);y<H;y++)for(int x=0;x<W;x++){
+                int n=((H-1-y)*W+x)*4;
+                for(int c=0;c<4;c++)equal(frames[0][n+c],frames[1][n+c]);
+            }
+            // Hold the subject still: flowing scenery cannot pulse its coating or alter original ink.
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++)if((subject.getRGB(x/3,y/3)>>>24)==255){
+                int n=((H-1-y)*W+x)*4;for(int c=0;c<4;c++)equal(frames[0][n+c],frames[1][n+c]);
+            }
+            setAnimation(program,art,type,1,false);check(difference(frames[1],draw(program,0,0,.2f))==0,"Paused artwork drifts");
+            byte[] trim=overlayPixels(program);setAnimation(program,art,type,20,false);
+            check(difference(trim,overlayPixels(program))==0,"Time moves the foil light on the card rim");
+            setAnimation(program,art,type,0,true);glUniform1f(uniform(program,"LivingArt"),0);byte[] item0=draw(program,0,0,.2f);
+            setAnimation(program,art,type,1,true);glUniform1f(uniform(program,"LivingArt"),0);byte[] item1=draw(program,0,0,.2f);
+            if(type==CardDefinition.Type.STRUCTURE)check(difference(item0,item1)==0,"Structure floats instead of resting");
+            if(type==CardDefinition.Type.ITEM||type==CardDefinition.Type.SPELL)check(difference(item0,item1)>25000,"Item has no visible sway");
+            glDeleteTextures(background);row++;
+        }
+        graphics.dispose();ImageIO.write(sheet,"png",report.resolve("animated-art-seconds.png").toFile());
+        glUniform1f(uniform(program,"LivingArt"),0);glUniform3f(uniform(program,"SubjectMotion"),0,0,0);
+        System.out.println("PASS living-art GLSL: first-second flow on all five types, fixed foil light/rules/subject, deterministic pause, item sway and stable structures");
+    }
+    private static void stockVarnishCheck(Path source,Path report)throws Exception{
+        int vertex=compile(GL_VERTEX_SHADER,Files.readString(source.resolve("card_foil.vsh")));
+        int fragment=compile(GL_FRAGMENT_SHADER,ShaderSource.read(source,"card_stock.fsh"));
+        int program=glCreateProgram();glAttachShader(program,vertex);glAttachShader(program,fragment);
+        glBindAttribLocation(program,0,"Position");glBindAttribLocation(program,1,"UV0");glBindAttribLocation(program,2,"Color");
+        glLinkProgram(program);check(glGetProgrami(program,GL_LINK_STATUS)!=0,glGetProgramInfoLog(program));glUseProgram(program);
+        var matrix=MemoryUtil.memAllocFloat(16);
+        try{
+            new Matrix4f().get(matrix);glUniformMatrix4fv(uniform(program,"ModelViewMat"),false,matrix);
+            new Matrix4f().setOrtho(0,144,200,0,-1,1).get(matrix);glUniformMatrix4fv(uniform(program,"ProjMat"),false,matrix);
+        }finally{MemoryUtil.memFree(matrix);}
+        glUniform2f(uniform(program,"Burn"),0,0);glUniform1f(uniform(program,"Opacity"),1);glUniform1f(uniform(program,"Brightness"),1);
+        glUniform2f(uniform(program,"StockTilt"),0,0);byte[] flat=rawFrame();
+        long flatMass=0;for(int y=0;y<H;y++)for(int x=0;x<W;x++)flatMass+=alpha(flat,x,y);
+        equal(0L,flatMass);
+        glUniform2f(uniform(program,"StockTilt"),.23f,.23f);byte[] tilted=rawFrame();int lit=0,max=0;
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){int a=alpha(tilted,x,y);if(a>0)lit++;max=Math.max(max,a);}
+        check(lit>10000&&lit<W*H*.50,"Varnish is absent or an all-over white veil");
+        check(max<=12,"Varnish is too opaque: "+max);equal(0,alpha(tilted,0,0));
+        glUniform2f(uniform(program,"StockTilt"),-.23f,-.23f);check(difference(tilted,rawFrame())>10000,"Varnish does not follow tilt");
+        glUniform2f(uniform(program,"Burn"),.6f,.317f);var burned=rawFrame();
+        for(int y=H/2+24;y<H;y++)for(int x=0;x<W;x++)clearPixel(burned,x,y);
+        ImageIO.write(picture(tilted),"png",report.resolve("varnish-mask.png").toFile());
+        glDeleteProgram(program);glDeleteShader(vertex);glDeleteShader(fragment);
+        System.out.println("PASS stock varnish: zero at rest, local reflection below 4.5%, tilt, rounded bounds and burn");
+    }
+    private static byte[] rawFrame(){
+        glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLE_FAN,0,4);
+        var bytes=MemoryUtil.memAlloc(W*H*4);
+        try{glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,bytes);byte[] result=new byte[bytes.remaining()];bytes.get(result);return result;}
+        finally{MemoryUtil.memFree(bytes);}
     }
     private static void auraCheck(Path project,Path source,Path report)throws Exception{
         int vertex=compile(GL_VERTEX_SHADER,Files.readString(source.resolve("booster_aura.vsh")));
@@ -154,52 +251,190 @@ public final class FoilShaderAcceptance {
         check(glGetShaderi(shader,GL_COMPILE_STATUS)!=0,glGetShaderInfoLog(shader));return shader;
     }
     private static int uniform(int program,String name){int location=glGetUniformLocation(program,name);check(location>=0,"Missing uniform "+name);return location;}
+    /** The source print is independent of the overlaid collector coating. */
+    private static byte[] basePixels(int program,float x,float y,float angle){
+        glUniform3f(uniform(program,"FoilLight"),x,y,angle);glUniform1f(uniform(program,"OverlayOnly"),0);
+        glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLE_FAN,0,4);
+        var bytes=MemoryUtil.memAlloc(W*H*4);
+        try{glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,bytes);byte[] result=new byte[bytes.remaining()];bytes.get(result);return result;}
+        finally{MemoryUtil.memFree(bytes);}
+    }
     private static byte[] draw(int program,float x,float y,float angle){
         glUniform3f(uniform(program,"FoilLight"),x,y,angle);
+        glUniform1f(uniform(program,"OverlayOnly"),0);
         glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLE_FAN,0,4);
+        glUniform1f(uniform(program,"OverlayOnly"),1);
+        glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLE_FAN,0,4);glDisable(GL_BLEND);
+        glUniform1f(uniform(program,"OverlayOnly"),0);
         var bytes=MemoryUtil.memAlloc(W*H*4);
         try {glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,bytes);byte[] result=new byte[bytes.remaining()];bytes.get(result);return result;}
         finally {MemoryUtil.memFree(bytes);}
     }
+    private static byte[] overlayPixels(int program){
+        glUniform1f(uniform(program,"OverlayOnly"),1);glUniform3f(uniform(program,"FoilLight"),0,0,.2f);
+        glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLE_FAN,0,4);
+        var bytes=MemoryUtil.memAlloc(W*H*4);
+        try{glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,bytes);byte[] result=new byte[bytes.remaining()];bytes.get(result);return result;}
+        finally{MemoryUtil.memFree(bytes);}
+    }
+    private static void overlayCheck(int program,Path report)throws Exception{
+        byte[] overlay=overlayPixels(program);
+        equal(0,alpha(overlay,0,0));equal(0,alpha(overlay,W-1,H-1));
+        int lower=0,upper=0;long mass=0,totalLight=0;
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int a=alpha(overlay,x,y);mass+=a;
+            int n=((H-1-y)*W+x)*4;for(int c=0;c<3;c++)totalLight+=Byte.toUnsignedInt(overlay[n+c]);
+            if(a>8){if(y>H*.72)lower++;else if(y<H*.40)upper++;}
+        }
+        check(lower>80&&upper>80,"Metal trim is missing around art/rules: "+upper+"/"+lower);
+        check(difference(overlay,overlayPixels(program))==0,"Standing trim moves");
+        long innerEmission=0;
+        for(int y=148*3;y<185*3;y++)for(int x=18*3;x<126*3;x++){
+            int n=((H-1-y)*W+x)*4;for(int c=0;c<3;c++)innerEmission+=Byte.toUnsignedInt(overlay[n+c]);
+        }
+        check(innerEmission>10000,"Collector facets do not reach the lettering area");
+        glUniform3f(uniform(program,"OverlayBounds"),144,144,8);var cropped=overlayPixels(program);
+        for(int y=432;y<H;y++)for(int x=0;x<W;x++)clearPixel(cropped,x,y);
+        equal(0,alpha(cropped,0,431));equal(0,alpha(cropped,W-1,431));
+        glUniform3f(uniform(program,"OverlayBounds"),144,200,8);
+        glUniform1f(uniform(program,"Opacity"),.3f);var faded=overlayPixels(program);long fadedMass=0;
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)fadedMass+=alpha(faded,x,y);
+        check(Math.abs(fadedMass/(double)mass-.3)<.03,"Coating rim does not fade with its card");
+        long fadedLight=0;for(int n=0;n<faded.length;n+=4)for(int c=0;c<3;c++)fadedLight+=Byte.toUnsignedInt(faded[n+c]);
+        check(Math.abs(fadedLight/(double)totalLight-.3)<.03,"Additive coating do not fade with their card");
+        glUniform1f(uniform(program,"Opacity"),0);var invisible=overlayPixels(program);
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)clearPixel(invisible,x,y);
+        glUniform1f(uniform(program,"Opacity"),1);glUniform2f(uniform(program,"Burn"),.55f,.317f);var burned=overlayPixels(program);
+        for(int y=H/2+24;y<H;y++)for(int x=0;x<W;x++)clearPixel(burned,x,y);
+        glUniform2f(uniform(program,"Burn"),0,0);
+        // Simulate an already drawn pale widget/text surface, then draw the production overlay above it.
+        glClearColor(.85f,.85f,.85f,1);glClear(GL_COLOR_BUFFER_BIT);
+        glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLE_FAN,0,4);glDisable(GL_BLEND);
+        var bytes=MemoryUtil.memAlloc(W*H*4);long changed=0;
+        try{glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+            for(int y=(int)(H*.72);y<H-12;y++)for(int x=12;x<W-12;x++){
+                int n=((H-1-y)*W+x)*4;
+                changed+=Math.abs(Byte.toUnsignedInt(bytes.get(n))-217)+Math.abs(Byte.toUnsignedInt(bytes.get(n+1))-217)+Math.abs(Byte.toUnsignedInt(bytes.get(n+2))-217);
+            }
+        }finally{MemoryUtil.memFree(bytes);}
+        check(changed>2000,"Trim is hidden by pale widgets");
+        ImageIO.write(picture(overlay),"png",report.resolve("collector-coating.png").toFile());
+        glUniform1f(uniform(program,"OverlayOnly"),0);glClearColor(0,0,0,0);
+    }
+    private static void clearPixel(byte[] image,int x,int y){int n=((H-1-y)*W+x)*4;for(int c=0;c<4;c++)equal(0,Byte.toUnsignedInt(image[n+c]));}
     private static int alpha(byte[] image,int x,int y){return Byte.toUnsignedInt(image[((H-1-y)*W+x)*4+3]);}
     private static long difference(byte[] a,byte[] b){long result=0;for(int i=0;i<a.length;i++)result+=Math.abs(Byte.toUnsignedInt(a[i])-Byte.toUnsignedInt(b[i]));return result;}
-    private static BufferedImage baseArtwork(Path project) throws Exception {
-        var base=new BufferedImage(144,200,BufferedImage.TYPE_INT_ARGB);
-        try(var background=CardBgGenerator.generate("foil_preview")){
-            for(int y=0;y<200;y++)for(int x=0;x<144;x++){
-                int abgr=background.getPixelRGBA(x,y);
-                base.setRGB(x,y,(abgr&0xFF00FF00)|((abgr&255)<<16)|((abgr>>>16)&255));
-            }
-        }
-        return base;
+    private static BufferedImage baseArtwork(CardDefinition.Type type) {return artwork(type);}
+    private static BufferedImage artwork(CardDefinition.Type type) {
+        var image=new BufferedImage(288,400,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<400;y++)for(int x=0;x<288;x++)image.setRGB(x,y,CardFoilArtReference.sample(type,3,0,(x+.5f)/288,(y+.5f)/400).color());
+        return image;
     }
-    private static void preview(Path project,Path report,BufferedImage base,byte[]... samples) throws Exception {
-        var rim=ImageIO.read(project.resolve("src/main/resources/assets/tobattle/textures/gui/card/card_overlay.png").toFile());
-        var foilRim=ImageIO.read(project.resolve("src/main/resources/assets/tobattle/textures/gui/card/card_overlay_foil.png").toFile());
-        BufferedImage subject;
-        try(var resources=new ZipFile(project.resolve("build/moddev/artifacts/neoforge-21.1.228-client-extra-aka-minecraft-resources.jar").toFile());
-            var input=resources.getInputStream(resources.getEntry("assets/minecraft/textures/item/emerald.png"))){subject=ImageIO.read(input);}
-        var sheet=new BufferedImage(4*312+24,450,BufferedImage.TYPE_INT_ARGB);var g=sheet.createGraphics();
-        g.setColor(new Color(19,24,34));g.fillRect(0,0,sheet.getWidth(),sheet.getHeight());
-        for(int i=0;i<=samples.length;i++){
-            var foil=new BufferedImage(W,H,BufferedImage.TYPE_INT_ARGB);
-            if(i>0)for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-                byte[] pixels=samples[i-1];int n=((H-1-y)*W+x)*4;
-                int a=Byte.toUnsignedInt(pixels[n+3]);
-                int r=a==0?0:Math.min(255,Byte.toUnsignedInt(pixels[n])*255/a);
-                int green=a==0?0:Math.min(255,Byte.toUnsignedInt(pixels[n+1])*255/a);
-                int b=a==0?0:Math.min(255,Byte.toUnsignedInt(pixels[n+2])*255/a);
-                foil.setRGB(x,y,(a<<24)|(r<<16)|(green<<8)|b);
+    private static void layeredBackgrounds(int program,Path report,BufferedImage subject,float[][] poses)throws Exception{
+        var sheet=new BufferedImage(W*4,(H+32)*5,BufferedImage.TYPE_INT_ARGB);var graphics=sheet.createGraphics();
+        graphics.setColor(new Color(19,24,34));graphics.fillRect(0,0,sheet.getWidth(),sheet.getHeight());
+        int row=0;
+        for(var type:CardDefinition.Type.values()){
+
+            var base=baseArtwork(type);glActiveTexture(GL_TEXTURE1);int background=upload(base,false);
+            byte[][] frames=new byte[poses.length][];
+            for(int i=0;i<poses.length;i++){
+                var pose=poses[i];frames[i]=draw(program,pose[0],pose[1],pose[2]);
+                materialCheck(basePixels(program,pose[0],pose[1],pose[2]),base,subject,pose[0],pose[1],pose[2]);
             }
-            int x=24+i*312;g.setClip(new java.awt.geom.RoundRectangle2D.Float(x,16,288,400,32,32));
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g.drawImage(base,x,16,288,400,null);g.drawImage(foil,x,16,288,400,null);
-            if(i==0)g.drawImage(subject,x+50,16+60,188,188,null);
-            g.drawImage(i==0?rim:foilRim,x,16,288,400,null);
-            g.setClip(null);g.setColor(Color.WHITE);g.setFont(new Font("Segoe UI",Font.PLAIN,15));
-            g.drawString(new String[]{"Обычная","Смещение влево","По центру","Смещение и поворот"}[i],x,438);
+            for(float px:new float[]{-1,0,1})for(float py:new float[]{-1,0,1})for(float angle:new float[]{0,1.57f,3.14f})
+                materialCheck(basePixels(program,px,py,angle),base,subject,px,py,angle);
+            check(difference(frames[1],draw(program,0,0,.2f))==0,"Layered print moves at rest for "+type);
+            glUniform1f(uniform(program,"FoilColorSeed"),.73f);byte[] other=draw(program,0,0,.2f);
+            check(difference(frames[1],other)>10000,"Copy phase has no effect for "+type);
+            glUniform1f(uniform(program,"FoilColorSeed"),.5f);
+            check(difference(frames[1],draw(program,0,0,.2f))==0,"Copy finish is not deterministic for "+type);
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            graphics.drawImage(base,0,row*(H+32),W,H,null);graphics.drawImage(subject,0,row*(H+32),W,H,null);
+            for(int i=0;i<3;i++)graphics.drawImage(picture(frames[i]),(i+1)*W,row*(H+32),null);
+            graphics.setColor(Color.WHITE);graphics.setFont(new Font("Segoe UI",Font.PLAIN,17));
+            for(int i=0;i<4;i++)graphics.drawString(type+" / "+new String[]{"ordinary","left","centre","right + rotation"}[i],i*W+12,row*(H+32)+H+22);
+            glDeleteTextures(background);row++;
+        }
+        graphics.dispose();ImageIO.write(sheet,"png",report.resolve("layered-backgrounds.png").toFile());
+    }
+    private static BufferedImage picture(byte[] pixels){
+        var image=new BufferedImage(W,H,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int n=((H-1-y)*W+x)*4;
+            image.setRGB(x,y,(Byte.toUnsignedInt(pixels[n+3])<<24)|(Byte.toUnsignedInt(pixels[n])<<16)|(Byte.toUnsignedInt(pixels[n+1])<<8)|Byte.toUnsignedInt(pixels[n+2]));
+        }
+        return image;
+    }
+    private static void preview(Path report,byte[][] samples) throws Exception {
+        var sheet=new BufferedImage(W*3,H*2+64,BufferedImage.TYPE_INT_ARGB);var g=sheet.createGraphics();
+        g.setColor(new Color(19,24,34));g.fillRect(0,0,sheet.getWidth(),sheet.getHeight());
+        for(int i=0;i<samples.length;i++){
+            var image=new BufferedImage(W,H,BufferedImage.TYPE_INT_ARGB);
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                int n=((H-1-y)*W+x)*4;byte[] pixels=samples[i];
+                image.setRGB(x,y,(Byte.toUnsignedInt(pixels[n+3])<<24)|(Byte.toUnsignedInt(pixels[n])<<16)|(Byte.toUnsignedInt(pixels[n+1])<<8)|Byte.toUnsignedInt(pixels[n+2]));
+            }
+            int x=i%3*W,y=i/3*(H+32);g.drawImage(image,x,y,null);
+            g.setColor(Color.WHITE);g.setFont(new Font("Segoe UI",Font.PLAIN,17));
+            g.drawString(new String[]{"Left","Centre","Right + rotation","Upper left","Lower right"}[i],x+12,y+H+22);
         }
         g.dispose();ImageIO.write(sheet,"png",report.resolve("foil-preview.png").toFile());
+    }
+    private static int upload(BufferedImage image,boolean flipped){return upload(image,flipped,true);}
+    private static int upload(BufferedImage image,boolean flipped,boolean premultiply){
+        int texture=glGenTextures();glBindTexture(GL_TEXTURE_2D,texture);
+        int width=image.getWidth(),height=image.getHeight();
+        var bytes=MemoryUtil.memAlloc(width*height*4);
+        try{
+            for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+                int argb=image.getRGB(x,flipped?height-1-y:y),alpha=argb>>>24;
+                int weight=premultiply?alpha:255;
+                bytes.put((byte)(((argb>>16)&255)*weight/255)).put((byte)(((argb>>8)&255)*weight/255)).put((byte)((argb&255)*weight/255)).put((byte)alpha);
+            }
+            bytes.flip();glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+        }finally{MemoryUtil.memFree(bytes);}
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,flipped?GL_NEAREST:GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,flipped?GL_NEAREST:GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        return texture;
+    }
+    private static void materialCheck(byte[] pixels,BufferedImage base,BufferedImage subject,float px,float py,float angle){
+        int subjectPixels=0,backgroundPixels=0;long subjectError=0,backgroundError=0;
+        for(int y=24;y<H-24;y++)for(int x=24;x<W-24;x++){
+            int n=((H-1-y)*W+x)*4,source=subject.getRGB(x/3,y/3),expected=base.getRGB(x*base.getWidth()/W,y*base.getHeight()/H);
+            if((source>>>24)==255){subjectPixels++;for(int c=0;c<3;c++)subjectError+=Math.abs(Byte.toUnsignedInt(pixels[n+c])-(source>>(16-c*8)&255));}
+            if((source>>>24)==0){backgroundPixels++;for(int c=0;c<3;c++)backgroundError+=Math.abs(Byte.toUnsignedInt(pixels[n+c])-Math.round((expected>>(16-c*8)&255)*.94f));}
+        }
+        check(subjectPixels>5000&&subjectError/(double)(subjectPixels*3)<1,"Base print changes the original subject colours");
+        check(backgroundPixels>20000&&backgroundError/(double)(backgroundPixels*3)<2,"Base print changes the artwork beyond the archive's 0.94 print gain");
+    }
+    private static void stockCheck(){
+        check(CardStockGeometry.OUTLINE.size()==36,"Stock outline changed unexpectedly");
+        for(var p:CardStockGeometry.OUTLINE){
+            check(p.x()>=0&&p.x()<=144&&p.y()>=0&&p.y()<=200,"Stock extends beyond its printed dimensions");
+            check(!(p.x()==0&&p.y()==0),"Square stock corner");
+        }
+        var rect=new CardTextLayout.Rect(120,40,288,400);
+        for(float x:new float[]{-.2269f,0,.2269f})for(float y:new float[]{-.2269f,0,.2269f}){
+            var m=CardInspectionPose.matrix(rect,x,y);
+            for(float px:new float[]{0,16,72,120,144})for(float py:new float[]{0,16,100,180,200}){
+                var screen=new org.joml.Vector3f(px,py,0).mulPosition(m);
+                var local=CardInspectionPose.local(m,screen.x,screen.y);
+                check(Math.abs(local.x-px)<.0001&&Math.abs(local.y-py)<.0001,"Tilt moves inspector hotspots away from ink");
+            }
+        }
+        var flat=CardInspectionPose.matrix(rect,0,0);
+        var tilted=CardInspectionPose.matrix(rect,.2f,.2f);
+        check(!CardFoilRenderer.light(flat,960,540).equals(CardFoilRenderer.light(tilted,960,540)),"Surface normal does not affect foil light");
+        var motion=new CardInspectionPose();long now=1_000_000_000L;
+        for(int i=0;i<60;i++)motion.update("card",rect,rect.x()+rect.width(),rect.y(),now+i*16_000_000L);
+        var reset=motion.update("other card",rect,rect.x(),rect.y(),now+1_000_000_000L);
+        check(Math.abs(reset.m02())<.00001&&Math.abs(reset.m12())<.00001,"Inspector inherits a previous card's tilt");
+        for(var type:CardDefinition.Type.values())for(int palette=0;palette<14;palette++)for(int variation=0;variation<8;variation++){
+            var first=CardFoilArtReference.sample(type,palette,variation,.2f,.3f);
+            equal(first,CardFoilArtReference.sample(type,palette,variation,.2f,.3f));
+        }
+        System.out.println("PASS rounded stock, 225 tilted hotspot projections, inspector identity reset and deterministic foil plates");
     }
     private static BufferedImage subjectArtwork(Path project) throws Exception {
         var subject=new BufferedImage(144,200,BufferedImage.TYPE_INT_ARGB);

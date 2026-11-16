@@ -1,4 +1,4 @@
-return {api_version=2,requires={definitions={'tobattle_catalog:blood_golem'}},run=function(c)
+return {api_version=4,requires={definitions={'tobattle_catalog:blood_golem'}},run=function(c)
  return api.perform('query_cards',{access='rules'},function(query)
   local victims,stats={},{}
   for _,card in ipairs(query.cards) do if card.type=='creature' and card.health>0 then victims[#victims+1]=card.ref;stats[#stats+1]=card end end

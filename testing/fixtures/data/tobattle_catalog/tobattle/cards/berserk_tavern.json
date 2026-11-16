@@ -1,0 +1,30 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "Таверна",
+  "description": "Ваш герой может наносить ответный урон",
+  "cost": 2,
+  "max_health": 4,
+  "departure": "default",
+  "programs": {
+    "continuous": "tobattle_catalog:tavern"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:barrel"
+    }
+  },
+  "tags": [],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "continuous_access": "rules",
+  "attack": 0,
+  "durability": 0
+}

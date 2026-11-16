@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Ярость",
-  "description": "До конца вашего хода ваш герой не может погибнуть. Герой дважды немедленно атакует случайного врага.",
+  "name": "@tobattle_catalog.card.rage.name",
+  "description": "@tobattle_catalog.card.rage.description",
   "cost": 4,
   "attack": 0,
   "max_health": 0,
@@ -17,6 +17,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:blaze_powder"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

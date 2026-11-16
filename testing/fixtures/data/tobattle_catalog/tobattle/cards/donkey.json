@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
   "name": "Осёл",
   "description": "Ваши чары, направленные на это существо, исполняются ещё раз.",
@@ -20,5 +20,6 @@
   },
   "tags": [
     "tobattle:melee"
-  ]
+  ],
+  "data": {}
 }

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Тихоня",
-  "description": "Остальные союзные существа получают +2/+2.",
+  "name": "@tobattle_catalog.card.quiet.name",
+  "description": "@tobattle_catalog.card.quiet.description",
   "cost": 8,
   "attack": 6,
   "max_health": 6,
@@ -17,6 +17,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:allay"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

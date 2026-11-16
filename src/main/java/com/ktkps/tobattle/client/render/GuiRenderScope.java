@@ -10,15 +10,16 @@ import org.lwjgl.opengl.GL14;
 
 /** Explicit GUI state boundary. Pose and clipping scopes also unwind when drawing throws. */
 public final class GuiRenderScope implements AutoCloseable {
-    private final GuiGraphics graphics;
+    private final Runnable flush;
     private final boolean blend,depth,cull,depthMask,scissored;
     private final int sourceRgb,destinationRgb,sourceAlpha,destinationAlpha,depthFunction,activeTexture;
     private final int[] scissor=new int[4],textures=new int[3],boundTextures=new int[3];
     private final float[] color;
     private final ShaderInstance shader;
     private final org.joml.Matrix4f textureMatrix;
-    private GuiRenderScope(GuiGraphics graphics) {
-        this.graphics=graphics;
+    private final org.joml.Vector3f light0,light1;
+    GuiRenderScope(Runnable flush) {
+        this.flush=flush;
         blend=GL11.glIsEnabled(GL11.GL_BLEND);depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST);cull=GL11.glIsEnabled(GL11.GL_CULL_FACE);
         depthMask=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);scissored=GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         sourceRgb=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);destinationRgb=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
@@ -26,13 +27,15 @@ public final class GuiRenderScope implements AutoCloseable {
         depthFunction=GL11.glGetInteger(GL11.GL_DEPTH_FUNC);activeTexture=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX,scissor);color=RenderSystem.getShaderColor().clone();shader=RenderSystem.getShader();
         textureMatrix=new org.joml.Matrix4f(RenderSystem.getTextureMatrix());
+        light0=RenderSystem.shaderLightDirections[0]==null?null:new org.joml.Vector3f(RenderSystem.shaderLightDirections[0]);
+        light1=RenderSystem.shaderLightDirections[1]==null?null:new org.joml.Vector3f(RenderSystem.shaderLightDirections[1]);
         for(int i=0;i<textures.length;i++){
             textures[i]=RenderSystem.getShaderTexture(i);RenderSystem.activeTexture(GL13.GL_TEXTURE0+i);
             boundTextures[i]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         }
-        RenderSystem.activeTexture(activeTexture);graphics.flush();
+        RenderSystem.activeTexture(activeTexture);flush.run();
     }
-    public static GuiRenderScope state(GuiGraphics graphics){return new GuiRenderScope(graphics);}
+    public static GuiRenderScope state(GuiGraphics graphics){return new GuiRenderScope(graphics::flush);}
     public static Pose pose(GuiGraphics graphics){return new Pose(graphics);}
     public static Clip clipLocal(GuiGraphics graphics,int x,int y,int width,int height){return new Clip(graphics,x,y,width,height);}
     /** GUI batch flushes can clear blending; direct meshes still need the caller's alpha convention. */
@@ -40,7 +43,7 @@ public final class GuiRenderScope implements AutoCloseable {
         RenderSystem.enableBlend();GlStateManager._blendFuncSeparate(sourceRgb,destinationRgb,sourceAlpha,destinationAlpha);
     }
     @Override public void close(){
-        try{graphics.flush();}
+        try{flush.run();}
         finally{
             if(blend)RenderSystem.enableBlend();else RenderSystem.disableBlend();
             GlStateManager._blendFuncSeparate(sourceRgb,destinationRgb,sourceAlpha,destinationAlpha);
@@ -50,6 +53,7 @@ public final class GuiRenderScope implements AutoCloseable {
             if(scissored)RenderSystem.enableScissor(scissor[0],scissor[1],scissor[2],scissor[3]);else RenderSystem.disableScissor();
             RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.setShader(()->shader);
             RenderSystem.setTextureMatrix(textureMatrix);
+            RenderSystem.setShaderLights(light0,light1);
             for(int i=0;i<textures.length;i++){
                 RenderSystem.setShaderTexture(i,textures[i]);RenderSystem.activeTexture(GL13.GL_TEXTURE0+i);GlStateManager._bindTexture(boundTextures[i]);
             }

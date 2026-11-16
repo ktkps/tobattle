@@ -1,0 +1,36 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.focus.name",
+  "description": "@tobattle_catalog.card.focus.description",
+  "cost": 5,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:focus"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "item": "minecraft:ender_eye"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:maximum_cost": 5,
+    "catalog:amount": 2
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

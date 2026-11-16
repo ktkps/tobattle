@@ -1,5 +1,5 @@
 return {
- api_version=2,
+ api_version=4,
  requires={programs={'tobattle_catalog:spell_cost_halving'}},
  run=function(c)
   return api.perform('provide_modifiers',{program='tobattle_catalog:spell_cost_halving',duration={kind='turn_end'}},function(effect)

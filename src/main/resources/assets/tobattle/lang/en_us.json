@@ -1,4 +1,7 @@
 {
+  "itemGroup.tobattle.boosters": "ToBattle Boosters & Sets",
+  "item.tobattle.language": "en_us",
+  "item.tobattle.booster.named": "Booster %s",
   "booster.tobattle.cards": "Pack of %s cards",
   "booster.tobattle.deck": "Ready-to-play deck",
   "item.tobattle.booster": "Booster Pack",

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Задира из Незера",
-  "description": "Явление: призывает на сторону врага двух хрюгеров 1/1 со Скоростью.",
+  "name": "@tobattle_catalog.card.piglin_brawler.name",
+  "description": "@tobattle_catalog.card.piglin_brawler.description",
   "cost": 5,
   "attack": 6,
   "max_health": 6,
@@ -17,6 +17,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:piglin"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

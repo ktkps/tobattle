@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphics;
 public final class CardStateEffectRenderer {
     private CardStateEffectRenderer() {}
     public static void render(GuiGraphics g,Font font,BattleFrame.Card card) {
-        var effect=card.transition();if(effect==null || effect.kind()==CardStateTransition.Kind.DAMAGE)return;
+        var effect=card.transition();if(effect==null || (effect.kind()==CardStateTransition.Kind.DAMAGE||effect.kind()==CardStateTransition.Kind.STATUS))return;
         if(card.shown().face()==null && effect.kind()!=CardStateTransition.Kind.DEPARTURE)return;
         float p=effect.progress(),alpha=(float)Math.sin(p*Math.PI);
         if(alpha<.025f)return;

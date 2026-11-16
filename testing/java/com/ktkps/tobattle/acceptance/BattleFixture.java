@@ -42,6 +42,8 @@ public final class BattleFixture implements AutoCloseable {
         check(view(actor).stage() != Battle.Stage.FAULTED, "Battle faulted after play");
     }
     public void end() { applied(battle.endTurn(view(A).activePlayer(), battle.revision())); }
+    public void equip(UUID actor,long item){applied(battle.reposition(actor,item,battle.revision(),card(actor,view(actor).hero()).pose()));check(card(actor,view(actor).hero()).visibleStats().weapon()==item,"Item did not equip");}
+    public void playEquipped(UUID actor,String definition){play(actor,definition);equip(actor,find(actor,definition,Battle.Zone.PLAY_AREA));}
     public void resolveChoices() {
         for (int count = 0; battle.pending() != null && count < 16; count++) {
             var pending = battle.pending(); var choice = view(pending.actor()).choice();
@@ -53,8 +55,7 @@ public final class BattleFixture implements AutoCloseable {
     }
     public int heroHealth(UUID actor) { return card(actor, view(actor).hero()).visibleStats().health(); }
     public static CardDefinition spell(String id, String program) {
-        return new CardDefinition(id, CardDefinition.Type.SPELL, 0, 0, 0, 0, CardDefinition.Departure.DEFAULT, java.util.Set.of("tobattle:melee"),
-                id, "", Map.of(CardDefinition.Hook.PLAY, program), Map.of(), Map.of(), new ProgramData.Schema(Map.of()), false, true,EffectRuntime.Access.OWN,true);
+        return new CardDefinition(id,CardDefinition.Type.SPELL,0,0,0,0,CardDefinition.Departure.DEFAULT,java.util.Set.of("tobattle:melee"),id,"",Map.of(CardDefinition.Hook.PLAY, program),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true,EffectRuntime.Access.OWN,true);
     }
     public static BattleContent withScript(BattleContent base, String id, String lua) {
         var cards = new LinkedHashMap<>(base.cards()); var programs = new LinkedHashMap<>(base.programs());

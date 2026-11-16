@@ -1,4 +1,4 @@
-return {api_version=2,run=function(c)
+return {api_version=4,run=function(c)
  local modifiers={}
  for _,card in ipairs(c.objects) do
   if card.controller==c.actor and card.type=='spell' and card.zone=='hand' then

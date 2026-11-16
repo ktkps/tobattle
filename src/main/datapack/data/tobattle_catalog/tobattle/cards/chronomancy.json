@@ -1,25 +1,31 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Хрономантия",
-  "description": "Поменяйте стопки добора и сброса местами. Текущая и максимальная энергия становятся 10",
+  "name": "@tobattle_catalog.card.chronomancy.name",
+  "description": "@tobattle_catalog.card.chronomancy.description",
   "cost": 9,
   "attack": 0,
-  "max_health": 0,
   "durability": 0,
-  "departure": "default",
+  "max_health": 0,
+  "departure": "ash",
   "programs": {
-    "play": "tobattle_catalog:effects"
+    "play": "tobattle_catalog:ritual"
   },
+  "listeners": {},
   "data": {
-    "catalog:effect": "chronomancy",
-    "catalog:amount": 0,
     "tobattle:appearance": {
       "frame": "legendary",
       "item": "minecraft:clock"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "legendary"
+    },
+    "catalog:energy": 10
   },
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

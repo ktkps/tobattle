@@ -10,6 +10,7 @@ import net.minecraft.client.gui.Font;
 import java.util.*;
 import java.util.function.Function;
 import com.ktkps.tobattle.core.CardDefinition;
+import com.ktkps.tobattle.core.CardSide;
 import net.minecraft.client.gui.GuiGraphics;
 
 /** Actual legacy right-edge glass strip; consumes authorized history portraits, never card definitions. */
@@ -54,8 +55,8 @@ public final class ActionHistoryBar {
             g.flush(); try(var guiPose2=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, 2);
             drawContainerOutline(g, tx, ty, 24, 24, 4, border);
             g.flush(); }
-            long damage=Math.max(0,-record.sourceHealthDelta());
-            for(var target:record.targets())damage+=Math.max(0,-target.healthDelta());
+            long damage=damage(record.sourceHealthDelta(),record.sourceSideDeltas());
+            for(var target:record.targets())damage+=damage(target.healthDelta(),target.sideDeltas());
             if(damage>0)try(var impact=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,3);DamageBurstRenderer.draw(g,font,tx+18,ty+7,damage,.27f,1,false,0);
             }
@@ -78,6 +79,7 @@ public final class ActionHistoryBar {
         g.flush(); try(var guiPose4=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, (int)BattleUiTheme.PREVIEW);
         portrait(g, font, hovered.source(), x, y, names);
         healthBadge(g, font, hovered.source(), hovered.sourceHealthDelta(), x, y);
+        sideBadges(g,font,hovered.sourceSideDeltas(),x,y);
         badge(g, x + 28, y + 92, hovered.marks());
         if (!targets.isEmpty()) {
             g.drawString(font, "→", x + 76, y + 46, 0xFFE6D8BE, false);
@@ -85,10 +87,27 @@ public final class ActionHistoryBar {
                 var target = targets.get(i); int tx = x + 90 + i * 82;
                 portrait(g, font, target.card(), tx, y, names);
                 healthBadge(g, font, target.card(), target.healthDelta(), tx, y);
+                sideBadges(g,font,target.sideDeltas(),tx,y);
                 badge(g, tx + 28, y + 92, target.marks());
             }
         }
         g.flush(); }
+    }
+    private static long damage(long scalar,Map<CardSide,Long> sides) {
+        return Math.max(Math.max(0,-scalar),sides.values().stream().mapToLong(v->Math.max(0,-v)).max().orElse(0));
+    }
+    private static void sideBadges(GuiGraphics g,Font font,Map<CardSide,Long> sides,int x,int y) {
+        for(var side:CardSide.values()){
+            long amount=sides.getOrDefault(side,0L);if(amount==0)continue;
+            float cx=x+switch(side){case FRONT,BACK->36;case LEFT->9;case RIGHT->63;};
+            float cy=y+switch(side){case FRONT->6;case BACK->91;case LEFT,RIGHT->38;};
+            String text=(amount>0?"+":"")+amount;
+            try(var pose=GuiRenderScope.pose(g)){
+                g.pose().translate(cx,cy,14);g.pose().scale(.65f,.65f,1);
+                int half=font.width(text)/2;g.fill(-half-2,-1,half+3,9,0xE0111923);
+                g.drawString(font,text,-half,0,amount<0?0xFFFF847D:0xFF91EBAE,false);
+            }
+        }
     }
     private static void healthBadge(GuiGraphics g, Font font, Battle.CardView card, long value, int x, int y) {
         if (card==null || card.face() == null || value == 0) return;

@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         if c.event.kind == "turn_step" then
             if c.event.values.step ~= "refill" or c.event.values.edge ~= "before" then return api.finish() end

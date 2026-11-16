@@ -1,4 +1,8 @@
 package com.ktkps.tobattle.client.table;
+import com.ktkps.tobattle.client.render.AttackTargetRenderer;
+import com.ktkps.tobattle.client.render.CardMarkerRenderer;
+import com.ktkps.tobattle.client.render.CardSleepRenderer;
+import com.ktkps.tobattle.client.render.EffectFlightRenderer;
 
 import com.ktkps.tobattle.client.render.BattleCardRenderer;
 import com.ktkps.tobattle.client.render.GuiRenderScope;
@@ -28,6 +32,7 @@ public final class BattleScreen extends Screen {
     private final BattleInteraction input;
     private final ActionHistoryBar history = new ActionHistoryBar();
     private final CardInspection inspection=new CardInspection();
+    private final CardInspectionRenderer inspectionRenderer=new CardInspectionRenderer();
     private BattleLayout layout;
     private BattleFrame.Card hovered;
     private float mouseX, mouseY;
@@ -68,9 +73,9 @@ public final class BattleScreen extends Screen {
         frame=session.frame(layout,mouseX,mouseY,!menu);
         if(frame.result()!=null)menu=false;
         hovered=frame.card(frame.hovered());
-        inspection.update(frame,hasAltDown(),frame.opening()==null && !menu && !frame.dragging() && frame.result()==null
+        inspection.update(frame,frame.opening()==null && !menu && frame.result()==null
                 && frame.view()!=null && frame.view().stage()!=Battle.Stage.FINISHED && frame.view().stage()!=Battle.Stage.FAULTED
-                && (frame.choice()==null || frame.boardChoice()));
+                && frame.choice()==null);
         UUID choiceToken=frame.choice()==null?null:frame.choice().token();
         if(!Objects.equals(choiceToken,galleryChoice)){galleryChoice=choiceToken;galleryPage=0;}
         var view=frame.view();
@@ -82,12 +87,15 @@ public final class BattleScreen extends Screen {
             g.pose().scale(layout.scale,layout.scale,1);
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.setShaderColor(1,1,1,1);
             if(view==null){label(g,"Ожидание состояния партии…",layout.width/2,layout.height/2,0xFFE6E1D5);return;}
-            piles(g);arrows(g);
+            playfield(g);
+            EffectFlightRenderer.render(g,frame,true);
+            var held=frame.card(frame.held());
+            if(frame.dragging()&&held!=null&&held.shown().zone()==Battle.Zone.HAND)dropFeedback(g,held);
+            g.flush();piles(g);
             for(long id:frame.drawOrder()){
                 if(id<0)SlotTokenRenderer.render(g,font,frame.token(id),frame.viewer(),id==frame.held());
-                else {var card=frame.card(id);if(frame.opening()==null || !OpeningRenderer.card(card,frame))drawCard(g,card,card.layer());}
+                else {var card=frame.card(id);if(frame.opening()==null || !OpeningRenderer.card(card,frame)){drawCard(g,card,card.layer());CardMarkerRenderer.render(g,font,frame,card);AttackTargetRenderer.renderCard(g,frame,card);}}
             }
-            var held=frame.card(frame.held());
             try(var hud=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.HUD);
                 resources(g,view.resources(),true);resources(g,view.opponentResources(),false);
@@ -95,13 +103,15 @@ public final class BattleScreen extends Screen {
                 endTurn.render(g,(int)mouseX,(int)mouseY,partialTick);
                 if(!frame.feedback().isEmpty())label(g,frame.feedback(),layout.width/2,layout.height-112,0xFFFFB99F);
                 if(!frame.available())label(g,"Восстановление связи…",layout.width/2,70,0xFFFFCF82);
-                if(frame.dragging() && held!=null && held.shown().zone()==Battle.Zone.HAND)dropFeedback(g,held);
             }
             try(var effects=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.EFFECTS);
+                CardSleepRenderer.render(g,font,frame);
+                EffectFlightRenderer.render(g,frame,false);
                 CardBurnRenderer.particles(g,frame);DamageBurstRenderer.impacts(g,font,frame);
             }
             history.render(g,font,frame,this::participantName);
+            if(!menu&&!inspection.active()&&!frame.dragging()&&frame.choice()==null)com.ktkps.tobattle.client.render.WeaponWidgetRenderer.preview(g,font,frame);
             if(!menu && frame.choice()==null && !frame.dragging())pileTooltip(g);
             try(var choiceLayer=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.CHOICE);
@@ -120,52 +130,32 @@ public final class BattleScreen extends Screen {
         }
         OpeningRenderer.render(g,font,frame,width,height,partialTick);
         var inspected=inspection.card(frame);
-        if(inspected!=null)CardInspectionRenderer.render(g,font,inspected.shown(),participantName(inspected.shown().controller()),
-                width,height,inspection.scroll(),partialTick,frame.viewer());
+        if(inspected!=null)inspectionRenderer.render(g,font,inspected.shown(),participantName(inspected.shown().controller()),
+                width,height,mx,my,partialTick,frame.viewer());
     }
     private String participantName(UUID participant) {return frame.participantName(participant);}
+    private void playfield(GuiGraphics g){
+        var held=frame.card(frame.held());
+        if(!frame.dragging()||frame.busy()||held==null||held.shown().zone()!=Battle.Zone.HAND||!held.shown().controller().equals(frame.viewer()))return;
+        var area=layout.playfield();
+        try(var pose=GuiRenderScope.pose(g)){
+            g.pose().translate(0,0,BattleUiTheme.TABLE);
+            g.renderOutline(Math.round(area.x()),Math.round(area.y()),Math.round(area.width()),Math.round(area.height()),0x506E879C);
+            g.flush();
+        }
+    }
     private void drawCard(GuiGraphics g, BattleFrame.Card card, float layer) {
+        if(frame.equippedHero(card.id())!=null){com.ktkps.tobattle.client.render.WeaponWidgetRenderer.render(g,frame,card,layer);return;}
         String name = participantName(card.shown().controller());
         boolean dimmed=frame.boardChoice() && frame.choice()!=null && !frame.busy() && !frame.candidate(card.id());
-        BattleCardRenderer.render(g, font, card, frame.candidate(card.id()), frame.selectedCard(card.id()), layer, name, !card.shown().controller().equals(frame.viewer()),dimmed?.38f:1);
+        BattleCardRenderer.render(g, font, card, frame.candidate(card.id()), frame.selectedCard(card.id()), layer, name, !card.shown().controller().equals(frame.viewer()),frame.view().reversed(),dimmed?.38f:1);
+        com.ktkps.tobattle.client.render.WeaponWidgetRenderer.pulse(g,frame,card,layer);
         float detail=BattleUiTheme.OBJECT_SPAN/Math.max(1,frame.drawOrder().size());
-        attackMarker(g,card,layer+Math.min(1,detail*.1f));
         try(var guiPose1=GuiRenderScope.pose(g)){ g.pose().translate(0, 0, layer+Math.min(2,detail*.2f));
         CardStateEffectRenderer.render(g,font,card);
         SlotTokenRenderer.buildingOwner(g,card,frame.viewer());
         if(card.selectionOrder()>0)label(g,Integer.toString(card.selectionOrder()),card.x(),card.y(),0xFFFFCF77);
         g.flush(); }
-    }
-    private boolean markerShown(BattleFrame.Card card) {return card.marker()!=null;}
-    private BattleLayout.Point markerPoint(BattleFrame.Card card) {
-        var point=card.marker();return new BattleLayout.Point(point.x(),point.y(),point.angle());
-    }
-    private BattleFrame.Card markerAt(float x,float y) {return frame.markerAt(x,y);}
-    private void attackMarker(GuiGraphics g, BattleFrame.Card card, float layer) {
-        if (!markerShown(card)) return;
-        var point = markerPoint(card); var stats = card.shown().visibleStats();
-        try(var guiPose2=GuiRenderScope.pose(g)){ g.pose().translate(point.x(), point.y(), layer);
-        g.pose().mulPose(new org.joml.Quaternionf().rotateZ((float)Math.toRadians(point.angle())));
-        int w = Math.round(card.width()), left = -w / 2;
-        if (stats.attackSkipped()) {
-            markerBand(g, left, -1, w, 3, 0xFF92999F);
-        } else {
-            float half = w / 2f;
-            int color=card.shown().controller().equals(frame.viewer())?BattleUiTheme.ALLY_COLOR:BattleUiTheme.ENEMY_COLOR;
-            for (int x = left; x < left + w; x++) {
-                int y = Math.round(Math.abs(x + .5f) / half * 5 - 3);
-                g.fill(x, y, x + 1, y + 2, color);
-            }
-        }
-        g.flush(); }
-    }
-    private static void markerBand(GuiGraphics g, int x, int y, int width, int height, int color) {
-        float radius = height / 2f;
-        for (int row = 0; row < height; row++) {
-            float dy = row + .5f - radius;
-            float inset = radius - (float)Math.sqrt(Math.max(0, radius * radius - dy * dy));
-            g.fill(x + (int)Math.floor(inset), y + row, x + width - (int)Math.floor(inset), y + row + 1, color);
-        }
     }
     private List<BattleFrame.Card> pileCards(Battle.Zone zone,boolean own) {return frame.pile(zone,own);}
     private void piles(GuiGraphics g) {
@@ -216,24 +206,11 @@ public final class BattleScreen extends Screen {
             row++;
         }
     }
-    private void arrows(GuiGraphics g) {
-        for (var card : frame.objects()) if (card == hovered && card.shown().visibleStats() != null && card.shown().visibleStats().attackReady() && card.shown().attackTarget() != null && card.shown().zone() == Battle.Zone.PLAY_AREA) {
-            var target = frame.card(card.shown().attackTarget());
-            if (target == null) continue;
-            float dx = target.x() - card.x(), dy = target.y() - card.y(), length = (float)Math.hypot(dx, dy);
-            if (length < 1) continue;
-            float start = card.height() / 2 + 3;
-            for (float t = start; t < length - target.height() / 2; t += 7) {
-                int x = (int)(card.x() + dx / length * t), y = (int)(card.y() + dy / length * t);
-                g.fill(x - 1, y - 1, x + 1, y + 1, 0xAAE5C488);
-            }
-        }
-    }
     private BattleFrame.Card pick(float x,float y) {return frame.pick(x,y);}
     private void dropFeedback(GuiGraphics g, BattleFrame.Card card) {
         var drop = layout.drop(card.x(), card.y());
         if (drop == BattleLayout.Drop.SACRIFICE) g.renderOutline(1, 1, (int)layout.width - 2, (int)layout.height - 2, 0xFFDB874C);
-        if (drop == BattleLayout.Drop.PLAY) g.renderOutline(85, 38, (int)layout.width - 210, (int)layout.height - 96, 0x4474CDB2);
+        if (drop == BattleLayout.Drop.PLAY) { var area=layout.playfield();g.renderOutline(Math.round(area.x()),Math.round(area.y()),Math.round(area.width()),Math.round(area.height()),0x4474CDB2); }
     }
     private void choices(GuiGraphics g) {
         var choice = frame.choice(); if (choice == null || frame.busy()) return;
@@ -282,7 +259,7 @@ public final class BattleScreen extends Screen {
         label(g, text, x + w / 2, y + h / 2 - 4, !enabled ? 0xFF78827F : hover ? 0xFFFFD392 : 0xFFE4DED1);
     }
     @Override public boolean mouseClicked(double x, double y, int button) {
-        if(inspection.active())return true;
+        if(inspection.active()){if(button==0&&!com.ktkps.tobattle.client.render.CardInspectionLayout.card(width,height).contains(x,y))inspection.dismiss();return true;}
         if(frame==null)return true;
         float mx=(float)x/frame.layout().scale,my=(float)y/frame.layout().scale;
         var view = frame.view(); if (view == null) return true;
@@ -317,23 +294,19 @@ public final class BattleScreen extends Screen {
             if (frame.dragging()) { input.cancelGesture(); return true; }
             if (frame.choice() != null) { input.choose(true); return true; }
             var card = pick(mx, my);
+            if(card!=null && frame.confirmedOwnTurn() && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(frame.viewer())
+                    && card.shown().visibleStats()!=null && (card.shown().visibleStats().type()==com.ktkps.tobattle.core.CardDefinition.Type.CREATURE
+                    ||card.shown().visibleStats().type()==com.ktkps.tobattle.core.CardDefinition.Type.HERO)){
+                input.send(Action.TOGGLE_ATTACK_SKIP,card.id(),null);return true;
+            }
             if(card!=null && card.shown().zone()==Battle.Zone.PLAY_AREA && card.shown().controller().equals(frame.viewer())
-                    && card.shown().visibleStats()!=null && card.shown().visibleStats().type()==com.ktkps.tobattle.core.CardDefinition.Type.BUILDING){
+                    && card.shown().visibleStats()!=null && card.shown().visibleStats().type()==com.ktkps.tobattle.core.CardDefinition.Type.STRUCTURE){
                 input.send(Action.TOGGLE_DEMOLITION,card.id(),null);return true;
             }
-            if (card != null && card.shown().zone() == Battle.Zone.PLAY_AREA && card.shown().controller().equals(frame.viewer())
-                    && card.shown().visibleStats() != null && (card.shown().visibleStats().attackReady() || card.shown().visibleStats().attackSkipped()))
-                input.send(Action.TOGGLE_ATTACK_SKIP, card.id(), null);
             return true;
         }
         if (button != 0) return true;
         if (endTurn.mouseClicked(mx, my, button)) return true;
-        if (frame.choice() == null) {
-            var marker = markerAt(mx, my);
-            if (marker != null && marker.shown().controller().equals(frame.viewer())) {
-                input.send(Action.TOGGLE_ATTACK_SKIP, marker.id(), null); return true;
-            }
-        }
         var choice = frame.choice();
         if (choice != null && !frame.busy()) {
             if(frame.boardChoice() && (choice.minimum()!=1 || choice.maximum()!=1) && boardConfirm().hit(mx,my)){input.choose(false);return true;}
@@ -347,6 +320,7 @@ public final class BattleScreen extends Screen {
             }
         }
         long object=frame.pickObject(mx,my);
+        inspection.press(frame,object,x,y);
         if (object!=0 && session.press(object, mx, my)) return true;
         return true;
     }
@@ -357,19 +331,20 @@ public final class BattleScreen extends Screen {
     private float galleryX(int index,int count) {return BattleUiTheme.galleryX(layout,index,count,galleryPage);}
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if(inspection.active())return true;
+        if(button==0)inspection.move(x,y);
         if (button == 0) input.move((float)x / layout.scale, (float)y / layout.scale); return true;
     }
     @Override public boolean mouseReleased(double x, double y, int button) {
         if(inspection.active())return true;
-        if (button == 0) input.release((float)x/layout.scale,(float)y/layout.scale); return true;
+        if (button == 0){if(inspection.release(frame,x,y))input.cancelGesture(false);else input.release((float)x/layout.scale,(float)y/layout.scale);} return true;
     }
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        if(inspection.active()){inspection.scroll(vertical);return true;}
-        if (!history.scroll(vertical)) input.rotate(vertical); return true;
+        if(inspection.active())return true;
+        history.scroll(vertical); return true;
     }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if(frame==null)return super.keyPressed(key,scan,modifiers);
-        if(inspection.active() && key==GLFW.GLFW_KEY_ESCAPE){inspection.dismiss();return true;}
+        if(inspection.active()){if(key==GLFW.GLFW_KEY_ESCAPE)inspection.dismiss();return true;}
         if (key == GLFW.GLFW_KEY_T || key == GLFW.GLFW_KEY_SLASH) {
             input.cancelGesture(); minecraft.setScreen(new net.minecraft.client.gui.screens.ChatScreen(key == GLFW.GLFW_KEY_SLASH ? "/" : "")); return true;
         }

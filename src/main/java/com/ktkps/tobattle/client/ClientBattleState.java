@@ -29,6 +29,20 @@ public final class ClientBattleState {
         public Battle.CardView presentationBefore() { return presentationBefore; }
         public HandGesture gesture(){return gesture;}
     }
+
+    private com.ktkps.tobattle.network.SceneProtocol.Targets targets;
+    private long targetsAt;
+    public void targets(com.ktkps.tobattle.network.SceneProtocol.Targets value){
+        if(view==null||!value.battle().equals(view.id())||targets!=null&&targets.battle().equals(value.battle())&&value.sequence()<=targets.sequence())return;
+        targets=value;targetsAt=System.nanoTime();
+    }
+    public java.util.Map<Long,java.util.List<Battle.AttackRay>> targets(){
+        return !freshTargets()
+                ?java.util.Map.of():targets.attacks();
+    }
+    private boolean freshTargets(){return targets!=null&&view!=null&&targets.battle().equals(view.id())&&System.nanoTime()-targetsAt<=500_000_000L;}
+    public Set<Long> skippedAttacks(){return freshTargets()?targets.skipped():Set.of();}
+    public Map<Long,Battle.IncomingDamage> incomingDamage(){return freshTargets()?targets.damage():Map.of();}
     private final Map<Long, CardObject> cards = new LinkedHashMap<>();
     public static final class TokenObject {
         private SlotTokens.Token confirmed,displayed;
@@ -266,7 +280,7 @@ public final class ClientBattleState {
             var resource = change.resource();
             String key = switch (resource.resource()) {
                 case ENERGY -> "energy"; case MAXIMUM_ENERGY -> "maximum_energy"; case ENERGY_CAP -> "energy_cap";
-                case CREATURE_LIMIT -> "creature_limit"; case HAND_LIMIT -> "hand_limit"; case TOKEN -> "token:" + resource.token();
+                case CREATURE_LIMIT -> "creature_limit"; case HAND_LIMIT -> "hand_limit"; case ITEM_LIMIT -> "item_limit";case TOKEN -> "token:" + resource.token();
             };
             var values = new LinkedHashMap<>(resource.participant().equals(viewer) ? own : enemy); values.put(key, resource.after());
             if (resource.participant().equals(viewer)) own = Map.copyOf(values); else enemy = Map.copyOf(values);

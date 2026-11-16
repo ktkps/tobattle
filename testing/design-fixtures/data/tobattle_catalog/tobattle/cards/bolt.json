@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Магический удар",
   "description": "Нанесите выбранной цели 6 урона.",
@@ -21,7 +21,8 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:amethyst_shard"
-    }
+    },
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Жмякательная слизь",
-  "description": "Явление: прочность вражеского оружия становится 0",
+  "name": "@tobattle_catalog.card.slime.name",
+  "description": "@tobattle_catalog.card.slime.description",
   "cost": 3,
   "attack": 2,
   "max_health": 3,
@@ -17,6 +17,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:slime"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "properties": {

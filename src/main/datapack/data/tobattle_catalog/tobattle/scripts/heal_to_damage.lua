@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         return api.perform("subscribe", {key = "enemy_healing_to_damage", scope = "hero", event = "action_replace",
             handler = "convert", condition = "enemy_heal", zones = {"play_area"}, lifetime = "source"},

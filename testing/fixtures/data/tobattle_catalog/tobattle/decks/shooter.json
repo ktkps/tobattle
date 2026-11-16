@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "hero": "tobattle_catalog:hero",
+  "schema": 2,
   "cards": [
+    "tobattle_catalog:hero",
     "tobattle_catalog:energy",
     "tobattle_catalog:energy",
     "tobattle_catalog:brute",

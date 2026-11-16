@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
   "name": "Учебный лук",
   "description": "Каждая атака расходует 1 прочность.",
   "cost": 2,
@@ -26,6 +26,7 @@
           "description": "Герой по умолчанию не наносит ответного урона, даже с оружием."
         }
       ]
-    }
+    },
+    "tobattle:subtype": "tobattle:weapon"
   }
 }

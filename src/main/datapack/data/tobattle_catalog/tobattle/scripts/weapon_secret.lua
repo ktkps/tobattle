@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         return api.perform("end_scope", {scope = "secret"}, function(ended)
             return api.perform("change_card", {target = c.source, property = "cleanup_allowed", operation = "set", value = false}, function(kept)
@@ -18,7 +18,7 @@ return {
                     return api.perform("change_card", {target = c.source, property = "cleanup_allowed", operation = "set", value = true}, function(cleanup)
                         return api.perform("query_cards", {participant = c.actor_ref, zones = {"hand"}}, function(hand)
                             local pool = {}
-                            for _, card in ipairs(hand.cards) do if card.type == "weapon" then pool[#pool + 1] = card.ref end end
+                            for _, card in ipairs(hand.cards) do if card.type == "item" then pool[#pool + 1] = card.ref end end
                             return api.perform("random", {choices = pool}, function(random)
                                 if not random.selected[1] then return api.finish() end
                                 return api.perform("play_card", {target = random.selected[1], from = {"hand"}, payment = "normal"}, function(played) return api.finish() end)

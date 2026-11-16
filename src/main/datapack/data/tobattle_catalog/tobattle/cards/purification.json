@@ -1,0 +1,43 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "spell",
+  "name": "@tobattle_catalog.card.purification.name",
+  "description": "@tobattle_catalog.card.purification.description",
+  "cost": 3,
+  "attack": 0,
+  "durability": 0,
+  "max_health": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:purify",
+    "play_targets": "tobattle_catalog:targets"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "keywords": [
+        {
+          "description": "@tobattle_catalog.effect.purification.description",
+          "title": "@tobattle_catalog.effect.purification.name"
+        }
+      ],
+      "item": "minecraft:milk_bucket"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:target_type": "creature",
+    "catalog:side": "any"
+  },
+  "tags": [
+    "tobattle:base"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

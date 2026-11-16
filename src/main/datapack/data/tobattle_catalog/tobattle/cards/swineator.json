@@ -1,0 +1,48 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "@tobattle_catalog.card.swineator.name",
+  "description": "@tobattle_catalog.card.swineator.description",
+  "cost": 9,
+  "attack": 9,
+  "durability": 0,
+  "max_health": 9,
+  "departure": "default",
+  "programs": {},
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "entity_visual": {
+        "equipment": {
+          "legs": "minecraft:golden_leggings",
+          "feet": "minecraft:golden_boots",
+          "chest": "minecraft:golden_chestplate",
+          "head": "minecraft:golden_helmet"
+        }
+      },
+      "frame": "mythic",
+      "entity": "minecraft:piglin_brute"
+    },
+    "tobattle:collection": {
+      "rarity": "mythic"
+    },
+    "tobattle:initial_armor": 4,
+    "tobattle:description_values": {
+      "value_1": {
+        "data": "tobattle:initial_armor",
+        "kind": "number"
+      }
+    }
+  },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee"
+  ],
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "hero": "tobattle_lab:hero",
+  "schema": 2,
   "cards": [
+    "tobattle_lab:hero",
     "tobattle_lab:chronicle",
     "tobattle_lab:chronicle",
     "tobattle_lab:copy",

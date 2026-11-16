@@ -4,7 +4,6 @@ import com.ktkps.tobattle.core.BoardGeometry;
 
 /** Shared presentation geometry and analytic drag. No game rules or platform clock. */
 public final class SceneMotion {
-    public static final double HALF_WIDTH = 130, HALF_HEIGHT = 64;
     public static final double DRAG = 3, REST_SPEED = 4, REST_SPIN = 3, MAX_SPEED = 1400;
     // Legacy PhysicalCard: 20 time units/s, 72px card width; sampled at a fixed 60Hz.
     public static final double ROTATION_STEP=1.0/60, LEGACY_PIXELS_PER_UNIT=72/BoardGeometry.WIDTH;
@@ -17,7 +16,7 @@ public final class SceneMotion {
     public record Bounds(double halfWidth,double halfHeight){
         public Bounds{if(!Double.isFinite(halfWidth) || !Double.isFinite(halfHeight) || halfWidth<16 || halfHeight<16 || halfWidth>500 || halfHeight>500)throw new IllegalArgumentException("Invalid motion bounds");}
     }
-    public static final Bounds BOARD_BOUNDS=new Bounds(HALF_WIDTH,HALF_HEIGHT);
+    public static final Bounds BOARD_BOUNDS=new Bounds(BoardGeometry.HALF_WIDTH,BoardGeometry.HALF_HEIGHT);
     public static Shape shape(long object){return SlotTokens.isToken(object)?Shape.TOKEN:Shape.CARD;}
     public record State(BoardGeometry.Pose pose, double vx, double vy, double spin, double rotationPhase) {
         public State(BoardGeometry.Pose pose,double vx,double vy,double spin){this(pose,vx,vy,spin,0);}
@@ -37,12 +36,9 @@ public final class SceneMotion {
         return bound(pose,shape,BOARD_BOUNDS);
     }
     public static BoardGeometry.Pose bound(BoardGeometry.Pose pose,Shape shape,Bounds bounds) {
-        double rad = Math.toRadians(pose.angle()), c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
-        double hx = (BoardGeometry.WIDTH * c + BoardGeometry.HEIGHT * s) / 2;
-        double hy = (BoardGeometry.WIDTH * s + BoardGeometry.HEIGHT * c) / 2;
-        if(shape==Shape.TOKEN)hx=hy=TOKEN_RADIUS;
-        return new BoardGeometry.Pose(Math.clamp(pose.x(), -bounds.halfWidth + hx, bounds.halfWidth - hx),
-                Math.clamp(pose.y(), -bounds.halfHeight + hy, bounds.halfHeight - hy), pose.angle());
+        if(shape==Shape.CARD)return BoardGeometry.bound(pose,bounds.halfWidth,bounds.halfHeight);
+        return new BoardGeometry.Pose(Math.clamp(pose.x(), -bounds.halfWidth + TOKEN_RADIUS, bounds.halfWidth - TOKEN_RADIUS),
+                Math.clamp(pose.y(), -bounds.halfHeight + TOKEN_RADIUS, bounds.halfHeight - TOKEN_RADIUS), pose.angle());
     }
     public static State advance(State state, double seconds, boolean bounded) {
         return advance(state,seconds,bounded,Shape.CARD);

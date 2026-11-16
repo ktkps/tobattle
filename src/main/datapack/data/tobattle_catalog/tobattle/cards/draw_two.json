@@ -1,25 +1,32 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Добор двух",
-  "description": "Возьмите две карты.",
+  "name": "@tobattle_catalog.card.draw_two.name",
+  "description": "@tobattle_catalog.card.draw_two.description",
   "cost": 4,
   "attack": 0,
-  "max_health": 0,
   "durability": 0,
+  "max_health": 0,
   "departure": "default",
   "programs": {
     "play": "tobattle_catalog:effects"
   },
+  "listeners": {},
   "data": {
-    "catalog:effect": "draw",
-    "catalog:amount": 2,
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:map"
-    }
+      "item": "minecraft:paper"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "draw",
+    "catalog:amount": 2
   },
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

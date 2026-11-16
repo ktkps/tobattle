@@ -1,0 +1,45 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "@tobattle_catalog.card.negotiation_club.name",
+  "description": "@tobattle_catalog.card.negotiation_club.description",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 0,
+  "durability": 1,
+  "departure": "default",
+  "uncollectible": true,
+  "programs": {},
+  "listeners": {
+    "turn_finished": {
+      "handler": "expire",
+      "program": "tobattle_catalog:temporary_hand",
+      "zones": [
+        "hand"
+      ],
+      "condition": "own_end"
+    }
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "keywords": [
+        {
+          "description": "@tobattle_catalog.effect.temporary.description",
+          "title": "@tobattle_catalog.effect.temporary.name"
+        }
+      ],
+      "item": "minecraft:wooden_hoe"
+    },
+    "tobattle:subtype": "tobattle:weapon",
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:sacrifice_allowed": false,
+    "tobattle:booster_eligible": false
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

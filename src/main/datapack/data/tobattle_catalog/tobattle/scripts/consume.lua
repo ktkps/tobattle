@@ -1,4 +1,4 @@
-return {api_version=2,run=function(c)
+return {api_version=4,run=function(c)
  if not c.target then return api.finish() end
  return api.perform('query_cards',{access='rules'},function(query)
   local victim

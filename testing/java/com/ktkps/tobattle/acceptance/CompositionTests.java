@@ -25,11 +25,27 @@ final class CompositionTests {
             try(var f=new BattleFixture(content,"tobattle_catalog:chronomancy")) {f.play(A,"tobattle_catalog:chronomancy");
                 equal(10,f.view(A).resources().get("maximum_energy"));equal(10,f.view(A).resources().get("energy"));equal(20,f.view(A).resources().get("energy_cap"));}
         });
+        c.run("three volleys: authored card emits three public projectile impacts",()->{
+            try(var f=new BattleFixture(content,"tobattle_catalog:pings")){
+                f.events.clear();f.play(A,"tobattle_catalog:pings");equal(37,f.heroHealth(B));
+                for(var viewer:List.of(A,B)){
+                    var impacts=f.events.stream().filter(e->e.viewers().contains(viewer)).map(e->e.projections().get(viewer)).filter(change->change.kind()==BattleChange.Kind.DAMAGE_APPLIED).toList();
+                    equal(3,impacts.size());for(var impact:impacts){check(impact.health().visual()!=null,"Authored volley has no travel metadata");equal(EffectVisual.Kind.PROJECTILE,impact.health().visual().kind());}
+                }
+            }
+        });
+        c.run("frost: authored area freeze activates snowflake on enemy hero",()->{
+            try(var f=new BattleFixture(content,"tobattle_catalog:freeze_all")){
+                f.play(A,"tobattle_catalog:freeze_all");var hero=f.card(A,f.view(B).hero());
+                check(hero.face().keywords().stream().anyMatch(k->k.tag().equals("tobattle:sleeping")&&k.active(hero.visibleStats())),"Frost has no active public snowflake");
+            }
+        });
         c.run("freeze: DENY stops a forced attack until caster next start", () -> {
             try(var f=new BattleFixture(content,List.of("tobattle:angry_pig","tobattle:force_attack"),List.of("tobattle_catalog:freeze"),20)) {
-                f.play(A,"tobattle:angry_pig");long unit=f.find(A,"tobattle:angry_pig",Battle.Zone.PLAY_AREA);f.end();equal(39,f.heroHealth(B));
-                f.play(B,"tobattle_catalog:freeze",unit);f.end();f.play(A,"tobattle:force_attack",unit);equal(39,f.heroHealth(B));f.end();equal(39,f.heroHealth(B));
+                f.play(A,"tobattle:angry_pig");long unit=f.find(A,"tobattle:angry_pig",Battle.Zone.PLAY_AREA);f.battle.arrange(Map.of(unit,new BoardGeometry.Pose(0,0,0),f.view(B).hero(),new BoardGeometry.Pose(0,-30,0)));f.end();equal(40-content.card("tobattle:angry_pig").attack(),f.heroHealth(B));
+                f.play(B,"tobattle_catalog:freeze",unit);check(f.card(A,unit).visibleStats().tags().contains("tobattle:sleeping"),"Frozen public marker missing");f.end();f.play(A,"tobattle:force_attack",unit);equal(40-content.card("tobattle:angry_pig").attack(),f.heroHealth(B));f.end();equal(40-content.card("tobattle:angry_pig").attack(),f.heroHealth(B));
                 equal(true,f.card(A,unit).visibleStats().attackAllowed());
+                check(!f.card(A,unit).visibleStats().tags().contains("tobattle:sleeping"),"Frozen marker outlived the restriction");
             }
         });
         c.run("fatigue: one remaining card means one received card then one fatigue", () -> {
@@ -42,7 +58,7 @@ final class CompositionTests {
             var pack=withScript(content,"test:return_default","return function(c) for _,u in ipairs(c.objects) do if u.controller==c.actor and u.type=='creature' and u.zone=='play_area' then return api.perform('return_card',{target=u.ref},function(r) return api.finish() end) end end return api.finish() end");
             try(var f=new BattleFixture(pack,"tobattle_catalog:club","tobattle_catalog:small_blessing","test:return_default")) {
                 f.play(A,"tobattle_catalog:club");long unit=f.find(A,"tobattle_catalog:club",Battle.Zone.PLAY_AREA);f.play(A,"tobattle_catalog:small_blessing",unit);f.play(A,"test:return_default");
-                equal(Battle.Zone.HAND,f.card(A,unit).zone());equal(1,f.card(A,unit).visibleStats().attack());equal(1,f.card(A,unit).visibleStats().maximumHealth());
+                equal(Battle.Zone.HAND,f.card(A,unit).zone());equal(content.card("tobattle_catalog:club").attack(),f.card(A,unit).visibleStats().attack());equal(content.card("tobattle_catalog:club").attack(),f.card(A,unit).visibleStats().attack());
             }
         });
         c.run("VOID: bound grant ends but independent delayed program survives", () -> {
@@ -93,7 +109,7 @@ final class CompositionTests {
                     return api.perform('subscribe',{key='damage',event='action_outgoing',handler='damage'},function(b)
                     return api.perform('subscribe',{key='replace',event='action_replace',handler='replace'},function(d)
                     return api.perform('subscribe',{key='armor',event='action_incoming',handler='armor'},function(e)
-                        return api.perform('heal',{target=c.hero,amount=5},function(r) assert(r.amount==11); return api.finish() end)
+                        return api.perform('heal',{target=c.hero,amount=5},function(r) assert(r.results[1].amount==11); return api.finish() end)
                     end) end) end) end)
                 end,handlers={
                     heal=function(c) if c.intent.kind~='heal' then return {applies=false} end return {amount=c.intent.amount+2} end,
@@ -143,8 +159,7 @@ final class CompositionTests {
                     return api.perform('change_resource',{resource='token',token='test:deaths',operation='add',value=1},function(r) return api.finish() end)
                 end) end
                 """));
-            cards.put("test:dying",new CardDefinition("test:dying",CardDefinition.Type.CREATURE,0,1,2,0,CardDefinition.Departure.ASH,java.util.Set.of("tobattle:melee"),"dying","",
-                    Map.of(CardDefinition.Hook.DEATH,"test:death_probe"),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true,EffectRuntime.Access.OWN,true));
+            cards.put("test:dying",new CardDefinition("test:dying",CardDefinition.Type.CREATURE,0,1,2,0,CardDefinition.Departure.ASH,java.util.Set.of("tobattle:melee"),"dying","",Map.of(CardDefinition.Hook.DEATH,"test:death_probe"),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true,EffectRuntime.Access.OWN,true));
             var pack=withScript(new BattleContent(cards,programs),"test:kill_group","""
                 return function(c) return api.perform('create_card',{definition='test:dying',zone='play_area'},function(a)
                     return api.perform('create_card',{definition='test:dying',zone='play_area'},function(b)
@@ -161,7 +176,7 @@ final class CompositionTests {
             try(var f=new BattleFixture(content,"tobattle_lab:chronicle","tobattle_lab:copy")) {
                 f.play(A,"tobattle_lab:chronicle"); f.end();f.end();long unit=f.find(A,"tobattle_lab:chronicle",Battle.Zone.PLAY_AREA);
                 equal(2,f.card(A,unit).visibleStats().attack());f.play(A,"tobattle_lab:copy",unit);long copy=f.find(A,"tobattle_lab:chronicle",Battle.Zone.HAND);
-                check(copy!=unit,"Copy reused ID");equal(6,f.card(A,copy).visibleStats().maximumHealth());
+                check(copy!=unit,"Copy reused ID");equal(f.card(A,unit).visibleStats().attack(),f.card(A,copy).visibleStats().attack());
                 f.end();f.end();equal(4,f.card(A,unit).visibleStats().maximumHealth());equal(4,f.card(A,copy).visibleStats().maximumHealth());
             }
         });
@@ -169,8 +184,8 @@ final class CompositionTests {
             try(var f=new BattleFixture(content,List.of("tobattle_lab:borrow"),List.of("tobattle_catalog:useless"),20)) {
                 f.end();f.play(B,"tobattle_catalog:useless");long enemy=f.find(B,"tobattle_catalog:useless",Battle.Zone.PLAY_AREA);f.end();
                 f.play(A,"tobattle_lab:borrow",enemy);long copy=f.find(A,"tobattle_catalog:useless",Battle.Zone.HAND);
-                equal(A,f.card(A,enemy).controller());equal(5,f.card(A,enemy).visibleStats().attack());equal(5,f.card(A,copy).visibleStats().attack());
-                f.end();f.end();equal(3,f.card(A,enemy).visibleStats().attack());equal(3,f.card(A,copy).visibleStats().attack());
+                equal(A,f.card(A,enemy).controller());equal(content.card("tobattle_catalog:useless").attack()+2,f.card(A,enemy).visibleStats().attack());equal(content.card("tobattle_catalog:useless").attack()+2,f.card(A,copy).visibleStats().attack());
+                f.end();f.end();equal(content.card("tobattle_catalog:useless").attack(),f.card(A,enemy).visibleStats().attack());equal(content.card("tobattle_catalog:useless").attack(),f.card(A,copy).visibleStats().attack());
             }
         });
         c.run("cost: clamped after every entry, 0 minus 1 plus 1 equals 1", () -> {

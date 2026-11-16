@@ -15,24 +15,24 @@ final class ItemPortraitRenderer {
     private static final ArtSurface SURFACE=new ArtSurface(432,600);
     private ItemPortraitRenderer(){}
     static void clear(){SURFACE.clear();}
-    static void render(GuiGraphics output,ItemStack stack,int x,int y,int w,int h,float size,float centerY,float rotation,float radius){
+    static void render(GuiGraphics output,ItemStack stack,int x,int y,int w,int h,float size,float centerX,float centerY,float rotation,float yaw,CardArtStage.Lights lights,float radius){
         if(stack.isEmpty() || w<=0 || h<=0)return;
+        CardRenderMetrics.model();
         var mc=Minecraft.getInstance();
         float[] color=RenderSystem.getShaderColor().clone();
         try(var state=GuiRenderScope.state(output)){
-            int texture;
-            try{
-                texture=SURFACE.render(output,w,h,local->{
-                    var model=mc.getItemRenderer().getModel(stack,mc.level,null,0);
-                    if(model.usesBlockLight())Lighting.setupFor3DItems();else Lighting.setupForFlatItems();
-                    local.pose().translate(w*.5f,h*centerY,0);
-                    local.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
-                    local.pose().scale(size,-size,size);
-                    mc.getItemRenderer().render(stack,ItemDisplayContext.GUI,false,local.pose(),local.bufferSource(),
-                            15728880,OverlayTexture.NO_OVERLAY,model);
-                    local.flush();
-                });
-            }finally{Lighting.setupForFlatItems();}
+            int texture=SURFACE.render(output,w,h,local->{
+                var model=mc.getItemRenderer().getModel(stack,mc.level,null,0);
+                if(model.usesBlockLight())Lighting.setupFor3DItems();else Lighting.setupForFlatItems();
+                if(model.usesBlockLight() && lights!=null)RenderSystem.setShaderLights(lights.key(),lights.fill());
+                local.pose().translate(w*centerX,h*centerY,0);
+                local.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
+                if(model.isGui3d())local.pose().mulPose(Axis.YP.rotationDegrees(yaw));
+                local.pose().scale(size,-size,size);
+                mc.getItemRenderer().render(stack,ItemDisplayContext.GUI,false,local.pose(),local.bufferSource(),
+                        15728880,OverlayTexture.NO_OVERLAY,model);
+                local.flush();
+            });
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.setShaderColor(color[0]*color[3],color[1]*color[3],color[2]*color[3],color[3]);

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
-  "name": "Стрелковая башня",
-  "description": "Союзники с дальней атакой не получают ответный урон.",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "@tobattle_catalog.card.shooter_tower.name",
+  "description": "@tobattle_catalog.card.shooter_tower.description",
   "cost": 3,
   "attack": 0,
   "max_health": 6,
@@ -18,7 +18,10 @@
       "frame": "rare",
       "item": "minecraft:observer"
     },
-    "tobattle:scope": "allies"
+    "tobattle:scope": "allies",
+    "tobattle:collection": {
+      "rarity": "rare"
+    }
   },
   "tags": [],
   "properties": {

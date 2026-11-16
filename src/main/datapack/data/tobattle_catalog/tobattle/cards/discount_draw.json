@@ -1,25 +1,32 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Конспекты",
-  "description": "Стоимость чар в вашей стопке добора уменьшается на 1",
+  "name": "@tobattle_catalog.card.discount_draw.name",
+  "description": "@tobattle_catalog.card.discount_draw.description",
   "cost": 4,
   "attack": 0,
-  "max_health": 0,
   "durability": 0,
+  "max_health": 0,
   "departure": "default",
   "programs": {
     "play": "tobattle_catalog:effects"
   },
+  "listeners": {},
   "data": {
-    "catalog:effect": "discount_draw",
-    "catalog:amount": 1,
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:paper"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "discount_draw",
+    "catalog:amount": 1
   },
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

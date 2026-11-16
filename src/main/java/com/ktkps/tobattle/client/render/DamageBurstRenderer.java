@@ -15,19 +15,15 @@ public final class DamageBurstRenderer {
             var point=frame.layout().board(impact.pose(),frame.view().reversed());
             float t=impact.age()/DamageImpact.DURATION;
             float pop=Math.clamp(t/.2f,0,1);
-            float scale=t<.2f?.3f+.75f*(1-(float)Math.pow(1-pop,3))+.23f*(float)Math.sin(pop*Math.PI)
-                    :1.05f+.025f*(float)Math.sin(t*14);
+            float scale=.85f+.15f*(1-(float)Math.pow(1-pop,3));
             float alpha=t<.72f?1:Math.max(0,(1-t)/.28f);
             float unit=frame.layout().cardWidth/60;
             try(var pose=GuiRenderScope.pose(g)){
-                g.pose().translate(point.x(),point.y()-t*8,0);
-                for(int i=0;i<9;i++){
-                    double a=i*2.39996+impact.sequence();float distance=8+29*t;
-                    int x=(int)(Math.cos(a)*distance*unit),y=(int)(Math.sin(a)*distance*unit-t*6);
-                    int size=t<.3f?2:1;
-                    g.fill(x-size,y-size,x+size,y+size,color(i%2==0?0xFFDD33:0xFF8822,alpha*(1-t)));
-                }
-                draw(g,font,0,0,impact.amount(),scale*unit,alpha,impact.fatal(),(float)Math.sin(t*5)*4);
+                g.pose().translate(point.x(),point.y()-t*12,0);
+                g.pose().scale(scale*unit*1.4f,scale*unit*1.4f,1);
+                String value="-"+impact.amount();int x=-font.width(value)/2,y=-font.lineHeight/2;
+                g.drawString(font,value,x+1,y+1,color(0x240709,alpha),false);
+                g.drawString(font,value,x,y,color(impact.fatal()?0xFF6A55:0xFFF0E8,alpha),false);
             }
         }
     }

@@ -1,8 +1,8 @@
 {
-  "schema": 1,
-  "hero": "tobattle_catalog:hero",
+  "schema": 2,
   "value": 16,
   "cards": [
+    "tobattle_catalog:hero",
     "tobattle_catalog:chronomancy",
     "tobattle_catalog:creature_secret",
     "tobattle_catalog:creature_secret",

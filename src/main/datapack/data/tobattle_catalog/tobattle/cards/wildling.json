@@ -1,0 +1,30 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "hero",
+  "name": "@tobattle_catalog.card.wildling.name",
+  "description": "@tobattle_catalog.card.wildling.description",
+  "cost": 0,
+  "attack": 0,
+  "max_health": 30,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "turn_start": "tobattle_catalog:turn_create_card"
+  },
+  "listeners": {},
+  "data": {
+    "tobattle:appearance": {
+      "frame": "legendary",
+      "entity": "minecraft:player"
+    },
+    "tobattle:collection": {
+      "rarity": "legendary"
+    },
+    "tobattle:subtype": "tobattle:starting",
+    "catalog:definition": "tobattle_catalog:negotiation_club"
+  },
+  "tags": [
+    "tobattle:starting"
+  ]
+}

@@ -1,26 +1,33 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Подготовка",
-  "description": "Возьмите две карты и уменьшите стоимость каждой на 1.",
+  "name": "@tobattle_catalog.card.draw_discount.name",
+  "description": "@tobattle_catalog.card.draw_discount.description",
   "cost": 5,
   "attack": 0,
-  "max_health": 0,
   "durability": 0,
+  "max_health": 0,
   "departure": "default",
   "programs": {
     "play": "tobattle_catalog:effects"
   },
+  "listeners": {},
   "data": {
-    "catalog:discount": 1,
-    "catalog:effect": "draw",
-    "catalog:amount": 2,
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:compass"
-    }
+      "item": "minecraft:book"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "draw",
+    "catalog:amount": 2,
+    "catalog:discount": 1
   },
+  "tags": [
+    "tobattle:base"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",

@@ -21,7 +21,7 @@ final class BattleAttacks {
         var ticket = new Ticket(attackerId, attacker.form, attacker.controller, target.id, target.form, target.controller,
                 forced, weapon == null ? 0 : weapon.id, complete);
         String cost = attacker.definition.programs().get(CardDefinition.Hook.ATTACK_COST);
-        if (cost == null) { afterCost(ticket, Outcome.APPLIED, Map.of()); return; }
+        if (cost == null || !attacker.effectsEnabled) { afterCost(ticket, Outcome.APPLIED, Map.of()); return; }
         var parameters = new LinkedHashMap<>(attacker.definition.data());
         parameters.put("engine:attack", Map.of("amount", e.combat.attack(attacker), "forced", forced));
         e.runProgram(attacker.id, attacker.form, cost, "run", attacker.controller, parameters, List.of(target.id), null, "ATTACK_COST",
@@ -50,7 +50,8 @@ final class BattleAttacks {
         Integer quote = amount;
         var completionObservers=e.triggers.capture(BattleSignal.Kind.ATTACK_FINISHED.key(),e.state.players.keySet());
         var startingAttacker=e.snapshots(e.card(ticket.attacker()));
-        e.inAction(BattleChange.ActionKind.ATTACK, ticket.attacker(), ticket.target(), () -> {
+        var sourcePose=e.card(ticket.attacker()).pose;var targetPose=e.card(ticket.target()).pose;
+        e.inAction(BattleChange.ActionKind.ATTACK, ticket.attacker(), ticket.target(),CardSide.FRONT,BoardGeometry.incoming(sourcePose,targetPose), () -> {
             e.schedule(next -> new BattleAttacks(next).resolve(ticket, quote, completionObservers, startingAttacker));
             e.publish(e.fact(BattleSignal.Kind.ATTACK_STARTED.key(), e.card(ticket.attacker()), null, null, "ATTACK", 0,
                     Map.of("target", ref(ticket.target()), "forced", ticket.forced()), e.state.players.keySet(), e.snapshots(e.card(ticket.attacker())), ticket.attacker(), ticket.actor()));
@@ -64,9 +65,9 @@ final class BattleAttacks {
         var committedAttacker=e.snapshots(attacker);
         int attack=quote == null ? e.combat.attack(attacker) : quote;
         var hits = new ArrayList<Hit>();
-        hits.add(new Hit(target.id, attack, attacker.id, Map.of("origin", "attack", "forced", ticket.forced()), ticket.actor()));
+        hits.add(new Hit(target.id, attack, attacker.id, Map.of(DamageType.KEY,DamageType.PHYSICAL.key(),"origin", "attack", "forced", ticket.forced()), ticket.actor()));
         if (attacker.receivesRetaliation && e.combat.canRetaliate(target))
-            hits.add(new Hit(attacker.id, e.combat.attack(target), target.id, Map.of("origin", "retaliation"), ticket.defender()));
+            hits.add(new Hit(attacker.id, e.combat.attack(target), target.id, Map.of(DamageType.KEY,DamageType.PHYSICAL.key(),"origin", "retaliation"), ticket.defender()));
         // Damage, retaliation and the equipped weapon's wear share the health transaction.
         var results = new ArrayList<HealthResult>();
         e.schedule(next -> new BattleAttacks(next).finish(ticket, "applied", "", results,observers,attack,committedAttacker));

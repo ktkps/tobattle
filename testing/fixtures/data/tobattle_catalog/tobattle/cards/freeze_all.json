@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Мороз",
   "description": "Все враги не могут атаковать до начала вашего следующего хода.",
@@ -13,8 +13,11 @@
     "play": "tobattle_catalog:effects"
   },
   "data": {
-    "catalog:effect": "freeze_all",
-    "catalog:amount": 0
+    "catalog:effect": "sleep_all",
+    "catalog:amount": 0,
+    "tobattle:preview_markers": [
+      "tobattle:sleeping"
+    ]
   },
   "properties": {
     "catalog:damage_bonus": {

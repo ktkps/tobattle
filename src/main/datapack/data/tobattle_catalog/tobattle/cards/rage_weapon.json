@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "weapon",
-  "name": "Оружие ярости",
-  "description": "Когда ваш герой получает урон, это оружие получает +1 к атаке.",
+  "schema": 4,
+  "api": 4,
+  "type": "item",
+  "name": "@tobattle_catalog.card.rage_weapon.name",
+  "description": "@tobattle_catalog.card.rage_weapon.description",
   "cost": 4,
   "attack": 4,
   "max_health": 0,
@@ -13,6 +13,10 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:golden_sword"
+    },
+    "tobattle:subtype": "tobattle:weapon",
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "listeners": {

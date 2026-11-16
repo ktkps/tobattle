@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Незнакомые союзники",
-  "description": "Призывает два случайных существа за 5 энергии",
+  "name": "@tobattle_catalog.card.random_summon.name",
+  "description": "@tobattle_catalog.card.random_summon.description",
   "cost": 8,
   "attack": 0,
   "max_health": 0,
@@ -22,6 +22,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:ender_eye"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   }
 }

@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
-  "name": "Заморозка",
-  "description": "Выбранное вражеское существо замораживается до начала вашего следующего хода",
+  "name": "@tobattle_catalog.card.freeze.name",
+  "description": "@tobattle_catalog.card.freeze.description",
   "cost": 2,
   "attack": 0,
   "max_health": 0,
@@ -14,14 +14,21 @@
     "play_targets": "tobattle_catalog:targets"
   },
   "data": {
-    "catalog:effect": "freeze",
+    "catalog:effect": "sleep",
     "catalog:amount": 0,
     "catalog:side": "enemy",
     "catalog:target_type": "creature",
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:snowball"
-    }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle:ai_target": "enemy",
+    "tobattle:preview_markers": [
+      "tobattle:sleeping"
+    ]
   },
   "properties": {
     "catalog:damage_bonus": {

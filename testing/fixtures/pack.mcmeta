@@ -1,7 +1,7 @@
 {
   "pack": {
     "pack_format": 48,
-    "description": "ToBattle isolated engine verification fixtures"
+    "description": "ToBattle isolated engine acceptance fixtures"
   },
   "tobattle": {
     "id": "tobattle:standard",

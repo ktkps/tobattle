@@ -1,5 +1,5 @@
 return {
-    api_version = 2,
+    api_version=4,
     run = function(c)
         if not c.target then return api.finish() end
         return api.perform("change_controller", {target = c.target, participant = c.actor_ref}, function(controlled)

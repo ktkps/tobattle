@@ -1,4 +1,4 @@
-return {api_version=2,state={bonus={type="integer",default=1}},run=function(c) return api.finish() end,handlers={action_outgoing=function(c)
+return {api_version=4,state={bonus={type="integer",default=1}},run=function(c) return api.finish() end,handlers={action_outgoing=function(c)
  if c.intent.kind~="heal" or not refs.same(c.intent.actor,c.actor_ref) then return {applies=false} end
  return {amount=c.intent.amount+c.state.bonus}
 end,attack_finished=function(c)

@@ -1,0 +1,32 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "Оруженосец",
+  "description": "Явление: возьмите случайную карту оружия из стопки добора.",
+  "cost": 1,
+  "attack": 1,
+  "max_health": 1,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_catalog:tutor"
+  },
+  "listeners": {},
+  "data": {
+    "catalog:discount": 0,
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:villager"
+    }
+  },
+  "properties": {
+    "catalog:damage_bonus": {
+      "type": "integer",
+      "default": 0
+    }
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

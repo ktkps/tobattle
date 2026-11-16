@@ -6,7 +6,6 @@ import java.util.Map;
 public final class BattleContent {
     private final Map<String,CardDefinition> cards;
     private final Map<String,Program> programs;
-    private final String baseHero;
     private final Map<String,ProgramData.Field> propertyFields;
     public record Program(String id, String source) {
         public Program {
@@ -18,7 +17,7 @@ public final class BattleContent {
     public BattleContent(Map<String,CardDefinition> cards,Map<String,Program> programs) {
         cards = Map.copyOf(cards);
         programs = Map.copyOf(programs);
-        this.cards=cards;this.programs=programs;this.baseHero=findBaseHero(cards);
+        this.cards=cards;this.programs=programs;
         Map<String, ProgramData.Field> properties = new java.util.HashMap<>();
         for (var definition : cards.values()) definition.properties().fields().forEach((name, field) -> {
             var previous = properties.put(name, field);
@@ -41,7 +40,7 @@ public final class BattleContent {
 
     public Map<String,CardDefinition> cards(){return cards;}
     public Map<String,Program> programs(){return programs;}
-    public String baseHero(){return baseHero;}
+    public java.util.List<String> startingHeroes(){return cards.values().stream().filter(c->c.tags().contains(CardDefinition.STARTING_HERO_TAG)).map(CardDefinition::id).sorted().toList();}
     /** Validated once per content generation, shared by every execution in every battle. */
     public Map<String,ProgramData.Field> propertyFields(){return propertyFields;}
     @Override public boolean equals(Object value){return value instanceof BattleContent other&&cards.equals(other.cards)&&programs.equals(other.programs);}
@@ -54,15 +53,4 @@ public final class BattleContent {
         return definition;
     }
 
-    /** Explicit content role; playable replacement heroes never become starting heroes by ID order. */
-    private static String findBaseHero(Map<String,CardDefinition> cards) {
-        String result = null;
-        for (var card : cards.values()) {
-            if (!Boolean.TRUE.equals(card.data().get("tobattle:base_hero"))) continue;
-            if (card.type() != CardDefinition.Type.HERO) throw new IllegalArgumentException("Base hero must be a hero: " + card.id());
-            if (result != null) throw new IllegalArgumentException("Multiple base heroes: " + result + ", " + card.id());
-            result = card.id();
-        }
-        return result;
-    }
 }

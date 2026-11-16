@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Боевой хрюк",
-  "description": "Явление: увеличивает урон экипированного оружия на 1.",
+  "name": "@tobattle_catalog.card.battle_pig.name",
+  "description": "@tobattle_catalog.card.battle_pig.description",
   "cost": 2,
   "attack": 1,
   "max_health": 1,
@@ -18,7 +18,10 @@
       "frame": "common",
       "entity": "minecraft:pig"
     },
-    "catalog:attack": 1
+    "catalog:attack": 1,
+    "tobattle:collection": {
+      "rarity": "common"
+    }
   },
   "tags": [
     "tobattle:melee"

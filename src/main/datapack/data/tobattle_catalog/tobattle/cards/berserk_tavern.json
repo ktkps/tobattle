@@ -1,9 +1,9 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
-  "name": "Таверна",
-  "description": "Ваш герой может наносить ответный урон",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
+  "name": "@tobattle_catalog.card.berserk_tavern.name",
+  "description": "@tobattle_catalog.card.berserk_tavern.description",
   "cost": 2,
   "attack": 0,
   "max_health": 4,
@@ -17,6 +17,9 @@
     "tobattle:appearance": {
       "frame": "common",
       "item": "minecraft:barrel"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
     }
   },
   "tags": [],

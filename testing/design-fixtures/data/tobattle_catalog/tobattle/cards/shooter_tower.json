@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "api": 2,
-  "type": "building",
+  "schema": 4,
+  "api": 4,
+  "type": "structure",
   "name": "Стрелковая башня",
   "description": "Союзники с дальней атакой не получают ответный урон.",
   "cost": 3,

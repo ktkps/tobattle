@@ -1,11 +1,22 @@
 {
-  "schema": 1,
-  "hero": "tobattle:standard_hero",
+  "schema": 2,
   "cards": [
-    "tobattle:angry_pig", "tobattle:training_blade", "tobattle:arcane_bolt",
-    "tobattle:healing_touch", "tobattle:battle_blessing", "tobattle:incinerate",
-    "tobattle:basic_energy", "tobattle:draw_two", "tobattle:angry_pig",
-    "tobattle:arcane_bolt", "tobattle:healing_touch", "tobattle:battle_blessing",
-    "tobattle:incinerate", "tobattle:basic_energy", "tobattle:draw_two", "tobattle:angry_pig"
+    "tobattle:standard_hero",
+    "tobattle:angry_pig",
+    "tobattle:training_blade",
+    "tobattle:arcane_bolt",
+    "tobattle:healing_touch",
+    "tobattle:battle_blessing",
+    "tobattle:incinerate",
+    "tobattle:basic_energy",
+    "tobattle:draw_two",
+    "tobattle:angry_pig",
+    "tobattle:arcane_bolt",
+    "tobattle:healing_touch",
+    "tobattle:battle_blessing",
+    "tobattle:incinerate",
+    "tobattle:basic_energy",
+    "tobattle:draw_two",
+    "tobattle:angry_pig"
   ]
 }

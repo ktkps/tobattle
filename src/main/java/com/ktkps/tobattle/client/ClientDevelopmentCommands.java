@@ -1,8 +1,7 @@
 package com.ktkps.tobattle.client;
 
 import com.ktkps.tobattle.core.Battle;
-import com.ktkps.tobattle.client.render.CardFoilRenderer;
-import com.ktkps.tobattle.client.render.LiveCardArtRenderer;
+import com.ktkps.tobattle.client.render.CardArtAnimation;
 import com.ktkps.tobattle.network.BattleProtocol.Action;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -19,12 +18,11 @@ public final class ClientDevelopmentCommands {
                 .then(Commands.literal("state").executes(context -> state(context.getSource())))
                 .then(Commands.literal("sync").executes(context -> run(context.getSource(), () -> connection().synchronize())))
                 .then(Commands.literal("retry").executes(context -> run(context.getSource(), () -> connection().retry())))
-                .then(Commands.literal("prismatic")
-                        .executes(context -> prismatic(context.getSource(),!CardFoilRenderer.prismaticPreview()))
-                        .then(Commands.argument("enabled",BoolArgumentType.bool())
-                                .executes(context -> prismatic(context.getSource(),BoolArgumentType.getBool(context,"enabled")))))
+                .then(Commands.literal("render_stats")
+                        .executes(context->{context.getSource().sendSuccess(()->Component.literal(com.ktkps.tobattle.client.render.CardRenderMetrics.describe()),false);return 1;})
+                        .then(Commands.literal("reset").executes(context->{com.ktkps.tobattle.client.render.CardRenderMetrics.reset();context.getSource().sendSuccess(()->Component.literal("Счётчики рендера сброшены."),false);return 1;})))
                 .then(Commands.literal("living_art")
-                        .executes(context -> livingArt(context.getSource(),!LiveCardArtRenderer.enabled()))
+                        .executes(context -> livingArt(context.getSource(),!CardArtAnimation.enabled()))
                         .then(Commands.argument("enabled",BoolArgumentType.bool())
                                 .executes(context -> livingArt(context.getSource(),BoolArgumentType.getBool(context,"enabled")))))
                 .then(Commands.literal("play").then(Commands.argument("card", LongArgumentType.longArg(1))
@@ -34,21 +32,12 @@ public final class ClientDevelopmentCommands {
                 .then(Commands.literal("end").executes(context -> run(context.getSource(), () -> connection().send(Action.END_TURN, 0, null)))));
     }
     private static ClientBattleConnection connection() { return ToBattleClient.CONNECTION; }
-    private static int prismatic(CommandSourceStack source,boolean enabled){
-        CardFoilRenderer.setPrismaticPreview(enabled);
-        source.sendSuccess(() -> Component.literal(enabled
-                ?"Призматический предпросмотр включён. /tobattle_client prismatic false — оформление экземпляров."
-                :"Призматический предпросмотр выключен. Восстановлено оформление экземпляров."),false);
-        return 1;
-    }
     private static int livingArt(CommandSourceStack source,boolean enabled){
-        try{
-            LiveCardArtRenderer.setEnabled(enabled);
-            source.sendSuccess(()->Component.literal(enabled
-                    ?"Живой арт включён: фон течёт, портреты анимированы. /tobattle_client living_art false — оформление экземпляров."
-                    :"Живой арт выключен. Активно выбранное оформление карт."),false);
-            return 1;
-        }catch(IllegalStateException failure){source.sendFailure(Component.literal(failure.getMessage()));return 0;}
+        CardArtAnimation.setEnabled(enabled);
+        source.sendSuccess(()->Component.literal(enabled
+                ?"Анимация коллекционных карт включена."
+                :"Анимация коллекционных карт приостановлена. Наклон и отражение продолжают работать."),false);
+        return 1;
     }
     private static int run(CommandSourceStack source, Runnable action) {
         try {

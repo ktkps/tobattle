@@ -27,6 +27,8 @@ public final class ToBattleMod {
         com.ktkps.tobattle.server.CollectionPersistence.register(modEventBus);
         com.ktkps.tobattle.collection.CollectionItems.register(modEventBus);
         com.ktkps.tobattle.booster.BoosterItems.register(modEventBus);
+        com.ktkps.tobattle.booster.BoosterCreativeTabs.register(modEventBus);
+        com.ktkps.tobattle.server.BoosterChestLoot.register(modEventBus);
         com.ktkps.tobattle.server.BoosterOpenings.register(modEventBus);
         modEventBus.addListener(com.ktkps.tobattle.network.BoosterOpeningNetwork::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterOpenings::logout);
@@ -36,6 +38,7 @@ public final class ToBattleMod {
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.ItemCardDisplays::sync);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.ItemCardDisplays::stopped);
         modEventBus.addListener(com.ktkps.tobattle.network.BoosterNetwork::register);
+        modEventBus.addListener(com.ktkps.tobattle.network.ContentTextNetwork::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterService::sync);
         modEventBus.addListener(com.ktkps.tobattle.network.CollectionNetwork::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.MobDeckInitialization::started);
@@ -70,7 +73,6 @@ public final class ToBattleMod {
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::drops);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::tick);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::stopping);
-        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BattleRewards::advancementEarned);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BattleRewards::pigDeath);
         NeoForge.EVENT_BUS.addListener(BattleSessions::loggedIn);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.StarterBoosterDelivery::loggedIn);

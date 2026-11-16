@@ -1,35 +1,43 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "creature",
-  "name": "Колкость",
-  "description": "Явление: 1 урон выбранному существу",
+  "name": "@tobattle_catalog.card.barbed.name",
+  "description": "@tobattle_catalog.card.barbed.description",
   "cost": 1,
   "attack": 1,
-  "max_health": 1,
   "durability": 0,
+  "max_health": 1,
   "departure": "default",
   "programs": {
-    "play": "tobattle_catalog:effects",
-    "play_targets": "tobattle_catalog:targets"
+    "play": "tobattle_catalog:effects"
   },
+  "listeners": {},
   "data": {
-    "catalog:effect": "damage",
-    "catalog:amount": 1,
-    "catalog:side": "any",
-    "catalog:target_type": "creature",
     "tobattle:appearance": {
       "frame": "common",
-      "entity": "minecraft:silverfish"
-    }
+      "entity": "minecraft:silverfish",
+      "entity_visual": {
+        "yaw": 180
+      }
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "catalog:effect": "damage",
+    "catalog:amount": 1,
+    "tobattle:ai_target": "harm",
+    "catalog:hero": "enemy"
   },
+  "tags": [
+    "tobattle:base",
+    "tobattle:melee",
+    "tobattle:monster"
+  ],
   "properties": {
     "catalog:damage_bonus": {
       "type": "integer",
       "default": 0
     }
-  },
-  "tags": [
-    "tobattle:melee"
-  ]
+  }
 }

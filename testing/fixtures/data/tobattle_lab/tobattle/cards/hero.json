@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "hero",
   "name": "Герой лаборатории",
   "description": "Начинает с максимумом и пределом энергии 20. Только для общей приёмки.",
@@ -10,7 +10,13 @@
   "durability": 0,
   "departure": "default",
   "programs": {
-    "battle_start": "tobattle_lab:hero",
-    "sacrifice": "tobattle:standard_sacrifice"
-  }
+    "battle_start": "tobattle_lab:hero"
+  },
+  "data": {
+    "tobattle:subtype": "tobattle:starting"
+  },
+  "uncollectible": false,
+  "tags": [
+    "tobattle:starting"
+  ]
 }

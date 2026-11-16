@@ -1,8 +1,8 @@
 {
-  "schema": 1,
-  "hero": "tobattle_catalog:hero",
+  "schema": 2,
   "value": 18,
   "cards": [
+    "tobattle_catalog:hero",
     "tobattle_catalog:barbed",
     "tobattle_catalog:barbed",
     "tobattle_catalog:delayed",

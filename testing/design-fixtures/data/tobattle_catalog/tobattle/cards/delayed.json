@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "api": 2,
+  "schema": 4,
+  "api": 4,
   "type": "spell",
   "name": "Отложенный удар",
   "description": "Выбранное существо получает {4} урона сейчас и ещё {4} в конце следующего хода противника",
@@ -27,7 +27,8 @@
       {
         "kind": "damage"
       }
-    ]
+    ],
+    "tobattle:ai_target": "harm"
   },
   "properties": {
     "catalog:damage_bonus": {

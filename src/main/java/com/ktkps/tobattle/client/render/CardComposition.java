@@ -1,161 +1,174 @@
 package com.ktkps.tobattle.client.render;
 
-import com.ktkps.tobattle.core.Battle;
-import com.ktkps.tobattle.core.CardDefinition;
+import com.ktkps.tobattle.core.*;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Style;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Card-local composition and frame decoration. Contains no gameplay or finish selection. */
+/** Finish-specific print design; all faces share the same compositor and gameplay data. */
 final class CardComposition {
-    static final int TITLE_TOP=118,TITLE_HEIGHT=20,DESCRIPTION_TOP=140,STATS_TOP=176;
-    private CardComposition(){}
-
-    enum Rarity {
-        COMMON(0xFFD6DFDC,1),RARE(0xFF83D5F4,2),MYTHIC(0xFFC7A4F4,3),LEGENDARY(0xFFF2CA79,4);
-        final int accent,stars;
-        Rarity(int accent,int stars){this.accent=accent;this.stars=stars;}
+    static final int COST_X=16,COST_Y=16;
+    static final int RESOURCE_Y=112,ARMOR_TOP=82;
+    static int healthX(Battle.Stats stats){return stats.type()==CardDefinition.Type.CREATURE||stats.type()==CardDefinition.Type.ITEM?120:72;}
+    static int armorX(Battle.Stats stats){return stats.type()==CardDefinition.Type.HERO?72:120;}
+    record ArtArea(int x,int y,int width,int height){}
+    static ArtArea modelArea(int x,int y,int width,int height,Layout layout){
+        if(height>width&&layout==Layout.COLLECTIBLE)return new ArtArea(x+4,y+6,width-8,134);
+        return height>width?new ArtArea(x+4,y+6,width-8,height-12):new ArtArea(x,y,width,height);
     }
-    static Rarity rarity(Battle.Art art){
-        return art==null?Rarity.COMMON:switch(art.frame()){
-            case "rare" -> Rarity.RARE;case "mythic" -> Rarity.MYTHIC;
-            case "legendary" -> Rarity.LEGENDARY;default -> Rarity.COMMON;
+    private CardComposition() {}
+
+    enum Rarity { COMMON,RARE,MYTHIC,LEGENDARY }
+    static Rarity rarity(Battle.Art art) {
+        return art == null ? Rarity.COMMON : switch (art.frame()) {
+            case "rare" -> Rarity.RARE; case "mythic" -> Rarity.MYTHIC;
+            case "legendary" -> Rarity.LEGENDARY; default -> Rarity.COMMON;
         };
     }
-    static CardDefinition.Type type(Battle.Stats stats){return stats==null?CardDefinition.Type.SPELL:stats.type();}
-    static int titleWidth(CardDefinition.Type type){return type==CardDefinition.Type.HERO?100:type==CardDefinition.Type.WEAPON?112:122;}
-    static int descriptionBottom(CardDefinition.Type type){return type==CardDefinition.Type.SPELL?191:173;}
-
-    /** Quiet staging shapes sit behind the subject; the generated artwork stays visible. */
-    static void backdrop(GuiGraphics g,CardDefinition.Type type){
-        switch(type){
-            case BUILDING -> {
-                diamond(g,72,104,47,9,0x65212C39);
-                diamond(g,72,101,40,6,0x516C7C88);
-                g.fill(49,104,95,106,0x70404D59);
-            }
-            case WEAPON -> {
-                for(int y=32;y<112;y++){
-                    int x=107-(y-32)*71/80;
-                    g.fill(x-13,y,x+13,y+1,0x16303F56);
-                    g.fill(x+16,y,x+17,y+1,0x345F7387);
-                }
-            }
-            case HERO -> {
-                for(int y=29;y<113;y++){
-                    int half=(int)Math.sqrt(Math.max(0,45*45-(y-73)*(y-73)));
-                    g.fill(72-half,y,72+half,y+1,0x1EAFB9C8);
-                }
-            }
-            case CREATURE -> {
-                for(int y=104;y<112;y++){
-                    int half=(int)(39*Math.sqrt(Math.max(0,1-Math.pow((y-108)/4.0,2))));
-                    g.fill(72-half,y,72+half,y+1,0x380C1721);
-                }
-            }
-            case SPELL -> {
-                for(int y=39;y<105;y++){
-                    double v=(y-72)/33.0;
-                    int half=(int)(33*Math.sqrt(Math.max(0,1-v*v)));
-                    g.fill(72-half,y,72+half,y+1,0x1250A3BA);
-                }
-            }
+    static CardDefinition.Type type(Battle.Stats stats) {
+        return stats == null ? CardDefinition.Type.SPELL : stats.type();
+    }
+    /** Participant portraits are the server's existing presentation marker for base heroes. */
+    static boolean showCost(Battle.Face face,Battle.Stats stats){
+        return stats==null||stats.type()!=CardDefinition.Type.HERO||!stats.tags().contains(CardDefinition.STARTING_HERO_TAG)&&(face==null||face.art()==null||face.art().participant()==null);
+    }
+    /** Both finishes share the ordinary card's composition; only print materials differ. */
+    enum Layout {
+        STANDARD,COLLECTIBLE;
+        final int titleCenter=72,titleTop=128,titleHeight=14,titleWidth=122,
+                descriptionTop=152,descriptionBottom=184,descriptionWidth=120,typeTop=188,typeWidth=90;
+        final float titleScale=.95f,typeScale=.65f;
+        Style titleStyle(){return Style.EMPTY.withBold(true);}
+        int titleColor(){return this==COLLECTIBLE?0xFFF0F0E7:0xFFFFFFFF;}
+        int bodyColor(){return this==COLLECTIBLE?0xFFE8ECE5:0xFFE1E8EE;}
+        int typeColor(){return this==COLLECTIBLE?0xFFC3CCC4:0xFFAFBBC3;}
+        float typeTextTop(){return typeTop+1;}
+        CardTextLayout.Rect typeBounds(){return new CardTextLayout.Rect(27,typeTop,90,8);}
+    }
+    static Layout layout(Battle.Art art){return art!=null&&CardFinish.fromId(art.finish()).holographic()?Layout.COLLECTIBLE:Layout.STANDARD;}
+    @FunctionalInterface interface Fill { void fill(int left,int top,int right,int bottom,int color); }
+    static CardSide displaySide(CardSide side, int sideOffset) {
+        if((sideOffset&4)!=0&&(side==CardSide.LEFT||side==CardSide.RIGHT))side=BoardGeometry.opposite(side);
+        return CardSide.values()[(side.ordinal() + (sideOffset&3)) % 4];
+    }
+    static void backdrop(GuiGraphics g, CardDefinition.Type type) {
+        if (type == CardDefinition.Type.STRUCTURE) {
+            diamond(g::fill, 72, 112, 38, 5, 0x45202C39);
         }
     }
-
-    /** Large type-specific edges and a separate title band, clipped inside the rounded rim. */
-    static void panels(GuiGraphics g,CardDefinition.Type type,Rarity rarity,boolean foil){
+    static int titleCut(CardDefinition.Type type){return type==CardDefinition.Type.STRUCTURE?1:type==CardDefinition.Type.ITEM?5:3;}
+    static void panels(GuiGraphics g,CardDefinition.Type type,Battle.Stats stats,Layout layout){
         try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(0,0,2);
-            int body=foil?0x180C1521:0xDD111C29;
-            int title=foil?0x14202D40:mix(0xFF192637,rarity.accent,.16f,0xE8);
-            for(int x=3;x<141;x++){
-                float u=(x-72)/69f;
-                int top=switch(type){
-                    case BUILDING -> 112;
-                    case CREATURE -> 112+Math.round(7*u*u);
-                    case SPELL -> 112+Math.round(6*(1-u*u));
-                    case WEAPON -> 112+Math.round(8*Math.abs(u));
-                    case HERO -> x<18 || x>=126?126:x<34 || x>=110?118:112;
-                };
-                int corner=Math.max(0,Math.max(8-x,x-136));
-                int bottom=corner==0?198:192+(int)Math.sqrt(Math.max(0,36-corner*corner));
-                g.fill(x,top,x+1,bottom,body);
-                g.fill(x,top,x+1,138,title);
-                // A broad, translucent lip defines the panel without a bright outline.
-                g.fill(x,top,x+1,top+2,alpha(rarity.accent,foil?0x18:0x52));
-            }
-            if(type==CardDefinition.Type.HERO){
-                g.fill(34,136,110,138,alpha(rarity.accent,0x70));
-                g.fill(43,138,101,139,alpha(rarity.accent,0x28));
-            }else if(type==CardDefinition.Type.BUILDING){
-                g.fill(10,112,134,115,alpha(rarity.accent,0x70));
-                g.fill(19,137,125,139,alpha(rarity.accent,0x48));
-            }else if(type==CardDefinition.Type.WEAPON){
-                for(int i=0;i<6;i++){
-                    g.fill(9+i,123+i,11+i,126+i,alpha(rarity.accent,0x8A));
-                    g.fill(133-i,123+i,135-i,126+i,alpha(rarity.accent,0x8A));
-                }
-            }
-            if(type!=CardDefinition.Type.SPELL){
-                if(type==CardDefinition.Type.CREATURE || type==CardDefinition.Type.WEAPON){footer(g,40,rarity);footer(g,104,rarity);}
-                else footer(g,72,rarity);
-            }
-            rarityTrim(g,rarity);
-            // Monochrome type badge shares a fixed location with the cost badge opposite it.
-            disk(g,125,18,12,0xA5101A27);
+            g.pose().translate(0,0,2);paintPanels(g::fill,type,stats,layout);
         }
     }
-    private static void footer(GuiGraphics g,int center,Rarity rarity){
-        g.fill(center-25,STATS_TOP,center+25,194,0x68202E3E);
-        g.fill(center-18,193,center+18,195,alpha(rarity.accent,0x75));
+    /** Shared print geometry for native rendering, cached materials and layout verification. */
+    static void paintPanels(Fill g,CardDefinition.Type type,Battle.Stats stats,Layout layout){
+        boolean collector=layout==Layout.COLLECTIBLE;
+        int substrate=collector?0x17212B:0x10151E;
+        for(int y=112;y<198;y++){
+            int alpha=Math.min(246,(y-112)*12),inset=y>192?2+(y-192)/2:2;
+            g.fill(inset,y,144-inset,y+1,(alpha<<24)|substrate);
+        }
+        int cut=titleCut(type),top=layout.titleTop;
+        chamfer(g,7,top-2,137,top+18,cut,0xC0081018);
+        chamfer(g,8,top-2,136,top+16,cut,collector?0xFFB8C2BC:0xFF8D9B9E);
+        chamfer(g,9,top-1,135,top+15,Math.max(1,cut-1),collector?0xFF424E4D:0xFF39474E);
+        chamfer(g,10,top,134,top+14,Math.max(1,cut-2),collector?0xFF222E38:0xFF1A2530);
+        // Shared shallow socket grows from the nameplate; identical silhouette for every type and rarity.
+        chamfer(g,65,140,79,149,4,0xC0081018);
+        chamfer(g,66,140,78,148,3,collector?0xFFB8C2BC:0xFF8D9B9E);
+        for(var badge:resources(stats))badge.paint(g,stats);
     }
-    private static void rarityTrim(GuiGraphics g,Rarity rarity){
-        int color=rarity.accent,n=rarity.stars;
-        if(n>=2){
-            for(int side=0;side<2;side++){
-                int x=side==0?5:137;
-                g.fill(x,35,x+2,49,alpha(color,0xB8));
-                g.fill(side==0?5:129,35,side==0?15:139,37,alpha(color,0xB8));
-                if(n>=3){
-                    g.fill(x,91,x+2,105,alpha(color,0xA0));
-                    diamond(g,side==0?9:135,108,4,4,alpha(color,0xCA));
+    /** Decorations follow the fitted label width so long subtypes retain a clear gap. */
+    static void typeDecoration(Fill g,float labelWidth,Layout layout){
+        int left=(int)Math.floor(72-labelWidth/2)-5,right=(int)Math.ceil(72+labelWidth/2)+5,y=layout.typeTop+3;
+        int color=layout==Layout.COLLECTIBLE?0xFF687571:0xFF53636E;
+        if(left>17){g.fill(Math.max(14,left-20),y,left,y+1,color);diamond(g,Math.max(12,left-22),y,2,1,color);}
+        if(right<127){g.fill(right,y,Math.min(130,right+20),y+1,color);diamond(g,Math.min(132,right+22),y,2,1,color);}
+    }
+    /** Visible digit ink in Minecraft's default ASCII provider spans rows 0 through 6. */
+    static float numberTop(float center,float scale){return center-7*scale/2;}
+    enum Stat { ATTACK,HEALTH,DURABILITY,ARMOR }
+    record StatBadge(Stat stat,int x,int y,CardTextLayout.Rect bounds,float scale,int numberWidth){
+        /** Original resource frames, shared by ordinary and collectible printing. */
+        void paint(Fill g,Battle.Stats stats){
+            switch(stat){
+                case ATTACK->{
+                    boolean ranged=stats.rangedAttack();
+                    chamfer(g,x-14,y-8,x+14,y+8,3,ranged?0xFF6DCDD8:0xFFE5AE70);
+                    chamfer(g,x-13,y-7,x+13,y+7,2,ranged?0xFF12313B:0xFF38261B);
                 }
-                if(n==4){
-                    g.fill(side==0?14:114,5,side==0?30:130,7,alpha(color,0xB8));
-                    g.fill(side==0?20:112,8,side==0?32:124,9,alpha(color,0x70));
-                    diamond(g,side==0?24:120,140,4,3,alpha(color,0xCA));
+                case HEALTH,DURABILITY->{
+                    hexagon(g,x,y,15,9,0xFF7E8B92);hexagon(g,x,y,13,7,0xFF17232D);
+                }
+                case ARMOR->{
+                    shield(g,x,ARMOR_TOP,12,16,0xFF7E8B92);
+                    shield(g,x,ARMOR_TOP+2,10,12,0xFF17232D);
                 }
             }
         }
-        int half=7+n*4;
-        for(int x=72-half;x<=72+half;x++){
-            int inset=Math.max(0,Math.abs(x-72)-(half-4));
-            g.fill(x,7+inset,x+1,24-inset,0xB5121E2C);
-            g.fill(x,23-inset,x+1,25-inset,alpha(color,n==1?0x70:0xC0));
-        }
-        if(n==3){g.fill(60,4,84,6,alpha(color,0x90));}
-        if(n==4){
-            diamond(g,72,5,5,3,color);
-            diamond(g,58,7,3,2,alpha(color,0xB0));
-            diamond(g,86,7,3,2,alpha(color,0xB0));
+        boolean contains(double px,double py){
+            if(!bounds.contains(px,py))return false;
+            int row=(int)Math.floor(py-y);
+            return switch(stat){
+                case ATTACK->{
+                    if(row< -8||row>=8)yield false;
+                    int cut=Math.max(0,3-Math.min(row+8,7-row));
+                    yield px>=x-14+cut&&px<x+14-cut;
+                }
+                case HEALTH,DURABILITY->{
+                    if(row< -9||row>=9)yield false;
+                    int half=15-(int)Math.ceil(Math.abs(row+.5f));
+                    yield px>=x-half&&px<x+half;
+                }
+                case ARMOR->{
+                    int level=(int)Math.floor(py-ARMOR_TOP);if(level<0||level>=16)yield false;
+                    int cut=Math.max(Math.max(0,2-level),Math.max(0,level-11)*3),half=Math.max(1,12-cut);
+                    yield px>=x-half&&px<x+half;
+                }
+            };
         }
     }
-    static void disk(GuiGraphics g,int cx,int cy,int radius,int color){
-        for(int y=-radius;y<radius;y++){
-            int half=(int)Math.floor(Math.sqrt(radius*radius-(y+.5f)*(y+.5f))+.5f);
+
+    /** Only public displayed statistics select badges. Paint, numbers and hover use these same placements. */
+    static List<StatBadge> resources(Battle.Stats stats){
+        if(stats==null)return List.of();var badges=new ArrayList<StatBadge>(4);var type=stats.type();
+        boolean attack=type==CardDefinition.Type.CREATURE||type==CardDefinition.Type.ITEM&&stats.attack()>0||type==CardDefinition.Type.HERO&&stats.weapon()!=0;
+        boolean health=type==CardDefinition.Type.CREATURE||type==CardDefinition.Type.HERO;
+        boolean durability=type==CardDefinition.Type.ITEM||type==CardDefinition.Type.STRUCTURE||type==CardDefinition.Type.HERO&&stats.weapon()!=0;
+        boolean armor=stats.armor()>0&&(type==CardDefinition.Type.HERO||type==CardDefinition.Type.CREATURE);
+        if(attack)badges.add(new StatBadge(Stat.ATTACK,24,112,new CardTextLayout.Rect(9,103,30,18),1.1f,20));
+        if(health)badges.add(new StatBadge(Stat.HEALTH,healthX(stats),112,new CardTextLayout.Rect(healthX(stats)-15,103,30,18),1.1f,20));
+        if(durability){int x=type==CardDefinition.Type.STRUCTURE?72:120;badges.add(new StatBadge(Stat.DURABILITY,x,112,new CardTextLayout.Rect(x-15,103,30,18),1.1f,20));}
+        if(armor)badges.add(new StatBadge(Stat.ARMOR,armorX(stats),90,new CardTextLayout.Rect(armorX(stats)-13,82,26,18),1.1f,17));
+        return List.copyOf(badges);
+    }
+    private static void shield(Fill g,int cx,int top,int halfWidth,int height,int color) {
+        for(int y=0;y<height;y++) {
+            int cut=Math.max(Math.max(0,2-y),Math.max(0,y-(height-5))*3);
+            int half=Math.max(1,halfWidth-cut);
+            g.fill(cx-half,top+y,cx+half,top+y+1,color);
+        }
+    }
+    /** Flat top and bottom, with sloped ends; all edges use whole logical pixels. */
+    private static void hexagon(Fill g,int cx,int cy,int halfWidth,int halfHeight,int color) {
+        for(int y=-halfHeight;y<halfHeight;y++) {
+            int half=halfWidth-(int)Math.ceil(Math.abs(y+.5f));
             g.fill(cx-half,cy+y,cx+half,cy+y+1,color);
         }
     }
-    private static void diamond(GuiGraphics g,int cx,int cy,int width,int height,int color){
-        for(int y=-height;y<=height;y++){
-            int half=Math.round(width*(1-Math.abs(y)/(float)height));
-            g.fill(cx-half,cy+y,cx+half+1,cy+y+1,color);
+    private static void chamfer(Fill g, int x0, int y0, int x1, int y1, int cut, int color) {
+        for (int y = y0; y < y1; y++) {
+            int inset = Math.max(0, cut - Math.min(y - y0, y1 - 1 - y));
+            g.fill(x0 + inset, y, x1 - inset, y + 1, color);
         }
     }
-    private static int alpha(int color,int alpha){return (color&0xFFFFFF)|(alpha<<24);}
-    private static int mix(int a,int b,float amount,int alpha){
-        int r=Math.round(((a>>16)&255)*(1-amount)+((b>>16)&255)*amount);
-        int g=Math.round(((a>>8)&255)*(1-amount)+((b>>8)&255)*amount);
-        int blue=Math.round((a&255)*(1-amount)+(b&255)*amount);
-        return alpha<<24|r<<16|g<<8|blue;
+    private static void diamond(Fill g, int cx, int cy, int width, int height, int color) {
+        for (int y = -height; y <= height; y++) {
+            int half = Math.round(width * (1 - Math.abs(y) / (float)height));
+            g.fill(cx - half, cy + y, cx + half + 1, cy + y + 1, color);
+        }
     }
 }

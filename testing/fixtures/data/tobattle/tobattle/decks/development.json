@@ -1,10 +1,18 @@
 {
-  "schema": 1,
-  "hero": "tobattle:standard_hero",
+  "schema": 2,
   "cards": [
-    "tobattle:basic_energy", "tobattle:training_blade", "tobattle:draw_two",
-    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:draw_two",
-    "tobattle:basic_energy", "tobattle:angry_pig", "tobattle:basic_energy", "tobattle:draw_two",
-    "tobattle:angry_pig", "tobattle:training_blade"
+    "tobattle:standard_hero",
+    "tobattle:basic_energy",
+    "tobattle:training_blade",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:angry_pig",
+    "tobattle:draw_two",
+    "tobattle:basic_energy",
+    "tobattle:angry_pig",
+    "tobattle:basic_energy",
+    "tobattle:draw_two",
+    "tobattle:angry_pig",
+    "tobattle:training_blade"
   ]
 }
