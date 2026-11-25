@@ -10,6 +10,8 @@ public final class BoosterAcceptance{
     public static void main(String[] args)throws Exception{
         var checks=new Checks();var resources=new PackResources(Path.of(args[0]).resolve("testing/fixtures"));
         var content=MinecraftBattleContent.load(resources);
+        checks.run("boosters: symmetric shell, continuous side UV and intact tear seam",com.ktkps.tobattle.client.booster.BoosterModelAcceptance::run);
+        checks.run("boosters: screen-relative inspection, inertia, profile grab and tear handle",com.ktkps.tobattle.client.booster.BoosterInspectionAcceptance::run);
         checks.run("boosters: shipped definitions and physical datapack pool",()->{
             var catalog=MinecraftBoosters.load(resources);equal(2,catalog.definitions().size());
             equal(content.cards().values().stream().filter(com.ktkps.tobattle.core.CardDefinition::collectible).map(com.ktkps.tobattle.core.CardDefinition::id).sorted().toList(),catalog.pools().get("tobattle:standard"));
@@ -17,6 +19,21 @@ public final class BoosterAcceptance{
             equal("Стандартное издание",catalog.definitions().get("tobattle:standard").title("ru_ru"));
             equal(new BoosterDefinition.Subject("entity","minecraft:zombie","floating_head","none","minecraft:pig"),catalog.definitions().get("tobattle:standard").style().subject());
             equal(catalog.definitions().get("tobattle:standard").style().subject(),catalog.definitions().get("tobattle:starter_deck").style().subject());
+        });
+        checks.run("boosters: localized back descriptions validate and survive catalog sync",()->{
+            var original=Files.readString(Path.of(args[0]).resolve("testing/fixtures/data/tobattle/tobattle/boosters/standard.json"));
+            try{
+                resources.put("tobattle:tobattle/boosters/standard.json",original.replace("\"cards\": 5","\"description\": {\"en_us\": \"Find your cards\", \"ru_ru\": \"Найдите карты\"}, \"cards\": 5"));
+                var definition=MinecraftBoosters.load(resources).definitions().get("tobattle:standard");
+                equal("Найдите карты",definition.description("ru_ru"));equal("Find your cards",definition.description("fr_fr"));
+                var assembly=new com.ktkps.tobattle.network.BoosterNetwork.Assembly();
+                var part=com.ktkps.tobattle.network.BoosterNetwork.packets(List.of(definition)).getFirst();
+                equal(definition.description(),assembly.accept(part,0).orElseThrow().get(definition.id()).description());
+                resources.put("tobattle:tobattle/boosters/standard.json",original.replace("\"cards\": 5","\"description\": {\"en_us\": \"\"}, \"cards\": 5"));
+                rejects(()->MinecraftBoosters.load(resources),"description");
+                resources.put("tobattle:tobattle/boosters/standard.json",original);
+                equal("",MinecraftBoosters.load(resources).definitions().get("tobattle:standard").description("en_us"));
+            }finally{resources.put("tobattle:tobattle/boosters/standard.json",original);}
         });
         checks.run("boosters: holographic chance is independent and shared by both types",()->{
             var catalog=MinecraftBoosters.load(resources);var base=catalog.definitions().get("tobattle:standard");
@@ -111,40 +128,10 @@ public final class BoosterAcceptance{
             fresh.put("tobattle:tobattle/edition.json",Files.readString(file).replace("\"scale\": 65","\"scale\": -1"));
             rejects(()->MinecraftBoosters.load(fresh),"pose outside bounds");
         });
-        checks.run("boosters: fan separates rotated cards at GUI scales",()->{
-            for(int viewport:new int[]{320,640,1280})for(int count=1;count<=10;count++){
-                float right=Float.NEGATIVE_INFINITY;
-                for(int i=0;i<count;i++){
-                    var p=com.ktkps.tobattle.client.booster.BoosterFanLayout.position(i,count,viewport,480);
-                    double a=Math.toRadians(p.angle());
-                    float half=p.width()*.5f*(float)(Math.cos(a)+200.0/144*Math.abs(Math.sin(a)));
-                    check(p.x()-half>=right,"Rotated card overlaps neighbour");
-                    check(p.x()-half>=0&&p.x()+half<=viewport,"Card outside screen");
-                    right=p.x()+half;
-                }
-            }
-        });
-        checks.run("boosters: reveal waits for receipt animation and all flips",()->{
-            var state=new com.ktkps.tobattle.client.booster.OpeningRevealState(receipt(content,5,false),0);
-            check(state.fan(),"Small random set did not fan");equal(0f,state.align(0));equal(0f,state.slide(0));
-            equal(1f,state.align(280_000_000));equal(0f,state.slide(280_000_000));
-            equal(0f,state.slide(700_000_000));equal(1f,state.topFlight(700_000_000));
-            check(!state.wrapperVisible(1_480_000_000L),"Wrapper never left screen");
-            check(!state.reveal(0,1_000_000_000),"Card flipped before layout");
-            for(int i=0;i<5;i++)check(state.reveal(i,2_300_000_000L),"Card did not flip");
-            check(!state.reveal(0,2_400_000_000L),"Card flipped twice");
-            check(!state.ready(2_400_000_000L),"Screen closed during flip");check(state.ready(2_630_000_000L),"Screen did not finish after all flips");
-        });
-        checks.run("boosters: decks need no flips and large random sets stay stacked",()->{
-            var deck=new com.ktkps.tobattle.client.booster.OpeningRevealState(receipt(content,20,true),0);
-            check(!deck.fan(),"Deck fanned out");check(!deck.reveal(0,2_300_000_000L),"Deck entered flip mode");
-            check(!deck.ready(1_000_000_000L),"Deck closed before presentation");check(deck.ready(2_300_000_000L),"Deck cannot close");
-            check(new com.ktkps.tobattle.client.booster.OpeningRevealState(receipt(content,10,false),0).fan(),"10-card set did not fan");
-            check(!new com.ktkps.tobattle.client.booster.OpeningRevealState(receipt(content,11,false),0).fan(),"Large set fanned out");
-        });
+        checks.run("boosters: persistent cards, flips, physical deck browsing and centred collection",()->BoosterSceneAcceptance.run(content));
         checks.finish(Path.of(args[1]));
     }
-    private static com.ktkps.tobattle.booster.BoosterOpening.Receipt receipt(com.ktkps.tobattle.core.BattleContent content,int count,boolean deck){
+    static com.ktkps.tobattle.booster.BoosterOpening.Receipt receipt(com.ktkps.tobattle.core.BattleContent content,int count,boolean deck){
         var definition=content.cards().values().stream().sorted(Comparator.comparing(com.ktkps.tobattle.core.CardDefinition::id)).findFirst().orElseThrow();
         var cards=new ArrayList<com.ktkps.tobattle.booster.BoosterOpening.Card>();
         for(int i=0;i<count;i++)cards.add(new com.ktkps.tobattle.booster.BoosterOpening.Card(new com.ktkps.tobattle.collection.CardCollection.Copy(UUID.randomUUID(),definition.id()),com.ktkps.tobattle.core.Battle.face(definition,definition.cost()),com.ktkps.tobattle.core.Battle.Stats.printed(definition)));

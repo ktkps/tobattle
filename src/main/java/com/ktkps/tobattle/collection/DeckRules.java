@@ -25,6 +25,10 @@ public final class DeckRules {
         var result=validate(definitions);if(!result.valid())throw new IllegalArgumentException("Invalid deck: "+result.violations());
         return definitions.stream().filter(id->cards.get(id).startingHero()).findFirst().orElseThrow();
     }
+    public int stackLimit(String definition){
+        var card=cards.get(definition);
+        return card==null||card.legendary()?1:4;
+    }
     public Result validate(List<String> definitions) {
         List<Violation> errors = new ArrayList<>();
         long heroes=definitions.stream().filter(id->cards.containsKey(id)&&cards.get(id).startingHero()).count();

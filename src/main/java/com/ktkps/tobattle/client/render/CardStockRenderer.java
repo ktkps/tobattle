@@ -22,7 +22,7 @@ public final class CardStockRenderer {
     }
     static void varnish(GuiGraphics g,org.joml.Vector2f tilt,long seed,float burn,float opacity,float brightness){
         if(shader==null||tilt.lengthSquared()<.0001f||opacity<=0||burn>=1)return;
-        try(var state=GuiRenderScope.state(g)){
+        try(var state=CardRenderPass.begin(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();
             RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.setShaderColor(1,1,1,1);var program=shader;RenderSystem.setShader(()->program);
@@ -42,7 +42,7 @@ public final class CardStockRenderer {
         var back = new Vector3f(72,100,-CardStockGeometry.THICKNESS).mulPosition(matrix);
         float dx = back.x-front.x, dy = back.y-front.y;
         if (dx*dx+dy*dy < .00001f || opacity <= 0) return;
-        try (var state = GuiRenderScope.state(g)) {
+        try (var state = CardRenderPass.begin(g)) {
             RenderSystem.disableDepthTest(); RenderSystem.depthMask(false); RenderSystem.disableCull();
             RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1,1,1,1); RenderSystem.setShader(GameRenderer::getPositionColorShader);

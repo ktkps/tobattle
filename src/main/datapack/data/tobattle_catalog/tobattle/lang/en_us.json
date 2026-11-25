@@ -79,8 +79,6 @@
   "tobattle_catalog.card.healing_house.description": "At the end of your turn, restore {value_1} health to allied creatures.",
   "tobattle_catalog.card.heal_all.name": "Group Healing",
   "tobattle_catalog.card.heal_all.description": "Restore 3 health to all allies.",
-  "tobattle_catalog.card.heal_to_damage.name": "Decay",
-  "tobattle_catalog.card.heal_to_damage.description": "Healing directed at enemies deals damage instead.",
   "tobattle_catalog.card.hero_heal.name": "Greater Healing",
   "tobattle_catalog.card.hero_heal.description": "Restore {value_1} health to your hero.",
   "tobattle_catalog.card.hoglin.name": "Hungry Boar",

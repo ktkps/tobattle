@@ -1,4 +1,5 @@
 #version 150
+#moj_import <tobattle:card_shape.glsl>
 
 uniform sampler2D SubjectSampler;
 uniform sampler2D BackgroundSampler;
@@ -74,10 +75,8 @@ void main() {
         return;
     }
     vec2 p = cardUV * vec2(144.0, 200.0);
-    vec3 bounds=OverlayOnly>0.5?OverlayBounds:vec3(144.0,200.0,8.0);
-    vec2 halfSize=bounds.xy*0.5;
-    vec2 edge = abs(p-halfSize)-(halfSize-vec2(bounds.z));
-    float distanceToEdge = length(max(edge, 0.0)) + min(max(edge.x, edge.y), 0.0) - bounds.z;
+    vec3 bounds=OverlayBounds;
+    float distanceToEdge = cardShapeDistance(p,bounds.xy,bounds.z);
     if (distanceToEdge >= 0.0) discard;
     float rounded = 1.0 - smoothstep(-0.65, 0.0, distanceToEdge);
     if(OverlayOnly>0.5){
@@ -87,12 +86,13 @@ void main() {
         fragColor=vec4(foil.rgb*Brightness*Opacity*vertexColor.rgb,foil.a*Opacity);
         return;
     }
+    if(cardBurnCut(cardUV,Burn))discard;
     vec4 subject = movingSubject(cardUV);
     vec3 base = texture(BackgroundSampler,flowingArtwork(cardUV)).rgb;
     // The art stays honest; the foil itself is drawn by the overlay pass above the lettering.
     vec3 color=base*0.94;
     // Original colored print is opaque above the coating; no gray lift or hue replacement.
     color=color*(1.0-subject.a)+subject.rgb;
-    float alpha = rounded * vertexColor.a;
-    fragColor = vec4(clamp(color, 0.0, 1.0) * vertexColor.rgb * alpha, alpha);
+    float alpha = rounded * vertexColor.a * Opacity;
+    fragColor = vec4(clamp(color*Brightness, 0.0, 1.0) * vertexColor.rgb * alpha, alpha);
 }

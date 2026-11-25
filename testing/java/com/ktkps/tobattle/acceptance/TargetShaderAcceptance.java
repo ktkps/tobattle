@@ -24,7 +24,7 @@ public final class TargetShaderAcceptance {
             glfwMakeContextCurrent(window);GL.createCapabilities();
             var shaders=root.resolve("src/main/resources/assets/tobattle/shaders/core");
             int vertex=compile(GL_VERTEX_SHADER,Files.readString(shaders.resolve("attack_target.vsh")));
-            int fragment=compile(GL_FRAGMENT_SHADER,Files.readString(shaders.resolve("attack_target.fsh")));
+            int fragment=compile(GL_FRAGMENT_SHADER,ShaderSource.read(shaders,"attack_target.fsh"));
             int program=glCreateProgram();glAttachShader(program,vertex);glAttachShader(program,fragment);
             glBindAttribLocation(program,0,"Position");glBindAttribLocation(program,1,"UV0");glBindAttribLocation(program,2,"Color");
             glLinkProgram(program);check(glGetProgrami(program,GL_LINK_STATUS)!=0,glGetProgramInfoLog(program));glUseProgram(program);

@@ -28,6 +28,20 @@ public final class CollectionTests {
                 .map(id -> new CardCollection.Copy(UUID.randomUUID(), id)).toList(), "Deck", ORIGIN);
     }
     static void run(Checks checks) {
+        checks.run("deck tooltip: side anchor, pin geometry and stable cell addresses",()->{
+            for(int size:new int[]{1,12,30,101}){
+                var layout=com.ktkps.tobattle.client.collection.DeckTooltipLayout.create(100,220,854,480,size,90,0,null);
+                equal(116,layout.x());equal(-1,layout.slotAt(layout.x()+5,layout.y()+5));
+                for(int i=0;i<layout.columns()*layout.rows();i++)equal(i<size?i:-1,layout.slotAt(layout.slotX(i)+8,layout.slotY(i)+8));
+                var grown=com.ktkps.tobattle.client.collection.DeckTooltipLayout.create(100,220,854,480,size+1,96,0,layout);
+                check(layout.pinAt(layout.x()+layout.width()-9,layout.y()+8),"Pin target outside header");
+                var moved=layout.move(-10000,-10000,854,480);equal(4,moved.x());equal(4,moved.y());
+                equal(layout.columns(),grown.columns());equal(layout.slotX(0),grown.slotX(0));equal(layout.slotY(0),grown.slotY(0));
+                check(!layout.connected(80,225,100,220),"Neighboring inventory slot keeps tooltip focused");
+                check(layout.connected(105,220,100,220),"Source and tooltip are disconnected");
+                check(!layout.connected(800,460,100,220),"Tooltip focus captures unrelated inventory");
+            }
+        });
         checks.run("item displays: atomic public catalog, Unicode and replay",()->{
             var entries=new ArrayList<com.ktkps.tobattle.network.CardDisplayNetwork.Entry>();
             var stats=new com.ktkps.tobattle.core.Battle.Stats(com.ktkps.tobattle.core.CardDefinition.Type.CREATURE,2,3,3,0,0,false,false,0,false,1,com.ktkps.tobattle.core.Battle.BuildingSlot.NONE,false,java.util.Set.of(),0,0);

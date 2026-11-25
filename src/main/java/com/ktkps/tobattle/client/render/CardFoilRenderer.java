@@ -19,7 +19,6 @@ import java.io.IOException;
 /** Rough collector coating with spectral reflection over the shared animated print. */
 public final class CardFoilRenderer {
     public record Light(float x, float y, float angle) {}
-    private static final ArtSurface SURFACE = new ArtSurface(432, 600, false);
     private static ShaderInstance shader;
 
     private CardFoilRenderer() {}
@@ -35,7 +34,7 @@ public final class CardFoilRenderer {
         }
     }
 
-    public static void clear() { try{SURFACE.clear();}finally{CardFoilArt.clear();} }
+    public static void clear() { CardFoilArt.clear(); }
 
     /** Capture the card's displayed pose before entering a surface. Neither cursor nor time drives the material. */
     public static Light light(GuiGraphics graphics) {
@@ -64,15 +63,18 @@ public final class CardFoilRenderer {
     public static boolean applies(Battle.Art art){return art!=null && CardFinish.fromId(art.finish()).holographic() && shader!=null;}
 
     public static void render(GuiGraphics graphics, Battle.Art art, Light light, CardDefinition.Type type,int subject,
-                              float x,float y,float width,float height,float radius,float cropBottom) {
+                              float x,float y,float width,float height,float radius,float cropBottom,long seed,float burn,float opacity,float brightness) {
         if(!applies(art))return;
-        try(var state=GuiRenderScope.state(graphics)) {
+        try(var state=CardRenderPass.begin(graphics);var pose=GuiRenderScope.pose(graphics)) {
+            graphics.pose().translate(x,y,0);graphics.pose().scale(width/144,height/(200*cropBottom),1);
             var program=shader;
             int artwork=CardFoilArt.texture(graphics,art,type);
-            int texture=SURFACE.render(graphics,144,200,local -> {
+            CardRenderMetrics.direct();
+            {
                 RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();
                 // The finished print has premultiplied alpha at its rounded edge.
-                RenderSystem.disableBlend();
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
                 RenderSystem.setShaderColor(1,1,1,1);RenderSystem.setShader(() -> program);
                 program.setSampler("SubjectSampler",subject);
                 program.setSampler("BackgroundSampler",artwork);
@@ -89,21 +91,18 @@ public final class CardFoilRenderer {
                 program.safeGetUniform("SubjectAnchor").set(pivot.x,pivot.y);
                 program.safeGetUniform("SilverFoil").set(0f);
                 program.safeGetUniform("OverlayOnly").set(0f);
+                program.safeGetUniform("OverlayBounds").set(144f,200*cropBottom,radius*144/width);
+                program.safeGetUniform("Burn").set(burn,(float)((seed%997)*.317));
+                program.safeGetUniform("Opacity").set(opacity);program.safeGetUniform("Brightness").set(brightness);
                 int colorSeed=Integer.rotateLeft(art.foilSeed()*0x9E3779B9,13);
                 program.safeGetUniform("FoilColorSeed").set((colorSeed & 0xFFFFFF)/16777216f);
                 program.safeGetUniform("FoilLight").set(light.x(),light.y(),light.angle());
                 var mesh=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
-                var matrix=local.pose().last().pose();
-                vertex(mesh,matrix,0,0,0,0);vertex(mesh,matrix,0,200,0,1);
-                vertex(mesh,matrix,144,200,1,1);vertex(mesh,matrix,144,0,1,0);
+                var matrix=graphics.pose().last().pose();
+                vertex(mesh,matrix,0,0,0,0);vertex(mesh,matrix,0,200*cropBottom,0,cropBottom);
+                vertex(mesh,matrix,144,200*cropBottom,1,cropBottom);vertex(mesh,matrix,144,0,1,0);
                 BufferUploader.drawWithShader(mesh.buildOrThrow());
-            });
-            // Only this final vanilla textured quad reaches the caller's GUI/framebuffer.
-            RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                    GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            RenderSystem.setShaderColor(1,1,1,1);
-            RoundedArtQuad.draw(graphics,texture,x,y,width,height,radius,0,1,1,1-cropBottom);
+            }
         }
     }
 
@@ -120,7 +119,7 @@ public final class CardFoilRenderer {
     }
     private static void overlay(GuiGraphics graphics,Battle.Art art,Light light,long seed,float burn,float opacity,float brightness,float crop,float radius){
         if(!applies(art)||burn>=1||opacity<=0)return;
-        try(var state=GuiRenderScope.state(graphics);var pose=GuiRenderScope.pose(graphics)){
+        try(var state=CardRenderPass.begin(graphics);var pose=GuiRenderScope.pose(graphics)){
             graphics.pose().translate(0,0,8);
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,

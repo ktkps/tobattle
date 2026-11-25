@@ -13,15 +13,15 @@ import java.util.function.Consumer;
 
 public final class BoosterOpeningNetwork{
     private static final Gson JSON=new Gson();
-    public record Begin(UUID token,String definition){}
+    public record Begin(UUID token,String definition,net.minecraft.world.InteractionHand hand){}
     public record Reply(UUID token,BoosterOpening.Receipt receipt,String error){public Reply{Objects.requireNonNull(token);Objects.requireNonNull(error);}}
     private static Consumer<Begin> begin=b->{};private static Consumer<Reply> reply=r->{};
     public static void install(Consumer<Begin> onBegin,Consumer<Reply> onReply){begin=onBegin;reply=onReply;}
     public record Start(Begin value)implements CustomPacketPayload{
         public static final Type<Start> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle","booster_start"));
         public static final StreamCodec<FriendlyByteBuf,Start> CODEC=new StreamCodec<>(){
-            public Start decode(FriendlyByteBuf b){return new Start(new Begin(b.readUUID(),b.readUtf(256)));}
-            public void encode(FriendlyByteBuf b,Start p){b.writeUUID(p.value.token());b.writeUtf(p.value.definition(),256);}
+            public Start decode(FriendlyByteBuf b){return new Start(new Begin(b.readUUID(),b.readUtf(256),b.readEnum(net.minecraft.world.InteractionHand.class)));}
+            public void encode(FriendlyByteBuf b,Start p){b.writeUUID(p.value.token());b.writeUtf(p.value.definition(),256);b.writeEnum(p.value.hand());}
         };public Type<Start> type(){return TYPE;}
     }
     public record Commit(UUID token)implements CustomPacketPayload{
@@ -38,10 +38,18 @@ public final class BoosterOpeningNetwork{
             public void encode(FriendlyByteBuf b,Result p){b.writeUtf(JSON.toJson(p.value),240_000);}
         };public Type<Result> type(){return TYPE;}
     }
+    public record Finish(UUID token)implements CustomPacketPayload{
+        public static final Type<Finish> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("tobattle","booster_finish"));
+        public static final StreamCodec<FriendlyByteBuf,Finish> CODEC=new StreamCodec<>(){
+            public Finish decode(FriendlyByteBuf b){return new Finish(b.readUUID());}
+            public void encode(FriendlyByteBuf b,Finish p){b.writeUUID(p.token);}
+        };public Type<Finish> type(){return TYPE;}
+    }
     public static void register(RegisterPayloadHandlersEvent event){
-        var r=event.registrar("booster-opening-3").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN);
+        var r=event.registrar("booster-opening-4").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN);
         r.playToClient(Start.TYPE,Start.CODEC,(p,c)->begin.accept(p.value));
         r.playToClient(Result.TYPE,Result.CODEC,(p,c)->reply.accept(p.value));
         r.playToServer(Commit.TYPE,Commit.CODEC,(p,c)->{if(c.player() instanceof ServerPlayer player)com.ktkps.tobattle.server.BoosterOpenings.commit(player,p.token);});
+        r.playToServer(Finish.TYPE,Finish.CODEC,(p,c)->{if(c.player() instanceof ServerPlayer player)com.ktkps.tobattle.server.BoosterOpenings.finish(player,p.token);});
     }
 }

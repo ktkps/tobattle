@@ -19,14 +19,20 @@ public final class BattleCardArt {
     private record BackgroundKey(CardDefinition.Type type,int variant){}
     private static final Map<BackgroundKey, ResourceLocation> BACKGROUNDS = new LinkedHashMap<>();
     private static final ArtSurface SUBJECT = new ArtSurface(432,600,false);
-    private record SubjectKey(String item,String entity,Battle.EntityVisual visual,UUID participant,long seed,CardDefinition.Type type,boolean square,String appearance,CardArtStage stage,int motionSlot){}
+    record SubjectKey(String item,String entity,Battle.EntityVisual visual,UUID participant,float itemRotation,CardDefinition.Type type,boolean square,String appearance,CardArtStage stage,int motionSlot,int resolution){}
     private record EntityKey(String entity,Battle.EntityVisual visual){}
     private static final class SubjectImage {
-        final ArtSurface surface=new ArtSurface(432,600,false);
+        final ArtSurface surface;
+        final PortraitRefreshBudget.Ticket ticket=new PortraitRefreshBudget.Ticket();
+        final int bytes;
+        SubjectImage(int resolution){surface=new ArtSurface(144*resolution,200*resolution,false);bytes=144*200*resolution*resolution*4;}
         int texture;
         long stamp=Long.MIN_VALUE;
     }
     private static final Map<SubjectKey,SubjectImage> SUBJECTS=new LinkedHashMap<>(64,.75f,true);
+    private static final PortraitRefreshBudget BUDGET=new PortraitRefreshBudget();
+    private static int subjectBytes;
+    public static void beginFrame(){BUDGET.beginFrame();}
     private static final Map<EntityKey, LivingEntity> ENTITIES = new LinkedHashMap<>();
     private static net.minecraft.client.multiplayer.ClientLevel level;
     private static final Map<UUID, LivingEntity> PARTICIPANTS = new LinkedHashMap<>();
@@ -65,28 +71,41 @@ public final class BattleCardArt {
         }
     }
     /** One premultiplied subject cache: static items, or phase-staggered 20 Hz native portraits. */
+    static SubjectKey subjectKey(Battle.Art art,CardDefinition.Type type,boolean square,String appearance,int resolution){
+        return new SubjectKey(art.item(),art.entity(),art.entityVisual(),art.participant(),CardArtStage.itemRotation(art,type,square),type,square,
+                appearance,CardArtStage.select(art,type),CardArtAnimation.hasPortrait(art)?CardArtAnimation.phaseSlot(art):-1,resolution);
+    }
     public static int subjectTexture(GuiGraphics graphics,Battle.Art art,LivingEntity participant,boolean square,CardDefinition.Type type){
         prepare();
         if(art==null)return SUBJECT.render(graphics,144,200,local->{});
         boolean animated=CardArtAnimation.hasPortrait(art);
         var frame=animated?CardArtAnimation.frame(art,CardArtAnimation.PORTRAIT_FPS):null;
-        var key=new SubjectKey(art.item(),art.entity(),art.entityVisual(),art.participant(),art.seed(),type,square,
-                appearance(art),CardArtStage.select(art,type),animated?CardArtAnimation.phaseSlot(art):-1);
+        var key=subjectKey(art,type,square,appearance(art),CardCaptureResolution.scale(graphics));
         var image=SUBJECTS.get(key);
-        if(image!=null && (!animated||image.stamp==frame.stamp()))return image.texture;
+        if(image!=null){
+            if(!animated)return image.texture;
+            boolean due=image.stamp!=frame.stamp();
+            if(!BUDGET.request(image.ticket,due,false)){if(due)CardRenderMetrics.deferred();return image.texture;}
+        }
         boolean created=image==null;
         if(created){
-            if(SUBJECTS.size()>=64){var iterator=SUBJECTS.entrySet().iterator();var first=iterator.next();first.getValue().surface.clear();iterator.remove();}
-            image=new SubjectImage();
+            int required=144*200*key.resolution()*key.resolution()*4;
+            while(!SUBJECTS.isEmpty()&&(SUBJECTS.size()>=128||subjectBytes+required>48*1024*1024)){
+                var iterator=SUBJECTS.entrySet().iterator();var first=iterator.next();var evicted=first.getValue();
+                evicted.surface.clear();subjectBytes-=evicted.bytes;BUDGET.forget(evicted.ticket);iterator.remove();
+            }
+            image=new SubjectImage(key.resolution());if(animated)BUDGET.request(image.ticket,true,true);
         }
         double motionTime=animated?frame.seconds():Double.NaN;
+        long started=System.nanoTime();
         try{
             image.texture=image.surface.render(graphics,144,200,
                     local->subject(local,art,participant,0,0,144,square?144:200,8,type,motionTime));
             if(animated)image.stamp=frame.stamp();
-            if(created)SUBJECTS.put(key,image);
+            if(created){SUBJECTS.put(key,image);subjectBytes+=image.bytes;}
             return image.texture;
-        }catch(RuntimeException failure){if(created)image.surface.clear();throw failure;}
+        }catch(RuntimeException failure){if(created){image.surface.clear();BUDGET.forget(image.ticket);}throw failure;}
+        finally{if(animated)BUDGET.complete(System.nanoTime()-started);}
     }
 
     /** History keeps a square crop around the upper artwork and a separately fitted subject. */
@@ -96,7 +115,7 @@ public final class BattleCardArt {
         if(CardFoilRenderer.applies(art)){
             var light=CardFoilRenderer.light(graphics,x,y,size,size);
             int subject=subjectTexture(graphics,art,participant,true,type);
-            CardFoilRenderer.render(graphics,art,light,type,subject,x,y,size,size,radius,144f/200);
+            CardFoilRenderer.render(graphics,art,light,type,subject,x,y,size,size,radius,144f/200,0,0,1,1);
             CardFoilRenderer.thumbnailOverlay(graphics,art,light,x,y,size,radius);
         }else{
             var background=background(type,art.seed());
@@ -164,7 +183,7 @@ public final class BattleCardArt {
         if (art.item().isEmpty() && art.entity().isEmpty()) return;
         var item = art.item().isEmpty() ? Items.PAPER : BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(art.item())).orElse(Items.PAPER);
         var placement=stage.item(!portrait);
-        float rotation=placement.rotation()+CardBgGenerator.getItemRotation(Long.toString(art.seed()),true)*placement.seededRotation();
+        float rotation=CardArtStage.itemRotation(art,type,!portrait);
         ItemPortraitRenderer.render(graphics,new ItemStack(item),x,y,w,h,placement.size()*w/144f,
                 placement.anchorX(),placement.anchorY(),rotation,placement.yaw(),placement.lights(),radius);
     }
@@ -176,7 +195,7 @@ public final class BattleCardArt {
         }
         BACKGROUNDS.clear();ENTITIES.clear();PARTICIPANTS.clear();level=null;
         for(var image:SUBJECTS.values())try{image.surface.clear();}catch(RuntimeException current){if(failure==null)failure=current;else failure.addSuppressed(current);}
-        SUBJECTS.clear();
+        SUBJECTS.clear();subjectBytes=0;BUDGET.clear();
         try{SUBJECT.clear();}catch(RuntimeException current){if(failure==null)failure=current;else failure.addSuppressed(current);}
         try{CreaturePortraitRenderer.clear();}catch(RuntimeException current){if(failure==null)failure=current;else failure.addSuppressed(current);}
         try{ItemPortraitRenderer.clear();}catch(RuntimeException current){if(failure==null)failure=current;else failure.addSuppressed(current);}

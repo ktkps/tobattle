@@ -10,7 +10,17 @@ import org.lwjgl.opengl.GL14;
 
 /** Explicit GUI state boundary. Pose and clipping scopes also unwind when drawing throws. */
 public final class GuiRenderScope implements AutoCloseable {
+    public record ClipBounds(float left,float top,float right,float bottom){}
+    private static ClipBounds clipBounds;
+    static ClipBounds clipBounds(){return clipBounds;}
+    static Unclipped unclipped(){return new Unclipped();}
+    static final class Unclipped implements AutoCloseable {
+        private final ClipBounds previous=clipBounds;
+        Unclipped(){clipBounds=null;}
+        public void close(){clipBounds=previous;}
+    }
     private final Runnable flush;
+    private final CardRenderPass.Suspension pass;
     private final boolean blend,depth,cull,depthMask,scissored;
     private final int sourceRgb,destinationRgb,sourceAlpha,destinationAlpha,depthFunction,activeTexture;
     private final int[] scissor=new int[4],textures=new int[3],boundTextures=new int[3];
@@ -19,7 +29,8 @@ public final class GuiRenderScope implements AutoCloseable {
     private final org.joml.Matrix4f textureMatrix;
     private final org.joml.Vector3f light0,light1;
     GuiRenderScope(Runnable flush) {
-        this.flush=flush;
+        this.flush=flush;pass=CardRenderPass.suspend();
+        CardRenderMetrics.scope();
         blend=GL11.glIsEnabled(GL11.GL_BLEND);depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST);cull=GL11.glIsEnabled(GL11.GL_CULL_FACE);
         depthMask=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);scissored=GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         sourceRgb=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);destinationRgb=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
@@ -45,6 +56,7 @@ public final class GuiRenderScope implements AutoCloseable {
     @Override public void close(){
         try{flush.run();}
         finally{
+            try{
             if(blend)RenderSystem.enableBlend();else RenderSystem.disableBlend();
             GlStateManager._blendFuncSeparate(sourceRgb,destinationRgb,sourceAlpha,destinationAlpha);
             if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();
@@ -58,16 +70,19 @@ public final class GuiRenderScope implements AutoCloseable {
                 RenderSystem.setShaderTexture(i,textures[i]);RenderSystem.activeTexture(GL13.GL_TEXTURE0+i);GlStateManager._bindTexture(boundTextures[i]);
             }
             RenderSystem.activeTexture(activeTexture);
+            }finally{pass.close();}
         }
     }
     public static final class Pose implements AutoCloseable {
         private final GuiGraphics graphics;
         private Pose(GuiGraphics graphics){this.graphics=graphics;graphics.pose().pushPose();}
-        @Override public void close(){try{graphics.flush();}finally{graphics.pose().popPose();}}
+        // GUI vertices already contain their pose. Popping it does not require submitting the batch.
+        @Override public void close(){graphics.pose().popPose();}
     }
     /** Local units -> GUI coordinates here; Minecraft 1.21.1 then applies only the window GUI scale. */
     public static final class Clip implements AutoCloseable {
         private final GuiGraphics graphics;
+        private final ClipBounds previous=clipBounds;
         private Clip(GuiGraphics graphics,int x,int y,int width,int height){
             this.graphics=graphics;graphics.flush();
             var matrix=graphics.pose().last().pose();
@@ -76,8 +91,9 @@ public final class GuiRenderScope implements AutoCloseable {
                 var point=new org.joml.Vector3f(x+(corner%2)*Math.max(0,width),y+(corner/2)*Math.max(0,height),0).mulPosition(matrix);
                 left=Math.min(left,point.x);right=Math.max(right,point.x);top=Math.min(top,point.y);bottom=Math.max(bottom,point.y);
             }
+            clipBounds=previous==null?new ClipBounds(left,top,right,bottom):new ClipBounds(Math.max(left,previous.left()),Math.max(top,previous.top()),Math.min(right,previous.right()),Math.min(bottom,previous.bottom()));
             graphics.enableScissor((int)Math.floor(left),(int)Math.floor(top),(int)Math.ceil(right),(int)Math.ceil(bottom));
         }
-        @Override public void close(){try{graphics.flush();}finally{graphics.disableScissor();}}
+        @Override public void close(){try{graphics.flush();}finally{try{graphics.disableScissor();}finally{clipBounds=previous;}}}
     }
 }

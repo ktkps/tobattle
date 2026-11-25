@@ -81,6 +81,11 @@ public record CardArtStage(Portrait portrait, Item item, Scene scene, boolean co
                 item.rotation(), item.seededRotation(), item.yaw(), item.lights());
     }
 
+    static float itemRotation(Battle.Art art,CardDefinition.Type type,boolean square){
+        var item=select(art,type).item(square);
+        if(item.seededRotation()==0)return item.rotation();
+        return item.rotation()+CardBgGenerator.getItemRotation(Long.toString(art.seed()),true)*item.seededRotation();
+    }
     /** Rotation pivot follows the lower grip of a weapon; other objects sway around their centre. */
     public org.joml.Vector2f pivot(CardDefinition.Type type,boolean square) {
         var placement=item(square);

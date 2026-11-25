@@ -5,7 +5,10 @@ import java.util.*;
 
 /** Data-owned contents and public wrapper metadata; contains no reward or rendering state. */
 public record BoosterDefinition(String id,Map<String,String> name,Integer cards,String deck,int cost,
-                                List<Guarantee> guarantees,Style style,double holographicChance){
+                                List<Guarantee> guarantees,Style style,double holographicChance,Map<String,String> description){
+    public BoosterDefinition(String id,Map<String,String> name,Integer cards,String deck,int cost,List<Guarantee> guarantees,Style style,double holographicChance){
+        this(id,name,cards,deck,cost,guarantees,style,holographicChance,Map.of());
+    }
     public record Guarantee(String rarity,int count){
         public Guarantee{rank(rarity);if(count<1||count>100)throw new IllegalArgumentException("Invalid guarantee count");}
     }
@@ -59,13 +62,15 @@ public record BoosterDefinition(String id,Map<String,String> name,Integer cards,
     }
     public BoosterDefinition{
         if(!Double.isFinite(holographicChance)||holographicChance<0||holographicChance>1)throw new IllegalArgumentException("holographic_chance must be between 0 and 1");
-        CardDefinition.requireId(id);name=Map.copyOf(name);guarantees=List.copyOf(guarantees);Objects.requireNonNull(style);
+        CardDefinition.requireId(id);name=Map.copyOf(name);description=description==null?Map.of():Map.copyOf(description);guarantees=List.copyOf(guarantees);Objects.requireNonNull(style);
+        if(description.size()>16||description.values().stream().anyMatch(s->s.isBlank()||s.length()>240))throw new IllegalArgumentException("Invalid localized booster description");
         if(name.isEmpty()||name.size()>16||name.values().stream().anyMatch(s->s.isBlank()||s.length()>80))throw new IllegalArgumentException("Invalid localized booster name");
         if((cards==null)==(deck==null))throw new IllegalArgumentException("Specify exactly one of cards or deck");
         if(cards!=null&&(cards<1||cards>100))throw new IllegalArgumentException("Card count must be 1..100");
         if(deck!=null){CardDefinition.requireId(deck);if(!guarantees.isEmpty())throw new IllegalArgumentException("Deck boosters cannot have rarity guarantees");}
         if(cost<0||guarantees.size()>16||cards!=null&&guarantees.stream().mapToInt(Guarantee::count).sum()>cards)throw new IllegalArgumentException("Invalid cost or guarantees");
     }
+    public String description(String language){return description.getOrDefault(language,description.getOrDefault("en_us",description.values().stream().sorted().findFirst().orElse("")));}
     public String title(String language){return name.getOrDefault(language,name.getOrDefault("en_us",name.values().stream().sorted().findFirst().orElse(id)));}
     public static int rank(String rarity){return switch(rarity){case "common"->0;case "rare"->1;case "mythic"->2;case "legendary"->3;default->throw new IllegalArgumentException("Unknown rarity: "+rarity);};}
 }

@@ -18,18 +18,21 @@ import com.ktkps.tobattle.network.BattleProtocol;
 /** Client-only lifecycle. One presentation consumes the connection's accepted publications. */
 @Mod(value = ToBattleMod.MOD_ID, dist = Dist.CLIENT)
 public final class ToBattleClient {
-    private static final net.minecraft.client.KeyMapping COLLECTION_KEY = new net.minecraft.client.KeyMapping("key.tobattle.collection", org.lwjgl.glfw.GLFW.GLFW_KEY_K, "key.categories.tobattle");
     public static final ClientBattleConnection CONNECTION = new ClientBattleConnection();
     private static ClientBattleSession session;
     public ToBattleClient(IEventBus modBus) {
+        com.ktkps.tobattle.client.inspection.WorldInteraction.listen();
         modBus.addListener(com.ktkps.tobattle.client.booster.BoosterClient::register);
         modBus.addListener(com.ktkps.tobattle.client.collection.CollectionItemClient::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.client.collection.CollectionItemClient::tooltip);
+        com.ktkps.tobattle.client.collection.DeckTooltip.listen();
+        com.ktkps.tobattle.client.collection.DeckStackDrag.listen();
         modBus.addListener(com.ktkps.tobattle.client.booster.BoosterFoilRenderer::register);
+        modBus.addListener(com.ktkps.tobattle.client.booster.BoosterPixelRenderer::register);
         modBus.addListener(com.ktkps.tobattle.client.booster.BoosterAura::register);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.client.render.StarfieldBackdrop::camera);
         CONNECTION.onPublication(ToBattleClient::published);
         modBus.addListener(ToBattleClient::reloadListeners);
-        modBus.addListener(ToBattleClient::registerKeys);
         modBus.addListener(com.ktkps.tobattle.client.render.CardFoilRenderer::register);
         modBus.addListener(com.ktkps.tobattle.client.render.CardFoilArt::register);
         modBus.addListener(com.ktkps.tobattle.client.render.CardStockRenderer::register);
@@ -46,6 +49,7 @@ public final class ToBattleClient {
         NeoForge.EVENT_BUS.addListener(ToBattleClient::loggedOut);
         NeoForge.EVENT_BUS.addListener(ToBattleClient::tick);
         NeoForge.EVENT_BUS.addListener(ToBattleClient::hideHud);
+        NeoForge.EVENT_BUS.addListener(ToBattleClient::renderFrame);
     }
     private static void published(BattleProtocol.Message message) {
         if (message.snapshot() != null && (session == null || !session.battle().equals(message.battle()))) {
@@ -56,6 +60,8 @@ public final class ToBattleClient {
         if (message.kind() == BattleProtocol.Kind.CLOSED) { if (session != null) session.close(); session = null; }
     }
     private static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        com.ktkps.tobattle.client.inspection.WorldInteraction.stop(false);
+        com.ktkps.tobattle.client.booster.BoosterPixelRenderer.clear();
         com.ktkps.tobattle.client.collection.CollectionItemClient.clear();
         com.ktkps.tobattle.client.BattleRewardClient.clear();
         com.ktkps.tobattle.client.booster.BoosterAppearance.clear();
@@ -67,6 +73,9 @@ public final class ToBattleClient {
         com.ktkps.tobattle.client.render.DrawPileRenderer.clear();
     }
 
+    private static void renderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Pre event){
+        com.ktkps.tobattle.client.render.BattleCardArt.beginFrame();
+    }
     private static void hideHud(RenderGuiEvent.Pre event) {
         if (Minecraft.getInstance().screen instanceof BattleScreen) event.setCanceled(true);
     }
@@ -81,7 +90,6 @@ public final class ToBattleClient {
     private static void tick(ClientTickEvent.Post event) {
         CONNECTION.tick();
         var mc = Minecraft.getInstance();
-        while (COLLECTION_KEY.consumeClick()) if (mc.screen == null && mc.getConnection() != null) mc.getConnection().sendCommand("tobattle collection");
         if (CONNECTION.state().view() == null) {
             if (mc.screen instanceof BattleScreen) mc.setScreen(null);
             return;
@@ -90,5 +98,4 @@ public final class ToBattleClient {
         if (session != null && !(mc.screen instanceof BattleScreen)) session.tickWithoutScreen();
         if (session != null && mc.screen == null && mc.player != null) mc.setScreen(new BattleScreen(session));
     }
-    private static void registerKeys(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) { event.register(COLLECTION_KEY); }
 }

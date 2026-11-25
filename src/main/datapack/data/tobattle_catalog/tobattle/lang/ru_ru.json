@@ -79,8 +79,6 @@
   "tobattle_catalog.card.healing_house.description": "В конце вашего хода лечит союзных существ на {value_1}.",
   "tobattle_catalog.card.heal_all.name": "Общее лечение",
   "tobattle_catalog.card.heal_all.description": "Восстановите всем союзникам по 3 здоровья",
-  "tobattle_catalog.card.heal_to_damage.name": "Распад",
-  "tobattle_catalog.card.heal_to_damage.description": "Лечение направленное на врагов - наносит им урон",
   "tobattle_catalog.card.hero_heal.name": "Большое лечение",
   "tobattle_catalog.card.hero_heal.description": "Ваш герой получает лечение {value_1}",
   "tobattle_catalog.card.hoglin.name": "Голодный кабан",

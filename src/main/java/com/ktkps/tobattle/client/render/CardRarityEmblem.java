@@ -22,7 +22,7 @@ public final class CardRarityEmblem {
     }
     static void render(GuiGraphics g,CardComposition.Rarity rarity,CardFoilRenderer.Light light,boolean collector,long seed,double seconds,float burn,float opacity,float brightness){
         if(burn>=1||opacity<=0)return;
-        try(var state=GuiRenderScope.state(g)){
+        try(var state=CardRenderPass.begin(g)){
             var program=shader;if(program==null)throw new IllegalStateException("Card rarity shader is not registered");
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();
             RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,

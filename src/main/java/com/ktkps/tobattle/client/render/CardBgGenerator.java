@@ -182,11 +182,16 @@ public final class CardBgGenerator {
     }
 
     public static NativeImage generate(String cardId) {
+        return generate(cardId,AW);
+    }
+
+    /** Wider physical print, evaluated as one field instead of repeated card tiles. */
+    public static NativeImage generate(String cardId,int width) {
         Rng r = new Rng(javaHash(cardId));
         Profile shape=profile(r);
         int[] pal=PALETTES[shape.palette()];
         int fam=shape.family(),raysK=shape.rays();
-        float cx=shape.cx(),cy=shape.cy(),ph=shape.phase();
+        float cx=shape.cx()+(width-AW)*.5f,cy=shape.cy(),ph=shape.phase();
         float cosTh=(float)Math.cos(shape.angle()),sinTh=(float)Math.sin(shape.angle());
         float diamondS=shape.diamonds(),dotsS=shape.dots(),wavesF=shape.wavesF(),wavesG=shape.wavesG();
         float ringsF=shape.rings(),stripesS=shape.stripes(),glowRadius=shape.glowRadius();
@@ -197,10 +202,10 @@ public final class CardBgGenerator {
             palArr[i] = getPaletteColor(pal, (float) i / (N - 1));
         }
 
-        NativeImage image = new NativeImage(AW, AH, false);
+        NativeImage image = new NativeImage(width, AH, false);
 
         for (int y = 0; y < AH; y++) {
-            for (int x = 0; x < AW; x++) {
+            for (int x = 0; x < width; x++) {
                 float dx = x - cx;
                 float dy = y - cy;
                 float rr = (float) Math.hypot(dx, dy);
@@ -297,14 +302,14 @@ public final class CardBgGenerator {
         int[][] crossOffsets = { {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
 
         for (int s = 0; s < sparkCount; s++) {
-            int sx = 6 + r.i(AW - 12);
+            int sx = 6 + r.i(width - 12);
             int sy = 6 + r.i(AH - 12);
             if (Math.hypot(sx - cx, sy - cy) < 36) continue;
 
             for (int[] off : crossOffsets) {
                 int px = sx + off[0];
                 int py = sy + off[1];
-                if (px >= 0 && px < AW && py >= 0 && py < AH) {
+                if (px >= 0 && px < width && py >= 0 && py < AH) {
                     image.setPixelRGBA(px, py, (off[0] == 0 && off[1] == 0) ? lightAbgr : midAbgr);
                 }
             }

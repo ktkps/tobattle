@@ -115,7 +115,7 @@ final class StartingHeroesAcceptance {
             equal(2,f.e.state.players.get(A).maximum);
             var sowing=f.card("sowing",A,Battle.Zone.PLAY_AREA);f.run(sowing,"tobattle:four_sacrifices",null);
             equal(6,f.e.state.players.get(A).maximum);
-            hero(f,"heal_to_damage");
+            hero(f,"knight");
             f.e.sacrifice(f.card("shield_wolf",A,Battle.Zone.HAND));f.e.drain();
             equal(7,f.e.state.players.get(A).maximum);
         });
@@ -146,7 +146,7 @@ final class StartingHeroesAcceptance {
             var sowing=f.card("sowing",A,Battle.Zone.PLAY_AREA);f.run(sowing,"tobattle:four_sacrifices",null);equal(1,f.e.state.players.get(A).maximum);
             hook(f,scholar,CardDefinition.Hook.TURN_END);equal(2,f.e.state.players.get(A).maximum);
             f.e.state.active=B;hook(f,scholar,CardDefinition.Hook.TURN_END);equal(2,f.e.state.players.get(A).maximum);
-            f.e.state.active=A;hero(f,"heal_to_damage");f.run(energy,"tobattle_catalog:effects",null);equal(4,f.e.state.players.get(A).maximum);
+            f.e.state.active=A;hero(f,"knight");f.run(energy,"tobattle_catalog:effects",null);equal(4,f.e.state.players.get(A).maximum);
         });
         checks.run("wildling: own turn only; temporary club is refused by command and absent from sacrifice actions",()->{
             var battle=battle(content,"wildling",Map.of());try {

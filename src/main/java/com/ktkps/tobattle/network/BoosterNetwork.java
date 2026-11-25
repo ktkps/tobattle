@@ -61,7 +61,7 @@ public final class BoosterNetwork {
         }
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        event.registrar("booster-8").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN).playToClient(Part.TYPE,Part.CODEC,(part,context)->{
+        event.registrar("booster-9").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN).playToClient(Part.TYPE,Part.CODEC,(part,context)->{
             try{ASSEMBLY.accept(part,System.currentTimeMillis()).ifPresent(receiver);}
             catch(RuntimeException error){com.mojang.logging.LogUtils.getLogger().warn("Rejected booster catalog; keeping previous definitions",error);}
         });

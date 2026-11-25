@@ -1,4 +1,5 @@
 #version 150
+#moj_import <tobattle:card_shape.glsl>
 in vec2 screenPoint;
 in vec4 vertexColor;
 uniform vec4 Card;
@@ -22,8 +23,7 @@ void main(){
     float along=dot(p,normal),across=dot(p,tangent);
     float scale=max(.25,min(Card.z,Card.w)/40.0);
     // The rounded card boundary provides one narrow light band, including the corners.
-    vec2 q=abs(p)-Card.zw+Mark.x;
-    float distance=length(max(q,0.0))+min(max(q.x,q.y),0.0)-Mark.x;
+    float distance=cardShapeDistance(p+Card.zw,Card.zw*2.0,Mark.x);
     // Full facing edge and the nearest third of both adjacent edges.
     float fade=clamp((along-halfLength/3.0)/(halfLength*2.0/3.0),0.0,1.0);
     float side=pow(fade*fade*(3.0-2.0*fade),1.2);

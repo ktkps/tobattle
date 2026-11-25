@@ -43,6 +43,40 @@ public final class CardRenderStateAcceptance {
                 check(Math.abs(RenderSystem.getShaderColor()[0]-.8f)<.00001f,"World tint leaked");
                 check(Math.abs(RenderSystem.getTextureMatrix().m30()-.1f)<.00001f,"Texture matrix leaked");
             }
+            long snapshots=CardRenderMetrics.scopeCount();
+            try(var cards=CardRenderPass.begin(()->{})){
+                for(int i=0;i<40;i++)try(var card=CardRenderPass.begin(()->{})){
+                    for(int layer=0;layer<6;layer++)try(var part=CardRenderPass.begin(()->{})){
+                        RenderSystem.disableBlend();RenderSystem.setShaderColor(.3f,.5f,.7f,.2f);
+                    }
+                    check(!glIsEnabled(GL_DEPTH_TEST)&&!glGetBoolean(GL_DEPTH_WRITEMASK)&&glIsEnabled(GL_BLEND),"Managed card baseline is broken");
+                }
+            }
+            equal(1L,CardRenderMetrics.scopeCount()-snapshots);
+            snapshots=CardRenderMetrics.scopeCount();
+            try{
+                try(var cards=CardRenderPass.begin(()->{})){
+                    try(var nativeCapture=new GuiRenderScope(()->{})){
+                        RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.setShaderColor(.2f,.4f,.6f,1);
+                        try(var nestedItem=CardRenderPass.begin(()->{})){RenderSystem.disableDepthTest();RenderSystem.depthMask(false);}
+                        check(glIsEnabled(GL_DEPTH_TEST)&&glGetBoolean(GL_DEPTH_WRITEMASK),"Nested native item lost capture depth");
+                        check(Math.abs(RenderSystem.getShaderColor()[1]-.4f)<.00001f,"Nested native item lost capture tint");
+                    }
+                    try(var nextCard=CardRenderPass.begin(()->{})){throw new ProbeFailure();}
+                }
+            }catch(ProbeFailure expected){}
+            equal(3L,CardRenderMetrics.scopeCount()-snapshots);
+            check(first.equals(RenderSystem.shaderLightDirections[0])&&second.equals(RenderSystem.shaderLightDirections[1]),"Managed group leaked diffuse lights");
+            check(glGetInteger(GL_ACTIVE_TEXTURE)==GL_TEXTURE2,"Managed group leaked active texture");
+            for(int i=0;i<3;i++){
+                check(RenderSystem.getShaderTexture(i)==textures[i],"Managed group leaked shader atlas");
+                RenderSystem.activeTexture(GL_TEXTURE0+i);check(glGetInteger(GL_TEXTURE_BINDING_2D)==textures[i],"Managed group leaked bound atlas");
+            }
+            RenderSystem.activeTexture(GL_TEXTURE2);
+            check(glIsEnabled(GL_DEPTH_TEST)&&glGetBoolean(GL_DEPTH_WRITEMASK)&&glIsEnabled(GL_CULL_FACE),"Managed group leaked depth/culling");
+            check(Math.abs(RenderSystem.getShaderColor()[0]-.8f)<.00001f,"Managed group leaked tint");
+            check(Math.abs(RenderSystem.getTextureMatrix().m30()-.1f)<.00001f,"Managed group leaked texture matrix");
+            System.out.println("PASS ordered card group: 40 cards / 240 layers need one GL snapshot; native nested captures and exceptions restore external state");
             System.out.println("PASS world card state: nested and exceptional captures restore diffuse lights, atlas/overlay/lightmap bindings, active unit, depth, tint and texture matrix");
         }finally{
             for(int i=0;i<3;i++){RenderSystem.activeTexture(GL_TEXTURE0+i);GlStateManager._bindTexture(0);RenderSystem.setShaderTexture(i,0);GlStateManager._deleteTexture(textures[i]);}

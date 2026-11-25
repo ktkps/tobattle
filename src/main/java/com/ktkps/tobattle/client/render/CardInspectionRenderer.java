@@ -23,7 +23,7 @@ public final class CardInspectionRenderer {
         BattleBackdropRenderer.render(g,partial,1);var rect=CardInspectionLayout.card(width,height);
         var transform=motion.update(identity,rect,mx,my,System.nanoTime());
         var pointer=CardInspectionPose.local(transform,mx,my);
-        var hint=CardInspectionLayout.at(font,face,stats,pointer.x,pointer.y);
+
         try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
             g.pose().translate(0,0,1950);g.fill(0,0,width,height,0x90080C12);
@@ -31,15 +31,20 @@ public final class CardInspectionRenderer {
                 g.pose().last().pose().mul(transform);
                 paint.accept(g,CardFoilRenderer.light(g));
             }
-            if(hint!=null){
-                int max=Math.max(70,Math.min(220,width/3));var lines=new java.util.ArrayList<net.minecraft.util.FormattedCharSequence>();
-                lines.addAll(font.split(Component.literal(ClientCardTexts.keyword(hint.title(),face)).withStyle(net.minecraft.ChatFormatting.GOLD),max));
-                if(!hint.description().isBlank())lines.addAll(font.split(Component.literal(ClientCardTexts.keyword(hint.description(),face)),max));
-                int w=lines.stream().mapToInt(font::width).max().orElse(0)+16,h=lines.size()*(font.lineHeight+2)+14;
-                int x=(int)Math.clamp(mx+14,6,Math.max(6,width-w-6)),y=(int)Math.clamp(my+14,6,Math.max(6,height-h-6));
-                g.pose().translate(0,0,20);g.fill(x,y,x+w,y+h,0xF5101925);
-                for(int i=0;i<lines.size();i++)g.drawString(font,lines.get(i),x+8,y+7+i*(font.lineHeight+2),0xFFF1EEE4,false);
-            }
+            hover(g,font,face,stats,pointer.x,pointer.y,mx,my,width,height);
+        }
+    }
+    /** The same card-local hotspots serve both screen and physical world inspection. */
+    public static void hover(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,double localX,double localY,double mx,double my,int width,int height){
+        if(face==null)return;var hint=CardInspectionLayout.at(font,face,stats,localX,localY);if(hint==null)return;
+        int max=Math.max(70,Math.min(220,width/3));var lines=new java.util.ArrayList<net.minecraft.util.FormattedCharSequence>();
+        lines.addAll(font.split(Component.literal(ClientCardTexts.keyword(hint.title(),face)).withStyle(net.minecraft.ChatFormatting.GOLD),max));
+        if(!hint.description().isBlank())lines.addAll(font.split(Component.literal(ClientCardTexts.keyword(hint.description(),face)),max));
+        int w=lines.stream().mapToInt(font::width).max().orElse(0)+16,h=lines.size()*(font.lineHeight+2)+14;
+        int x=(int)Math.clamp(mx+14,6,Math.max(6,width-w-6)),y=(int)Math.clamp(my+14,6,Math.max(6,height-h-6));
+        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+            g.pose().translate(0,0,2500);g.fill(x,y,x+w,y+h,0xF5101925);
+            for(int i=0;i<lines.size();i++)g.drawString(font,lines.get(i),x+8,y+7+i*(font.lineHeight+2),0xFFF1EEE4,false);
         }
     }
 }

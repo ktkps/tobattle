@@ -1,0 +1,53 @@
+{
+  "vertex": "tobattle:booster_pixel",
+  "fragment": "tobattle:booster_pixel",
+  "samplers": [
+    {
+      "name": "Sampler0"
+    },
+    {
+      "name": "DepthSampler"
+    },
+    {
+      "name": "SharpSampler"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "UvScale",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "SharpUvScale",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "SharpUvOffset",
+      "type": "float",
+      "count": 2,
+      "values": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "PrintGrid",
+      "type": "float",
+      "count": 2,
+      "values": [
+        0,
+        0
+      ]
+    }
+  ]
+}

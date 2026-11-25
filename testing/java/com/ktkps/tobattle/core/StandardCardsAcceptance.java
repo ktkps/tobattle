@@ -7,8 +7,8 @@ import static com.ktkps.tobattle.acceptance.Checks.*;
 public final class StandardCardsAcceptance {
  public static void main(String[] args)throws Exception{
   var root=Path.of(args[0]);var checks=new Checks();var catalog=ContentCatalog.load(new PackResources(root.resolve("src/main/datapack")));var content=catalog.collection().battle();
-  checks.run("standard catalog: 106 definitions, physical hero and legal decks",()->{
-   equal(106,content.cards().size());check(!catalog.collection().decks().isEmpty(),"No decks");for(var deck:catalog.collection().decks().values()){check(catalog.collection().rules().validate(deck.cards()).valid(),"Invalid deck "+deck);equal(1L,deck.cards().stream().filter(deck.hero()::equals).count());check(!deck.drawCards().contains(deck.hero()),"Hero in draw");}
+  checks.run("standard catalog: 105 definitions, physical hero and legal decks",()->{
+   equal(105,content.cards().size());check(!catalog.collection().decks().isEmpty(),"No decks");for(var deck:catalog.collection().decks().values()){check(catalog.collection().rules().validate(deck.cards()).valid(),"Invalid deck "+deck);equal(1L,deck.cards().stream().filter(deck.hero()::equals).count());check(!deck.drawCards().contains(deck.hero()),"Hero in draw");}
   });
   checks.run("legacy: ranged classification is only a tag",()->{
    var f=new CardDesignAcceptance(content);var ranged=f.card("llama",CardDesignAcceptance.A,Battle.Zone.PLAY_AREA);check(ranged.tags.contains(CardDefinition.RANGED_ATTACK_TAG),"Missing ranged tag");equal(ranged.definition.attack(),ranged.attack);equal(ranged.definition.maxHealth(),ranged.health);check(ranged.receivesRetaliation,"Tag suppressed retaliation");

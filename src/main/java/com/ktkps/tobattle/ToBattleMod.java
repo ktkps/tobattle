@@ -32,6 +32,8 @@ public final class ToBattleMod {
         com.ktkps.tobattle.server.BoosterOpenings.register(modEventBus);
         modEventBus.addListener(com.ktkps.tobattle.network.BoosterOpeningNetwork::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterOpenings::logout);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterOpenings::login);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterOpenings::death);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterOpenings::stopped);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterOpenings::tick);
         modEventBus.addListener(com.ktkps.tobattle.network.CardDisplayNetwork::register);
@@ -41,6 +43,10 @@ public final class ToBattleMod {
         modEventBus.addListener(com.ktkps.tobattle.network.ContentTextNetwork::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BoosterService::sync);
         modEventBus.addListener(com.ktkps.tobattle.network.CollectionNetwork::register);
+        modEventBus.addListener(com.ktkps.tobattle.network.CardInventoryNetwork::register);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.DeckTooltipSessions::logout);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.DeckTooltipSessions::stopped);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.InventoryDecks::tick);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.MobDeckInitialization::started);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.CollectionService::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.CollectionService::loggedOut);

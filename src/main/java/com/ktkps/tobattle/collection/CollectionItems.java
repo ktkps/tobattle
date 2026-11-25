@@ -4,6 +4,8 @@ import com.ktkps.tobattle.server.CollectionService;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,8 +34,8 @@ public final class CollectionItems {
                 public CardCollection.Pile decode(FriendlyByteBuf b) { return PILE_CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, Objects.requireNonNull(b.readNbt())).getOrThrow(); }
                 public void encode(FriendlyByteBuf b, CardCollection.Pile pile) { b.writeNbt((CompoundTag) PILE_CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, pile).getOrThrow()); }
             }).build());
-    public static final Supplier<Item> CARD = ITEMS.register("card", () -> new StoredCards());
-    public static final Supplier<Item> DECK = ITEMS.register("deck", () -> new StoredCards());
+    public static final Supplier<Item> CARD = ITEMS.register("card", () -> new StoredCards(4));
+    public static final Supplier<Item> DECK = ITEMS.register("deck", () -> new StoredCards(1));
     public static final Supplier<Item> ADMIN = ITEMS.register("admin_deck_editor", () -> new Item(new Item.Properties().stacksTo(1)) {
         @Override public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
             if (target instanceof Player) return InteractionResult.PASS;
@@ -42,19 +44,51 @@ public final class CollectionItems {
         }
     });
     private CollectionItems() {}
+    private static java.util.function.Consumer<InteractionHand> inspector=hand->{};
+    public static void installInspector(java.util.function.Consumer<InteractionHand> handler){inspector=Objects.requireNonNull(handler);}
     public static void register(IEventBus bus) { COMPONENTS.register(bus); ITEMS.register(bus); }
-    public static ItemStack stack(CardCollection.Pile pile) {
-        ItemStack stack = new ItemStack(pile.cards().size() == 1 ? CARD.get() : DECK.get()); stack.set(CONTENTS.get(), pile); return stack;
+    public static final Supplier<DataComponentType<String>> DECK_ID = COMPONENTS.register("deck_identity", () -> DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build());
+    public static final Supplier<DataComponentType<Integer>> DECK_SLOTS = COMPONENTS.register("deck_slots", () -> DataComponentType.<Integer>builder().persistent(Codec.intRange(0,256)).networkSynchronized(ByteBufCodecs.VAR_INT).build());
+    public static final Supplier<DataComponentType<Boolean>> ACTIVE = COMPONENTS.register("active_deck", () -> DataComponentType.<Boolean>builder().persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build());
+    public static final Supplier<DataComponentType<String>> STATUS = COMPONENTS.register("deck_status", () -> DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build());
+    public static ItemStack stack(CardCollection.Pile pile,DeckRules rules) {
+        var first=pile.cards().getFirst();
+        if(pile.cards().size()<=rules.stackLimit(first.definition())&&pile.cards().stream().allMatch(c->c.definition().equals(first.definition())&&c.finish().equals(first.finish())))
+            return CardItems.card(first,rules).copyWithCount(pile.cards().size());
+        return CardItems.deck(pile,rules);
     }
+    /** Administrative export callers must also supply authoritative content rules. */
     private static final class StoredCards extends Item {
-        StoredCards() { super(new Item.Properties().stacksTo(1)); }
+        StoredCards(int limit) { super(new Item.Properties().stacksTo(limit)); }
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-            if (player instanceof ServerPlayer serverPlayer) CollectionService.depositHeld(serverPlayer, hand);
+            if(level.isClientSide)inspector.accept(hand);
             return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
         }
-        @Override public net.minecraft.network.chat.Component getName(ItemStack stack) {
-            var pile = stack.get(CONTENTS.get());
-            return pile != null && !pile.name().isBlank() ? net.minecraft.network.chat.Component.literal(pile.name()) : super.getName(stack);
+        @Override public boolean overrideOtherStackedOnMe(ItemStack stack,ItemStack other,net.minecraft.world.inventory.Slot slot,net.minecraft.world.inventory.ClickAction action,Player player,net.minecraft.world.entity.SlotAccess access){
+            if(CardItems.deck(stack)&&other.isEmpty()&&action==net.minecraft.world.inventory.ClickAction.SECONDARY&&slot.allowModification(player)){
+                if(player instanceof ServerPlayer server&&com.ktkps.tobattle.server.BattleSessions.contains(server))return true;
+                var extracted=CardItems.takeLast(stack);if(!extracted.isEmpty()){access.set(extracted);slot.set(CardItems.unwrap(stack));}return true;
+            }
+            return CardItems.combine(stack,other,slot,action,player,access);
+        }
+        @Override public boolean overrideStackedOnOther(ItemStack stack,net.minecraft.world.inventory.Slot slot,net.minecraft.world.inventory.ClickAction action,Player player){
+            if(CardItems.deck(stack)&&slot.getItem().isEmpty()&&action==net.minecraft.world.inventory.ClickAction.SECONDARY){
+                var next=CardItems.peekLast(stack);
+                if(next.isEmpty()||!slot.mayPlace(next)||!slot.allowModification(player))return false;
+                if(player instanceof ServerPlayer server&&com.ktkps.tobattle.server.BattleSessions.contains(server))return true;
+                slot.set(CardItems.takeLast(stack));player.containerMenu.setCarried(CardItems.unwrap(stack));return true;
+            }
+            if(!CardItems.deck(stack)||!CardItems.card(slot.getItem())||!slot.mayPickup(player)||!slot.allowModification(player))return false;
+            if(!(player instanceof ServerPlayer serverPlayer)||!com.ktkps.tobattle.server.BattleSessions.contains(serverPlayer)){
+                var contents=CardItems.slots(stack);CardItems.insert(contents,slot.getItem(),action==net.minecraft.world.inventory.ClickAction.SECONDARY?1:slot.getItem().getCount());CardItems.write(stack,contents);slot.setChanged();
+            }
+            return true;
+        }
+        @Override public void appendHoverText(ItemStack stack,Item.TooltipContext context,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
+            if(!CardItems.deck(stack))return;
+            lines.add(net.minecraft.network.chat.Component.translatable("deck.tobattle.count",CardItems.count(CardItems.slots(stack)),DeckRules.MIN_CARDS,DeckRules.MAX_CARDS));
+            if(stack.getOrDefault(ACTIVE.get(),false))lines.add(net.minecraft.network.chat.Component.translatable("deck.tobattle.active").withStyle(net.minecraft.ChatFormatting.GREEN));
+            for(String problem:stack.getOrDefault(STATUS.get(),"").split(","))if(!problem.isBlank())lines.add(net.minecraft.network.chat.Component.translatable("deck.tobattle.problem."+problem.toLowerCase(Locale.ROOT)).withStyle(net.minecraft.ChatFormatting.RED));
         }
     }
 }

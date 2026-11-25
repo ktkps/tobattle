@@ -1,21 +1,39 @@
 {
   "vertex": "tobattle:booster_foil",
-  "fragment": "tobattle:card_foil",
+  "fragment": "tobattle:booster_foil",
   "samplers": [
     {
       "name": "SubjectSampler"
     },
     {
       "name": "FoilMaskSampler"
+    },
+    {
+      "name": "Sampler2"
+    },
+    {
+      "name": "BackgroundSampler"
     }
   ],
   "uniforms": [
     {
-      "name": "SilverFoil",
+      "name": "Light0_Direction",
       "type": "float",
-      "count": 1,
+      "count": 3,
       "values": [
-        1
+        -0.45,
+        0.65,
+        0.85
+      ]
+    },
+    {
+      "name": "Light1_Direction",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0.55,
+        -0.15,
+        0.7
       ]
     },
     {
@@ -79,6 +97,14 @@
       "values": [
         0,
         0,
+        0
+      ]
+    },
+    {
+      "name": "CoarsePass",
+      "type": "float",
+      "count": 1,
+      "values": [
         0
       ]
     }

@@ -6,7 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
 
-/** A thin rounded rim over the baked face, without tinting artwork or text. */
+/** Stepped print rim sharing the same silhouette as the physical card stock. */
 final class CardRimRenderer {
     static final int PRINT_EDGE=0xFFD6DFDC;
     private CardRimRenderer(){}
@@ -20,7 +20,7 @@ final class CardRimRenderer {
     }
     private static void draw(GuiGraphics g,int color,float inset,float thickness){
         if(color==0)return;
-        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+        try(var state=CardRenderPass.begin(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.SRC_ALPHA,
                     com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
@@ -28,22 +28,19 @@ final class CardRimRenderer {
             RenderSystem.setShaderColor(1,1,1,1);RenderSystem.setShader(GameRenderer::getPositionColorShader);
             g.pose().translate(0,0,48);Matrix4f matrix=g.pose().last().pose();
             var mesh=Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
-            for(int i=0;i<36;i++){
-                int next=(i+1)%36;
-                float[] a=point(i,inset,8-inset),b=point(next,inset,8-inset),
-                        c=point(i,inset+thickness,8-inset-thickness),d=point(next,inset+thickness,8-inset-thickness);
+            var outer=CardStockGeometry.outline(144-inset*2,200-inset*2,8);
+            var inner=CardStockGeometry.outline(144-(inset+thickness)*2,200-(inset+thickness)*2,8);
+            for(int i=0;i<outer.size();i++){
+                int next=(i+1)%outer.size();
+                float[] a=point(outer.get(i),inset),b=point(outer.get(next),inset),
+                        c=point(inner.get(i),inset+thickness),d=point(inner.get(next),inset+thickness);
                 vertex(mesh,matrix,a,color);vertex(mesh,matrix,b,color);vertex(mesh,matrix,c,color);
                 vertex(mesh,matrix,c,color);vertex(mesh,matrix,b,color);vertex(mesh,matrix,d,color);
             }
             BufferUploader.drawWithShader(mesh.buildOrThrow());
         }
     }
-    private static float[] point(int index,float inset,float radius){
-        int corner=index/9,step=index%9;
-        float cx=corner<2?144-inset-radius:inset+radius,cy=corner==0 || corner==3?inset+radius:200-inset-radius;
-        double angle=Math.toRadians(-90+corner*90+step*90f/8);
-        return new float[]{cx+(float)Math.cos(angle)*radius,cy+(float)Math.sin(angle)*radius};
-    }
+    private static float[] point(CardStockGeometry.Point point,float inset){return new float[]{point.x()+inset,point.y()+inset};}
     private static void vertex(BufferBuilder mesh,Matrix4f pose,float[] point,int color){
         mesh.addVertex(pose,point[0],point[1],0).setColor(color);
     }

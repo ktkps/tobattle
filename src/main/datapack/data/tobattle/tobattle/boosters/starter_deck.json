@@ -4,6 +4,7 @@
     "ru_ru": "Стартовый набор",
     "en_us": "Starter Set"
   },
+  "description": {"ru_ru": "Твоя первая битва начинается здесь! Возглавь готовую колоду с героем, познакомься с существами, оружием и заклинаниями ToBattle. Освой сочетания карт, испытай свою тактику и сделай первый шаг к собственной коллекции.", "en_us": "Your first battle starts here! Lead a ready-to-play deck with a hero and discover the creatures, weapons and spells of ToBattle. Learn card combinations, test your tactics and take the first step towards building your own collection."},
   "deck": "tobattle_catalog:starter",
   "holographic_chance": 0,
   "cost": 250,

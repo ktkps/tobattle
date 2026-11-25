@@ -19,6 +19,7 @@ public final class ClientDevelopmentCommands {
                 .then(Commands.literal("sync").executes(context -> run(context.getSource(), () -> connection().synchronize())))
                 .then(Commands.literal("retry").executes(context -> run(context.getSource(), () -> connection().retry())))
                 .then(Commands.literal("render_stats")
+                        .then(Commands.literal("items").executes(context->{context.getSource().sendSuccess(()->Component.literal(com.ktkps.tobattle.client.render.CardRenderMetrics.describeItems()),false);return 1;}))
                         .executes(context->{context.getSource().sendSuccess(()->Component.literal(com.ktkps.tobattle.client.render.CardRenderMetrics.describe()),false);return 1;})
                         .then(Commands.literal("reset").executes(context->{com.ktkps.tobattle.client.render.CardRenderMetrics.reset();context.getSource().sendSuccess(()->Component.literal("Счётчики рендера сброшены."),false);return 1;})))
                 .then(Commands.literal("living_art")

@@ -12,6 +12,13 @@ public final class PlatformAcceptance {
         Path project = Path.of(args[0]); var checks = new Checks();
         var resources = new PackResources(project.resolve("testing/fixtures"));
         var content = MinecraftBattleContent.load(resources);
+        checks.run("inventory cards: face-on miniature transforms",()->{
+            for(String item:new String[]{"card","deck"}){
+                var model=com.google.gson.JsonParser.parseString(Files.readString(project.resolve("src/main/resources/assets/tobattle/models/item/"+item+".json"))).getAsJsonObject();
+                var rotation=model.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("rotation");
+                for(var angle:rotation)check(angle.getAsFloat()==0,"Inventory miniature is tilted away from the player");
+            }
+        });
         checks.run("resources: all shipped Lua modules and bindings", () -> new LuaEffectRuntime().validate(content));
         checks.run("resources: every shipped setup starts the actual kernel", () -> {
             for (var deck : MinecraftBattleDecks.loadAll(resources, content).values()) {

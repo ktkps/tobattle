@@ -16,9 +16,10 @@ import java.util.*;
 public final class CollectionItemRenderer extends RenderType {
     private static final ResourceLocation BACK=ResourceLocation.fromNamespaceAndPath("tobattle","textures/gui/card/card_back.png");
     private static final ResourceLocation EDGE=ResourceLocation.fromNamespaceAndPath("tobattle","textures/gui/card/card_stock.png");
-    private record Key(Battle.Face face,Battle.Stats stats,String name,int count){}
+    private record Key(Battle.Face face,Battle.Stats stats,String name,int count,int captureHeight){}
     private static final class Print {
-        final ArtSurface surface=new ArtSurface(216,300,false);
+        final ArtSurface surface;
+        Print(int height){surface=new ArtSurface(height*144/200,height,false);}
         RenderType layer;
         CardFoilRenderer.Light light;
         long frame=Long.MIN_VALUE;
@@ -27,7 +28,7 @@ public final class CollectionItemRenderer extends RenderType {
     private static String language="";
     private static boolean capturing;
     private CollectionItemRenderer(){super("collection_item",DefaultVertexFormat.NEW_ENTITY,VertexFormat.Mode.QUADS,256,false,false,()->{},()->{});}
-    public static void clear(){PRINTS.values().forEach(p->p.surface.clear());PRINTS.clear();language="";}
+    public static void clear(){PRINTS.values().forEach(p->p.surface.clear());PRINTS.clear();language="";InventoryCardThumbnail.clear();}
     private static CardFoilRenderer.Light light(PoseStack pose){
         var normal=new org.joml.Vector3f(0,0,1).mul(pose.last().normal());
         // Quantize reflection inputs so repeated inventory/world draws reuse their print.
@@ -41,8 +42,11 @@ public final class CollectionItemRenderer extends RenderType {
         var light=holo?light(pose):new CardFoilRenderer.Light(0,0,0);
         if(print==null){
             flush(buffers);
+            if(key.captureHeight>300&&PRINTS.keySet().stream().filter(k->k.captureHeight>300).count()>=2){
+                var iterator=PRINTS.entrySet().iterator();while(iterator.hasNext()){var old=iterator.next();if(old.getKey().captureHeight>300){iterator.remove();old.getValue().surface.clear();break;}}
+            }
             if(PRINTS.size()>=48){var iterator=PRINTS.entrySet().iterator();var oldest=iterator.next().getValue();iterator.remove();oldest.surface.clear();}
-            print=new Print();PRINTS.put(key,print);
+            print=new Print(key.captureHeight);PRINTS.put(key,print);
         }
         long frame=holo?CardArtAnimation.frame(key.face.art(),CardArtAnimation.WORLD_FPS).stamp():0;
         if(print.light==null||!print.light.equals(light)||print.frame!=frame){
@@ -71,13 +75,24 @@ public final class CollectionItemRenderer extends RenderType {
             },()->{RenderSystem.disableBlend();RenderSystem.defaultBlendFunc();}))
             .setLightmapState(LIGHTMAP).setOverlayState(OVERLAY).setCullState(CULL).createCompositeState(false));
     }
-    public static void render(CardCollection.Pile pile,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+    public static void render(CardCollection.Pile pile,boolean deck,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         // A datapack artwork may itself reference a card item: never recursively capture it.
         if(capturing)return;
         var copy=pile==null||pile.cards().isEmpty()?null:pile.cards().getLast();
         var card=copy==null?new CollectionPileRenderer.Card(null,null):CollectionItemClient.print(copy);
-        int count=pile==null?1:pile.cards().size();
-        RenderType face=printed(new Key(card.face(),card.stats(),pile==null?"":pile.name(),count),pose,buffers);
+        int count=deck?Math.max(2,pile==null?0:pile.cards().size()):1;
+        renderCard(card.face(),card.stats(),pile==null?"":pile.name(),count,pose,buffers,light,overlay);
+    }
+    /** Receipt faces use the same physical stock and print path as actual card items. */
+    public static void renderCard(Battle.Face face,Battle.Stats stats,String name,int count,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+        renderCard(face,stats,name,count,pose,buffers,light,overlay,300);
+    }
+    public static void renderCard(Battle.Face face,Battle.Stats stats,String name,int count,PoseStack pose,MultiBufferSource buffers,int light,int overlay,int captureHeight){
+        if(capturing)return;
+        RenderType printedFace=printed(new Key(face,stats,name,count,captureHeight),pose,buffers);
+        geometry(printedFace,count,pose,buffers,light,overlay);
+    }
+    private static void geometry(RenderType printedFace,int count,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         int layers=Math.min(10,Math.max(1,count));float depth=count<=1?CardStockGeometry.THICKNESS*.60f/144:Math.min(.14f,.025f+count*.002f);
         pose.pushPose();pose.translate(.5,.5,.5);
         try{
@@ -90,7 +105,7 @@ public final class CollectionItemRenderer extends RenderType {
                 var rim=buffers.getBuffer(RenderType.entitySolid(EDGE));
                 sides(rim,pose,z-.0004f,z+.0004f,light,overlay,i%2==0?0xFFAAA69D:0xFFE9E4D8);
             }
-            sheet(buffers.getBuffer(face),pose,depth/2,true,light,overlay);
+            sheet(buffers.getBuffer(printedFace),pose,depth/2,true,light,overlay);
             if(count>1){
                 var band=buffers.getBuffer(RenderType.entitySolid(EDGE));
                 quad(band,pose,new float[][]{{.302f,-.302f,depth/2},{.302f,-.302f,-depth/2},{.302f,-.168f,-depth/2},{.302f,-.168f,depth/2}},1,0,0,light,overlay,0xFF171B25);

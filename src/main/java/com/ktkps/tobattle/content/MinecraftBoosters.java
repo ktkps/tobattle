@@ -28,8 +28,10 @@ public final class MinecraftBoosters{
                 char[] buffer=new char[16385];int length=0,n;while(length<buffer.length&&(n=reader.read(buffer,length,buffer.length-length))>0)length+=n;
                 if(length>16384)throw new IllegalArgumentException("Booster definition too large");
                 var json=JsonParser.parseString(new String(buffer,0,length)).getAsJsonObject();
-                if(!Set.of("schema","name","cards","deck","cost","guarantees","style","holographic_chance").containsAll(json.keySet())||json.get("schema").getAsBigDecimal().intValueExact()!=1)throw new IllegalArgumentException("Invalid booster schema");
+                if(!Set.of("schema","name","cards","deck","cost","guarantees","style","holographic_chance","description").containsAll(json.keySet())||json.get("schema").getAsBigDecimal().intValueExact()!=1)throw new IllegalArgumentException("Invalid booster schema");
                 var names=new LinkedHashMap<String,String>();json.getAsJsonObject("name").entrySet().forEach(e->names.put(e.getKey(),e.getValue().getAsString()));
+                var descriptions=new LinkedHashMap<String,String>();
+                if(json.has("description"))json.getAsJsonObject("description").entrySet().forEach(e->descriptions.put(e.getKey(),e.getValue().getAsString()));
                 var guarantees=new ArrayList<BoosterDefinition.Guarantee>();
                 if(json.has("guarantees"))for(var raw:json.getAsJsonArray("guarantees")){var g=raw.getAsJsonObject();guarantees.add(new BoosterDefinition.Guarantee(g.get("rarity").getAsString(),g.get("count").getAsBigDecimal().intValueExact()));}
                 var s=json.getAsJsonObject("style");BoosterDefinition.Subject subject=null;
@@ -51,7 +53,7 @@ public final class MinecraftBoosters{
                 if(s.has("layout")){var l=s.getAsJsonObject("layout");layout=new BoosterDefinition.Layout(l.get("logo_angle").getAsFloat(),l.get("edition_angle").getAsFloat(),l.get("logo_y").getAsInt(),l.get("edition_y").getAsInt(),l.get("art_y").getAsInt());}
                 var style=new BoosterDefinition.Style(s.get("background").getAsString(),s.get("accent").getAsString(),s.get("pattern").getAsString(),subject,editionNames,layout,ornament);
                 if(json.has("holographic_chance")&&(!json.get("holographic_chance").isJsonPrimitive()||!json.getAsJsonPrimitive("holographic_chance").isNumber()))throw new IllegalArgumentException("holographic_chance must be a number");
-                var definition=new BoosterDefinition(id,names,json.has("cards")?json.get("cards").getAsBigDecimal().intValueExact():null,json.has("deck")?json.get("deck").getAsString():null,json.get("cost").getAsBigDecimal().intValueExact(),guarantees,style,json.has("holographic_chance")?json.get("holographic_chance").getAsDouble():0);
+                var definition=new BoosterDefinition(id,names,json.has("cards")?json.get("cards").getAsBigDecimal().intValueExact():null,json.has("deck")?json.get("deck").getAsString():null,json.get("cost").getAsBigDecimal().intValueExact(),guarantees,style,json.has("holographic_chance")?json.get("holographic_chance").getAsDouble():0,descriptions);
                 if(definition.deck()!=null&&!decks.containsKey(definition.deck()))throw new IllegalArgumentException("Unknown booster deck "+definition.deck());
                 var pool=new ArrayList<String>();
                 for(var card:cards.entrySet())if(Objects.equals(card.getValue().sourcePackId(),entry.getValue().sourcePackId())){

@@ -43,6 +43,31 @@ tasks.register('boosterAcceptance', JavaExec) {
 }
 tasks.named('check').configure { dependsOn tasks.named('boosterAcceptance'), tasks.named('cardDesignAcceptance') }
 
+tasks.register('boosterMaterialAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Renders the continuous booster wrapper and rear lap seam in a hidden OpenGL context.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.BoosterMaterialAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/boosterMaterialAcceptance').get().asFile.absolutePath
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir projectDir
+}
+
+tasks.register('boosterOpeningVisualAcceptance', JavaExec) {
+    group = 'verification'
+    description = 'Checks the new spring-card scene and actual fluid background GLSL; exports a motion preview.'
+    dependsOn tasks.named('platformTestClasses')
+    classpath = platformTestSources.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.ktkps.tobattle.acceptance.BoosterOpeningVisualAcceptance'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args projectDir.absolutePath, layout.buildDirectory.dir('reports/boosterOpeningVisualAcceptance').get().asFile.absolutePath
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir projectDir
+    maxHeapSize = '768m'
+}
+
 // Optional GPU verification; kept out of check because CI/server hosts may not have OpenGL.
 tasks.register('foilShaderAcceptance', JavaExec) {
     group = 'verification'

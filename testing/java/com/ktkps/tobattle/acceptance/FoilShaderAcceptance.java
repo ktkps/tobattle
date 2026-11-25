@@ -26,6 +26,8 @@ public final class FoilShaderAcceptance {
         Path project=Path.of(args[0]),report=Path.of(args[1]);Files.createDirectories(report);
         com.ktkps.tobattle.client.render.CardArtStageAcceptance.run();
         com.ktkps.tobattle.client.render.CardArtAnimationAcceptance.run();
+        com.ktkps.tobattle.client.render.CardRenderBudgetAcceptance.run(report);
+        com.ktkps.tobattle.client.render.StaticCardMaterialAcceptance.run();
         stockCheck();
         check(glfwInit(),"Cannot initialize GLFW");
         glfwDefaultWindowHints();glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
@@ -36,15 +38,18 @@ public final class FoilShaderAcceptance {
         try {
             glfwMakeContextCurrent(window);GL.createCapabilities();
             com.ktkps.tobattle.client.render.CardRenderStateAcceptance.run();
+            com.ktkps.tobattle.client.render.CardGlyphCacheAcceptance.run();
             com.ktkps.tobattle.client.render.CardArtBakeAcceptance.run(project);
             com.ktkps.tobattle.client.render.CardLayoutAcceptance.run(project,report);
             var source=project.resolve("src/main/resources/assets/tobattle/shaders/core");
             int vertex=compile(GL_VERTEX_SHADER,Files.readString(source.resolve("card_foil.vsh")));
             int fragment=compile(GL_FRAGMENT_SHADER,ShaderSource.read(source,"card_foil.fsh"));
             int boosterVertex=compile(GL_VERTEX_SHADER,Files.readString(source.resolve("booster_foil.vsh")));
-            int boosterProgram=glCreateProgram();glAttachShader(boosterProgram,boosterVertex);glAttachShader(boosterProgram,fragment);
+            int boosterFragment=compile(GL_FRAGMENT_SHADER,ShaderSource.read(source,"booster_foil.fsh"));
+            int boosterProgram=glCreateProgram();glAttachShader(boosterProgram,boosterVertex);glAttachShader(boosterProgram,boosterFragment);
             glLinkProgram(boosterProgram);check(glGetProgrami(boosterProgram,GL_LINK_STATUS)!=0,glGetProgramInfoLog(boosterProgram));
-            glDeleteProgram(boosterProgram);glDeleteShader(boosterVertex);
+            BoosterMaterialAcceptance.run(boosterProgram,report);
+            glDeleteProgram(boosterProgram);glDeleteShader(boosterVertex);glDeleteShader(boosterFragment);
             int program=glCreateProgram();glAttachShader(program,vertex);glAttachShader(program,fragment);
             glBindAttribLocation(program,0,"Position");glBindAttribLocation(program,1,"UV0");glBindAttribLocation(program,2,"Color");
             glLinkProgram(program);check(glGetProgrami(program,GL_LINK_STATUS)!=0,glGetProgramInfoLog(program));
@@ -87,6 +92,7 @@ public final class FoilShaderAcceptance {
                 var pose=poses[i];samples[i]=draw(program,pose[0],pose[1],pose[2]);
                 materialCheck(basePixels(program,pose[0],pose[1],pose[2]),base,subject,pose[0],pose[1],pose[2]);
             }
+            directArtworkCheck(program);
             byte[] center=samples[1];
             check(alpha(center,0,0)==0 && alpha(center,W-1,0)==0 && alpha(center,0,H-1)==0 && alpha(center,W-1,H-1)==0,"Square corner leaks");
             equal(255,alpha(center,W/2,H/2));
@@ -111,6 +117,36 @@ public final class FoilShaderAcceptance {
             Files.writeString(report.resolve("results.txt"),"Actual card and booster GLSL compiled and linked. All five coordinated art/foil plates checked at preview poses and a 3x3 position grid with three rotations. Rounded stock, inverse inspector hotspots, normal-driven reflections, rough collector facets, original source print, coating clipping, burn, fade, first-second artwork flow, fixed reflection light and deterministic pause.\nGPU: "+glGetString(GL_RENDERER)+"\nIris/Oculus/Sodium are not loaded by this standalone check.\n");
             System.out.println("PASS collector foil on all five types: rough facets/spectral reflection, original print, stock/tilt, burn/fade and pose response: "+glGetString(GL_RENDERER));
         } finally {glfwDestroyWindow(window);glfwTerminate();}
+    }
+    private static void directArtworkCheck(int program){
+        glUniform1f(uniform(program,"Opacity"),1);glUniform1f(uniform(program,"Brightness"),1);
+        byte[] full=basePixels(program,0,0,0);
+        glUniform1f(uniform(program,"Opacity"),.4f);glUniform1f(uniform(program,"Brightness"),.6f);
+        byte[] faded=basePixels(program,0,0,0);
+        for(int n=0;n<full.length;n+=4){
+            for(int c=0;c<3;c++)check(Math.abs(Byte.toUnsignedInt(faded[n+c])-Byte.toUnsignedInt(full[n+c])*.24)<2,"Direct artwork brightness/fade is not premultiplied");
+            check(Math.abs(Byte.toUnsignedInt(faded[n+3])-Byte.toUnsignedInt(full[n+3])*.4)<2,"Direct artwork alpha differs from card fade");
+        }
+        glUniform1f(uniform(program,"Opacity"),1);glUniform1f(uniform(program,"Brightness"),1);
+        glUniform2f(uniform(program,"Burn"),.55f,.317f);byte[] burned=basePixels(program,0,0,0);
+        for(int y=H/2+24;y<H;y++)for(int x=0;x<W;x++)clearPixel(burned,x,y);
+        glUniform2f(uniform(program,"Burn"),0,0);
+        glUniform1f(uniform(program,"Opacity"),0);byte[] invisible=basePixels(program,0,0,0);
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)clearPixel(invisible,x,y);
+        glUniform1f(uniform(program,"Opacity"),.4f);
+        glClearColor(.2f,.3f,.4f,1);glClear(GL_COLOR_BUFFER_BIT);
+        glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLE_FAN,0,4);glDisable(GL_BLEND);
+        var pixel=MemoryUtil.memAllocFloat(4);
+        try{
+            glReadPixels(W/2,H/2,1,1,GL_RGBA,GL_FLOAT,pixel);int n=((H/2)*W+W/2)*4;
+            float[] background={.2f,.3f,.4f};
+            for(int c=0;c<3;c++)check(Math.abs(pixel.get(c)-(Byte.toUnsignedInt(full[n+c])/255f*.4f+background[c]*.6f))<.015,"Direct artwork overwrites destination instead of blending");
+        }finally{MemoryUtil.memFree(pixel);}
+        glUniform1f(uniform(program,"Opacity"),1);
+        glUniform3f(uniform(program,"OverlayBounds"),144,144,8);byte[] cropped=basePixels(program,0,0,0);
+        for(int y=(int)(H*.73);y<H;y++)for(int x=0;x<W;x++)clearPixel(cropped,x,y);
+        glUniform3f(uniform(program,"OverlayBounds"),144,200,8);
+        System.out.println("PASS direct collector artwork: premultiplied blend, brightness/fade, burn, hidden face and square crop");
     }
     private static void setAnimation(int program,com.ktkps.tobattle.core.Battle.Art art,CardDefinition.Type type,double time,boolean subject){
         var flow=com.ktkps.tobattle.client.render.CardArtAnimation.flow(art,time);
@@ -409,11 +445,20 @@ public final class FoilShaderAcceptance {
         check(backgroundPixels>20000&&backgroundError/(double)(backgroundPixels*3)<2,"Base print changes the artwork beyond the archive's 0.94 print gain");
     }
     private static void stockCheck(){
-        check(CardStockGeometry.OUTLINE.size()==36,"Stock outline changed unexpectedly");
+        check(CardStockGeometry.OUTLINE.size()==28,"Pixel stock must have three orthogonal corner steps");
+        var shape=new java.awt.geom.Path2D.Float();boolean firstPoint=true;
         for(var p:CardStockGeometry.OUTLINE){
             check(p.x()>=0&&p.x()<=144&&p.y()>=0&&p.y()<=200,"Stock extends beyond its printed dimensions");
             check(!(p.x()==0&&p.y()==0),"Square stock corner");
+            check(p.x()==Math.round(p.x())&&p.y()==Math.round(p.y()),"Stock corner is not on the pixel grid");
+            if(firstPoint){shape.moveTo(p.x(),p.y());firstPoint=false;}else shape.lineTo(p.x(),p.y());
         }
+        shape.closePath();
+        for(int i=0;i<CardStockGeometry.OUTLINE.size();i++){
+            var a=CardStockGeometry.OUTLINE.get(i);var b=CardStockGeometry.OUTLINE.get((i+1)%CardStockGeometry.OUTLINE.size());
+            check(a.x()==b.x()||a.y()==b.y(),"Card silhouette still has diagonal/smooth corner edges");
+        }
+        check(!shape.contains(.5,.5)&&!shape.contains(3.5,2.5)&&shape.contains(4.5,2.5)&&shape.contains(2.5,4.5),"Pixel corner steps have the wrong cutouts");
         var rect=new CardTextLayout.Rect(120,40,288,400);
         for(float x:new float[]{-.2269f,0,.2269f})for(float y:new float[]{-.2269f,0,.2269f}){
             var m=CardInspectionPose.matrix(rect,x,y);
@@ -434,7 +479,7 @@ public final class FoilShaderAcceptance {
             var first=CardFoilArtReference.sample(type,palette,variation,.2f,.3f);
             equal(first,CardFoilArtReference.sample(type,palette,variation,.2f,.3f));
         }
-        System.out.println("PASS rounded stock, 225 tilted hotspot projections, inspector identity reset and deterministic foil plates");
+        System.out.println("PASS pixel-stepped stock, 225 tilted hotspot projections, inspector identity reset and deterministic foil plates");
     }
     private static BufferedImage subjectArtwork(Path project) throws Exception {
         var subject=new BufferedImage(144,200,BufferedImage.TYPE_INT_ARGB);

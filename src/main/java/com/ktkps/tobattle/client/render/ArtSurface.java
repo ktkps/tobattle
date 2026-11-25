@@ -55,11 +55,12 @@ final class ArtSurface {
         }finally{GlStateManager._bindTexture(texture);}
     }
     int render(GuiGraphics parent,int logicalWidth,int logicalHeight,Consumer<GuiGraphics> paint){
+        long started=System.nanoTime(),nestedStart=CardRenderMetrics.captureCpu();
         var mc=Minecraft.getInstance();parent.flush();
         int drawFramebuffer=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING),readFramebuffer=GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);int[] viewport=new int[4];GL11.glGetIntegerv(GL11.GL_VIEWPORT,viewport);
         var projection=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
         var modelView=RenderSystem.getModelViewStack();
-        try(var state=GuiRenderScope.state(parent)){
+        try(var resolution=CardCaptureResolution.target(width/(float)logicalWidth);var state=GuiRenderScope.state(parent);var clip=GuiRenderScope.unclipped()){
             modelView.pushMatrix();
             try{
                 RenderSystem.disableScissor();RenderSystem.depthMask(true);
@@ -84,6 +85,7 @@ final class ArtSurface {
                 }
             }
         }
+        CardRenderMetrics.capture(width,height,System.nanoTime()-started,nestedStart);
         return target.getColorTextureId();
     }
 }

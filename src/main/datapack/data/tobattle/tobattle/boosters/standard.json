@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": {"ru_ru": "Стандартное издание", "en_us": "Standard Edition"},
+  "description": {"ru_ru": "Каждая битва начинается с колоды. Собирай существ, оружие, постройки и заклинания стандартного издания, открывай новые сочетания карт и меняй ход сражения. Пополни коллекцию — следующий набор может стать началом новой стратегии!", "en_us": "Every battle begins with a deck. Discover creatures, weapons, buildings and spells from the Standard Edition, find new card combinations and turn the tide of battle. Grow your collection — your next pack could inspire a whole new strategy!"},
   "cards": 5,
   "holographic_chance": 0.02,
   "cost": 100,

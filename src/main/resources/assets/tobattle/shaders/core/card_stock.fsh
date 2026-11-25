@@ -7,10 +7,10 @@ in vec2 cardUV;
 in vec4 vertexColor;
 out vec4 fragColor;
 #moj_import <tobattle:card_burn_clip.glsl>
+#moj_import <tobattle:card_shape.glsl>
 
 void main(){
-    vec2 p=cardUV*vec2(144.0,200.0),q=abs(p-vec2(72.0,100.0))-vec2(64.0,92.0);
-    float edge=length(max(q,0.0))+min(max(q.x,q.y),0.0)-8.0;
+    float edge=cardShapeDistance(cardUV*vec2(144.0,200.0),vec2(144.0,200.0),8.0);
     if(edge>=0.0||cardBurnCut(cardUV,Burn))discard;
     float axis=dot(cardUV-vec2(0.48,0.40)-StockTilt*0.85,normalize(vec2(0.82,0.57)));
     float reflection=1.0-smoothstep(0.025,0.16,abs(axis));

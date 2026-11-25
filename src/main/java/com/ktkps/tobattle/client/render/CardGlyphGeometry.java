@@ -1,7 +1,6 @@
 package com.ktkps.tobattle.client.render;
 
 import org.joml.Matrix4f;
-import org.joml.Vector4f;
 
 /** Expand glyph sampling by a fraction of a physical pixel, without changing its layout or ink shape. */
 public final class CardGlyphGeometry {
@@ -9,11 +8,11 @@ public final class CardGlyphGeometry {
     private CardGlyphGeometry(){}
     /** Four vertices in font order: position XYZ, color RGBA, atlas UV. */
     public static void expand(float[] quad,Matrix4f clip,int width,int height){
-        var a=new Vector4f(quad[0],quad[1],quad[2],1).mul(clip);
-        var b=new Vector4f(quad[27],quad[28],quad[29],1).mul(clip);
-        var c=new Vector4f(quad[9],quad[10],quad[11],1).mul(clip);
-        float lengthX=(float)Math.hypot((b.x/b.w-a.x/a.w)*width/2,(b.y/b.w-a.y/a.w)*height/2);
-        float lengthY=(float)Math.hypot((c.x/c.w-a.x/a.w)*width/2,(c.y/c.w-a.y/a.w)*height/2);
+        float ax=project(quad,0,clip,true),ay=project(quad,0,clip,false);
+        float bx=project(quad,27,clip,true),by=project(quad,27,clip,false);
+        float cx=project(quad,9,clip,true),cy=project(quad,9,clip,false);
+        float lengthX=(float)Math.hypot((bx-ax)*width/2,(by-ay)*height/2);
+        float lengthY=(float)Math.hypot((cx-ax)*width/2,(cy-ay)*height/2);
         if(lengthX<.001f||lengthY<.001f)return;
         float px=.70f/lengthX,py=.70f/lengthY;
         // The quad may be italic or rotated; extend along its own two edges.
@@ -24,5 +23,9 @@ public final class CardGlyphGeometry {
             quad[18+component]=origin+x*(1+px)+y*(1+py);
             quad[27+component]=origin+x*(1+px)-y*py;
         }
+    }
+    private static float project(float[] q,int i,Matrix4f m,boolean horizontal){
+        float x=q[i],y=q[i+1],z=q[i+2],w=m.m03()*x+m.m13()*y+m.m23()*z+m.m33();
+        return (horizontal?m.m00()*x+m.m10()*y+m.m20()*z+m.m30():m.m01()*x+m.m11()*y+m.m21()*z+m.m31())/w;
     }
 }

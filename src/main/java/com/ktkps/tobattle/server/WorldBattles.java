@@ -140,21 +140,17 @@ public final class WorldBattles {
 
     private record Deck(Battle.CardPrint hero, List<Battle.CardPrint> cards) {}
     private static Deck deck(LivingEntity entity, CollectionContent content) {
-        CardCollection.Snapshot snapshot;
-        String hero;
+        CardCollection.Pile pile;
         if (entity instanceof ServerPlayer player) {
-            snapshot = player.getData(CollectionPersistence.PLAYER);
-            hero = null;
+            pile=InventoryDecks.active(player,content.rules());
         } else if (entity instanceof Mob) {
             var workspace = CollectionPersistence.MobCollectionsData.get(entity.getServer()).workspace(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()).revalidate(content.rules(), content.battle());
-            snapshot = workspace.table();hero=null;
+            var collection=CardCollection.restore(content.rules(),workspace.table());
+            var active=collection.snapshot().active();
+            pile=active==null?null:collection.snapshot().piles().stream().filter(p->p.id().equals(active)).findFirst().orElse(null);
         } else return null;
-        var collection = CardCollection.restore(content.rules(), snapshot);
-        if (collection.snapshot().active() == null) return null;
-
-        var pile = collection.snapshot().piles().stream().filter(p -> p.id().equals(collection.snapshot().active())).findFirst().orElseThrow();
-        hero=content.rules().startingHero(pile.cards().stream().map(CardCollection.Copy::definition).toList());
-        String starting=hero;
+        if(pile==null)return null;
+        String starting=content.rules().startingHero(pile.cards().stream().map(CardCollection.Copy::definition).toList());
         return new Deck(pile.cards().stream().filter(c->c.definition().equals(starting)).findFirst().orElseThrow().print(),pile.cards().stream().filter(c->!c.definition().equals(starting)).map(CardCollection.Copy::print).toList());
     }
     private static Battle.Participant participant(LivingEntity entity, Deck deck) {

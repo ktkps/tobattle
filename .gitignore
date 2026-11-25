@@ -41,3 +41,6 @@ repo/
 
 # Runtime logs
 logs/
+
+# Extracted native libraries used by rendering checks
+.lwjgl/

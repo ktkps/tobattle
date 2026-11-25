@@ -14,7 +14,7 @@ import java.util.*;
 /** Cached wrapper print. Public metadata comes from the server's loaded datapacks. */
 public final class BoosterAppearance{
     private static Map<String,BoosterDefinition> definitions=Map.of();
-    public record Print(ResourceLocation color,ResourceLocation mask) {}
+    public record Print(ResourceLocation color,ResourceLocation mask,ResourceLocation background) {}
     private static final int MAX_TEXTURES=32;
     private static final String UNKNOWN="tobattle:unknown_booster";
     private static final Map<String,Print> TEXTURES=new LinkedHashMap<>(32,.75f,true);
@@ -34,7 +34,7 @@ public final class BoosterAppearance{
         BoosterFoilRenderer.clearLayers();com.ktkps.tobattle.client.render.BoosterSubjectArt.clear();
     }
     private static void dispose(Print print){
-        var manager=Minecraft.getInstance().getTextureManager();manager.release(print.color());manager.release(print.mask());BoosterFoilRenderer.release(print);
+        var manager=Minecraft.getInstance().getTextureManager();manager.release(print.color());manager.release(print.mask());manager.release(print.background());BoosterFoilRenderer.release(print);
     }
     public static Print texture(String id){
         String current=Minecraft.getInstance().getLanguageManager().getSelected();
@@ -47,75 +47,243 @@ public final class BoosterAppearance{
         }
         var location=ResourceLocation.fromNamespaceAndPath("tobattle","generated/booster/"+key.replace(':','/'));
         var maskLocation=ResourceLocation.fromNamespaceAndPath("tobattle","generated/booster_mask/"+key.replace(':','/'));
-        var mask=new BufferedImage(288,400,BufferedImage.TYPE_INT_ARGB);
-        var print=paint(definitions.get(key),key,mask);
+        var definition=definitions.get(key);
+        var style=definition==null?new BoosterDefinition.Style("#152643","#D9E6F0",key):definition.style();
+        var sheet=wrapperBackground(style);
+        var backgroundLocation=ResourceLocation.fromNamespaceAndPath("tobattle","generated/booster_background/"+key.replace(':','/'));
+        var background=nativeImage(sheet);
+        var mask=wrapperMask(style.ornament());
+        paintFront(definition,key,sheet.getSubimage(BoosterWrapLayout.FRONT_X,0,288,400),mask.getSubimage(BoosterWrapLayout.FRONT_X,0,288,400));
+        var reverse=new BufferedImage(288,400,BufferedImage.TYPE_INT_ARGB);
+        var reverseMask=new BufferedImage(288,400,BufferedImage.TYPE_INT_ARGB);
+        var rear=reverse.createGraphics();
+        try{
+            rear.drawImage(sheet,0,0,144,400,BoosterWrapLayout.REAR_LEFT_X,0,640,400,null);
+            rear.drawImage(sheet,144,0,288,400,0,0,144,400,null);
+        }finally{rear.dispose();}
+        var maskGraphics=reverseMask.createGraphics();try{
+            maskGraphics.drawImage(mask,0,0,144,400,BoosterWrapLayout.REAR_LEFT_X,0,640,400,null);
+            maskGraphics.drawImage(mask,144,0,288,400,0,0,144,400,null);
+        }finally{maskGraphics.dispose();}
+        paintBack(definition,key,reverse,reverseMask);
+        maskGraphics=mask.createGraphics();try{
+            maskGraphics.setComposite(AlphaComposite.Src);
+            maskGraphics.drawImage(reverseMask,BoosterWrapLayout.REAR_LEFT_X,0,640,400,0,0,144,400,null);
+            maskGraphics.drawImage(reverseMask,0,0,144,400,144,0,288,400,null);
+        }finally{maskGraphics.dispose();}
+        var composite=sheet.createGraphics();
+        try{
+            composite.drawImage(reverse,BoosterWrapLayout.REAR_LEFT_X,0,640,400,0,0,144,400,null);
+            composite.drawImage(reverse,0,0,144,400,144,0,288,400,null);
+        }finally{composite.dispose();}
         var manager=Minecraft.getInstance().getTextureManager();
         try{
-            manager.register(location,new DynamicTexture(print));
+            manager.register(backgroundLocation,new DynamicTexture(background));
+            manager.register(location,new DynamicTexture(nativeImage(sheet)));
             manager.register(maskLocation,new DynamicTexture(nativeImage(mask)));
-        }catch(RuntimeException error){manager.release(location);manager.release(maskLocation);throw error;}
-        var result=new Print(location,maskLocation);TEXTURES.put(key,result);return result;
+        }catch(RuntimeException error){manager.release(location);manager.release(maskLocation);manager.release(backgroundLocation);throw error;}
+        var result=new Print(location,maskLocation,backgroundLocation);TEXTURES.put(key,result);return result;
     }
-    private static NativeImage paint(BoosterDefinition definition,String id,BufferedImage mask){
+    static BufferedImage wrapperBackground(BoosterDefinition.Style style){
+        var image=new BufferedImage(BoosterWrapLayout.WIDTH,400,BufferedImage.TYPE_INT_ARGB);
+        Color background=Color.decode(style.background()),accent=Color.decode(style.accent());
+        try(var generated=CardBgGenerator.generate(style.pattern(),BoosterWrapLayout.WIDTH/2)){
+            for(int y=0;y<400;y++)for(int x=0;x<image.getWidth();x++){
+                int raw=generated.getPixelRGBA(x/2,y/2);
+                image.setRGB(x,y,new Color((background.getRed()*3+(raw&255))/4,(background.getGreen()*3+((raw>>8)&255))/4,(background.getBlue()*3+((raw>>16)&255))/4).getRGB());
+            }
+        }
+        var g=image.createGraphics();try{
+            g.setPaint(new RadialGradientPaint(320,199,143,new float[]{0,1},new Color[]{new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),70),new Color(0,0,0,0)}));
+            g.fillRect(0,0,640,400);
+            g.setPaint(new GradientPaint(0,331,new Color(3,8,18,0),0,377,new Color(3,8,18,205)));
+            g.fillRect(0,331,640,69);
+        }finally{g.dispose();}
+        return image;
+    }
+    static BufferedImage wrapperMask(BoosterDefinition.Ornament ornament){
+        var mask=new BufferedImage(BoosterWrapLayout.WIDTH,BoosterWrapLayout.HEIGHT,BufferedImage.TYPE_INT_ARGB);
+        if(ornament!=null)ornament(mask,ornament);
+        return mask;
+    }
+    private static void paintFront(BoosterDefinition definition,String id,BufferedImage image,BufferedImage mask){
         int width=288,height=400;
-        var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);var g=image.createGraphics();
+        var foreground=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
+        var g=foreground.createGraphics();
         try{
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
-            g.setColor(new Color(220,223,227));g.fillRect(0,0,width,height);
             var style=definition==null?new BoosterDefinition.Style("#152643","#D9E6F0",id):definition.style();
-            Color background=Color.decode(style.background()),accent=Color.decode(style.accent());
-            try(var generated=CardBgGenerator.generate(style.pattern())){
-                for(int y=20;y<380;y++)for(int x=0;x<width;x++){
-                    int raw=generated.getPixelRGBA(x/2,y/2),r=raw&255,gr=(raw>>8)&255,b=(raw>>16)&255;
-                    image.setRGB(x,y,new Color((background.getRed()*3+r)/4,(background.getGreen()*3+gr)/4,(background.getBlue()*3+b)/4).getRGB());
-                }
-            }
-            g.setColor(new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),45));
-            for(int x=-height;x<width;x+=28)g.drawLine(x,379,x+290,20);
-            // Broad light behind the printed subject, with a dark lower field for the edition.
-            g.setPaint(new RadialGradientPaint(144,199,143,new float[]{0,1},new Color[]{new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),70),new Color(0,0,0,0)}));
-            g.fillRect(0,25,width,290);
+            Color accent=Color.decode(style.accent());
             var layout=style.layout();
-            if(style.ornament()!=null)ornament(mask,style.ornament());
             var art=com.ktkps.tobattle.client.render.BoosterSubjectArt.capture(style.subject());
             if(art!=null){
                 art=trim(art);
-                hideOrnament(mask,art,layout.artY());
                 if(style.subject().effect().startsWith("split_")){
                     var secondary=style.subject().secondary()==null?art:com.ktkps.tobattle.client.render.BoosterSubjectArt.capture(new BoosterDefinition.Subject("entity",style.subject().secondary(),style.subject().secondaryPose(),"none"));
                     collage(g,art,secondary==null?art:secondary,mask,accent,layout.artY(),style.subject().effect().equals("split_sepia_holo"));
                 }
                 else subject(g,art,accent,layout.artY());
             }
-            g.setPaint(new GradientPaint(0,331,new Color(3,8,18,0),0,377,new Color(3,8,18,205)));
-            g.fillRect(0,331,width,49);
             headline(g,"TOBATTLE!",layout.logoY(),43,layout.logoAngle(),accent,267);
             var names=style.editionName();
             String title=names.isEmpty()?(definition==null?id:definition.title(language)):names.getOrDefault(language,names.getOrDefault("en_us",names.values().stream().sorted().findFirst().orElse(id)));
             edition(g,title.toUpperCase(Locale.ROOT),new Color(0xEBC47A),layout.editionY(),layout.editionAngle());
             String contents=contentsLabel(definition,language).getString();
             label(g,contents,326,17,accent,260);
-            tearGuide(g,mask,width,height);
+            try(var input=Minecraft.getInstance().getResourceManager().getResourceOrThrow(ResourceLocation.withDefaultNamespace("textures/item/shears.png")).open()){
+                tearMark(foreground,javax.imageio.ImageIO.read(input));
+            }catch(java.io.IOException error){throw new java.io.UncheckedIOException("Cannot read Minecraft shears sprite",error);}
         }finally{g.dispose();}
-        return nativeImage(image);
+        suppressOrnament(mask,foreground);
+        var composite=image.createGraphics();try{composite.drawImage(foreground,0,0,null);}finally{composite.dispose();}
+    }
+    /** Ink on the wrapper itself, centred on the same model point as the grab area. */
+    static void tearMark(BufferedImage foreground,BufferedImage shears){
+        int x=Math.round(BoosterWrapLayout.FACE_WIDTH*BoosterWrapLayout.TEAR_MARK_U);
+        int y=Math.round(BoosterWrapLayout.HEIGHT*(.46f-BoosterModel.TEAR_Y)/.92f);
+        var g=foreground.createGraphics();try{
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(shears,x-8,y-8,16,16,null);
+            var dashes=new java.awt.geom.Path2D.Float();
+            for(int dash=x+18;dash<BoosterWrapLayout.FACE_WIDTH-10;dash+=10){dashes.moveTo(dash,y);dashes.lineTo(dash+5,y);}
+            for(int pass=0;pass<2;pass++){
+                g.setColor(new Color(pass==0?0xB0101822:0xCFEFE7CF,true));
+                g.setStroke(new BasicStroke(pass==0?3:1,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                g.draw(dashes);
+            }
+        }finally{g.dispose();}
+    }
+    /** Reverse print uses the wrapper palette and public product metadata. */
+    private static void paintBack(BoosterDefinition definition,String id,BufferedImage image,BufferedImage mask){
+        long brightness=0;
+        for(int y=0;y<400;y++)for(int x=0;x<288;x++){
+            int raw=image.getRGB(x,y);
+            brightness+=((raw>>16)&255)*299+((raw>>8)&255)*587+(raw&255)*114;
+        }
+        Color ink=brightness/(288L*400*1000)<140?new Color(245,245,238):new Color(20,25,27);
+        var print=new BufferedImage(288,400,BufferedImage.TYPE_INT_ARGB);
+        var g=print.createGraphics();
+        try{
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+            // The back is read with the pack turned sideways, as on a physical wrapper.
+            var panel=(Graphics2D)g.create();
+            try{
+                panel.translate(0,400);panel.rotate(-Math.PI/2);
+                boolean deck=definition!=null&&definition.deck()!=null;
+                panel.setColor(ink);panel.setFont(new Font(Font.SANS_SERIF,Font.BOLD,18));
+                panel.drawString("TOBATTLE!",26,42);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,8));
+                String category=Component.translatable("booster.tobattle.back.cards_type").getString().toUpperCase(Locale.ROOT);
+                panel.drawString(category,374-panel.getFontMetrics().stringWidth(category),40);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));
+                String title=definition==null?Component.translatable("item.tobattle.booster").getString():definition.title(language);
+                fitted(panel,title.toUpperCase(Locale.ROOT),26,63,348,2);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,9));
+                String description=definition==null?"":definition.description(language);
+                if(description.isEmpty())description=Component.translatable(definition!=null&&definition.deck()!=null?"booster.tobattle.back.deck_description":"booster.tobattle.back.pack_description").getString();
+                fitted(panel,description,26,88,348,4);
+                // The folded fin occupies y=137..154 in this reading orientation.
+                // Both halves have their own print hierarchy, with no text on the fold.
+                panel.setFont(new Font(Font.SANS_SERIF,Font.BOLD,8));
+                panel.drawString(Component.translatable("booster.tobattle.back.contents").getString(),26,175);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));
+                String kind=deck?Component.translatable("booster.tobattle.deck").getString():contentsLabel(definition,language).getString();
+                fitted(panel,kind,26,191,208,1);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,8));
+                if(definition!=null&&definition.cards()!=null){
+                    StringBuilder guarantees=new StringBuilder();
+                    for(var guarantee:definition.guarantees()){
+                        String rarity=Component.translatable("booster.tobattle.back.rarity."+guarantee.rarity()).getString();
+                        if(!guarantees.isEmpty())guarantees.append(" · ");
+                        guarantees.append(guarantee.count()).append(" × ").append(rarity);
+                    }
+                    if(!guarantees.isEmpty()){
+                        fitted(panel,Component.translatable("booster.tobattle.back.guarantee_line",guarantees.toString()).getString(),26,205,208,2);
+                    }
+                }else if(deck){
+                    fitted(panel,Component.translatable("booster.tobattle.back.fixed").getString(),26,205,208,2);
+                }
+                if(definition!=null&&definition.holographicChance()>0){
+                    String percent=java.math.BigDecimal.valueOf(definition.holographicChance()).movePointRight(2).stripTrailingZeros().toPlainString();
+                    fitted(panel,Component.translatable("booster.tobattle.back.foil",percent).getString(),26,226,208,2);
+                }
+                panel.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,7));
+                fitted(panel,Component.translatable(deck?"booster.tobattle.back.deck_notice":"booster.tobattle.back.random_notice").getString(),26,242,208,3);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.BOLD,9));
+                fitted(panel,Component.translatable("booster.tobattle.back.play_heading").getString(),250,175,124,2);
+                panel.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,8));
+                fitted(panel,Component.translatable("booster.tobattle.back.play").getString(),250,198,124,3);
+                String code=String.format(Locale.ROOT,"%08X",id.hashCode());
+                barcode(panel,code,250,228);
+                panel.setFont(new Font(Font.MONOSPACED,Font.PLAIN,7));
+                panel.drawString("TB / "+code,250,259);
+                panel.setFont(new Font(Font.MONOSPACED,Font.PLAIN,7));
+                fitted(panel,id+" · "+language.toUpperCase(Locale.ROOT),26,269,348,1);
+            }finally{panel.dispose();}
+
+        }finally{g.dispose();}
+        // A thin contrasting keyline follows only the glyphs, never covering the wrapper.
+        int outline=ink.getRed()>128?0xc0000000:0xc0ffffff;
+        for(int y=1;y<399;y++)for(int x=1;x<287;x++){
+            if((print.getRGB(x,y)>>>24)==0&&((print.getRGB(x-1,y)>>>24)!=0||(print.getRGB(x+1,y)>>>24)!=0||(print.getRGB(x,y-1)>>>24)!=0||(print.getRGB(x,y+1)>>>24)!=0)){
+                int base=image.getRGB(x,y),a=(outline>>>24),inv=255-a;
+                int r=(((outline>>16)&255)*a+((base>>16)&255)*inv)/255;
+                int green=(((outline>>8)&255)*a+((base>>8)&255)*inv)/255;
+                int b=((outline&255)*a+(base&255)*inv)/255;
+                image.setRGB(x,y,0xff000000|(r<<16)|(green<<8)|b);
+                mask.setRGB(x,y,(mask.getRGB(x,y)&0xffff0000)|255);
+            }
+        }
+        suppressOrnament(mask,print);
+        var composite=image.createGraphics();try{composite.drawImage(print,0,0,null);}finally{composite.dispose();}
+    }
+    private static void fitted(Graphics2D g,String text,int x,int y,int width,int maxLines){
+        Font original=g.getFont();java.util.List<String> lines;
+        int size=original.getSize();
+        do{
+            g.setFont(original.deriveFont((float)size));
+            lines=printLines(g,text,width);
+            if(lines.size()<=maxLines||size<=7)break;
+            size--;
+        }while(true);
+        if(lines.size()>maxLines){
+            lines=new ArrayList<>(lines.subList(0,maxLines));
+            String last=lines.get(maxLines-1);
+            while(!last.isEmpty()&&g.getFontMetrics().stringWidth(last+"…")>width)last=last.substring(0,last.length()-1);
+            lines.set(maxLines-1,last.stripTrailing()+"…");
+        }
+        int step=size+2;
+        for(String line:lines){g.drawString(line,x,y);y+=step;}
+        g.setFont(original);
+    }
+    /** Internal pack reference in Code 39, not a retail EAN or production batch. */
+    private static void barcode(Graphics2D g,String code,int x,int y){
+        String[] patterns={"nnnwwnwnn","wnnwnnnnw","nnwwnnnnw","wnwwnnnnn","nnnwwnnnw","wnnwwnnnn","nnwwwnnnn","nnnwnnwnw","wnnwnnwnn","nnwwnnwnn","wnnnnwnnw","nnwnnwnnw","wnwnnwnnn","nnnnwwnnw","wnnnwwnnn","nnwnwwnnn"};
+        var bars=(Graphics2D)g.create();
+        try{
+            bars.translate(x,y);bars.scale(.85,1);
+            int cursor=0;String data="*"+code+"*";
+            for(char c:data.toCharArray()){
+                String pattern=c=='*'?"nwnnwnwnn":patterns[Character.digit(c,16)];
+                for(int j=0;j<9;j++){int w=pattern.charAt(j)=='w'?2:1;if((j&1)==0)bars.fillRect(cursor,0,w,21);cursor+=w;}
+                cursor++;
+            }
+        }finally{bars.dispose();}
+    }
+    private static java.util.List<String> printLines(Graphics2D g,String text,int width){
+        var lines=new ArrayList<String>();String remaining=text.trim();
+        while(!remaining.isEmpty()){
+            int count=remaining.length();while(count>1&&g.getFontMetrics().stringWidth(remaining.substring(0,count))>width)count--;
+            if(count<remaining.length()){int space=remaining.lastIndexOf(' ',count);if(space>0)count=space;}
+            lines.add(remaining.substring(0,count));remaining=remaining.substring(count).trim();
+        }
+        return lines;
     }
     /** Fixed contents use the localized booster title; random contents retain their card count. */
     public static Component contentsLabel(BoosterDefinition definition,String language){
         if(definition!=null&&definition.deck()!=null)return Component.literal(definition.title(language));
         return Component.translatable("booster.tobattle.cards",definition==null?"?":definition.cards());
-    }
-    /** Common print registration follows the actual model split for every datapack style. */
-    private static void tearGuide(Graphics2D g,BufferedImage mask,int width,int height){
-        int y=Math.round(height*(.46f-BoosterModel.TEAR_Y)/.92f);
-        g.setColor(new Color(10,17,26,210));g.fillRect(0,y-2,width,5);
-        g.setColor(new Color(239,229,194));
-        for(int x=18;x<width-12;x+=12)g.fillRect(x,y-1,7,2);
-        // Entry notch and a small directional arrow are legible without text/localization.
-        g.fillPolygon(new int[]{2,11,2},new int[]{y-5,y,y+5},3);
-        g.fillRect(width-20,y-1,11,2);
-        g.fillPolygon(new int[]{width-12,width-5,width-12},new int[]{y-4,y,y+4},3);
-        var mg=mask.createGraphics();
-        try{mg.setComposite(AlphaComposite.Clear);mg.fillRect(0,y-6,width,13);}finally{mg.dispose();}
     }
     private static NativeImage nativeImage(BufferedImage image){
         var result=new NativeImage(image.getWidth(),image.getHeight(),false);
@@ -127,17 +295,19 @@ public final class BoosterAppearance{
     private static void ornament(BufferedImage mask,BoosterDefinition.Ornament ornament){
         var g=mask.createGraphics();
         try{
-            g.setClip(0,20,288,360);g.rotate(Math.toRadians(ornament.angle()),144,200);
+            g.setClip(0,20,mask.getWidth(),360);g.rotate(Math.toRadians(ornament.angle()),320,200);
             g.setFont(new Font(Font.MONOSPACED,Font.BOLD,10));g.setColor(new Color(0,255,0));
             String text=ornament.localized(language);int step=g.getFontMetrics().stringWidth(text)+16,row=0;
-            for(int y=-180;y<580;y+=20,row++)for(int x=-250+(row%2)*step/2;x<550;x+=step)g.drawString(text,x,y);
+            for(int y=-400;y<800;y+=20,row++)for(int x=-500+(row%2)*step/2;x<mask.getWidth()+500;x+=step)g.drawString(text,x,y);
         }finally{g.dispose();}
     }
-    private static void hideOrnament(BufferedImage mask,BufferedImage art,int centerY){
-        float scale=Math.min(270f/art.getWidth(),232f/art.getHeight());int w=Math.round(art.getWidth()*scale),h=Math.round(art.getHeight()*scale);
-        var g=mask.createGraphics();g.setComposite(AlphaComposite.DstOut);
-        for(int[] offset:new int[][]{{0,0},{-2,0},{2,0},{0,-2},{0,2},{6,7}})g.drawImage(art,(288-w)/2+offset[0],centerY-h/2+offset[1],w,h,null);
-        g.dispose();
+    static void suppressOrnament(BufferedImage mask,BufferedImage foreground){
+        for(int y=0;y<mask.getHeight();y++)for(int x=0;x<mask.getWidth();x++){
+            int ink=foreground.getRGB(x,y)>>>24;if(ink==0)continue;
+            int raw=mask.getRGB(x,y),green=((raw>>8)&255)*(255-ink)/255;
+            // Green is the background ornament; red belongs to independent art foil.
+            mask.setRGB(x,y,(raw&0xffff0000)|(green<<8)|Math.max(raw&255,ink));
+        }
     }
     private static BufferedImage trim(BufferedImage image){
         int left=image.getWidth(),top=image.getHeight(),right=-1,bottom=-1;

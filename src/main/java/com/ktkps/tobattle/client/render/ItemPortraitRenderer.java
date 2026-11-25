@@ -12,16 +12,17 @@ import net.minecraft.world.item.ItemStack;
 
 /** Inventory geometry and custom item renderers share one isolated depth surface. */
 final class ItemPortraitRenderer {
-    private static final ArtSurface SURFACE=new ArtSurface(432,600);
+    private static final ArtSurface[] SURFACES={new ArtSurface(144,200),new ArtSurface(288,400),new ArtSurface(432,600)};
     private ItemPortraitRenderer(){}
-    static void clear(){SURFACE.clear();}
+    static void clear(){for(var surface:SURFACES)surface.clear();}
     static void render(GuiGraphics output,ItemStack stack,int x,int y,int w,int h,float size,float centerX,float centerY,float rotation,float yaw,CardArtStage.Lights lights,float radius){
         if(stack.isEmpty() || w<=0 || h<=0)return;
+        long started=System.nanoTime();
         CardRenderMetrics.model();
         var mc=Minecraft.getInstance();
         float[] color=RenderSystem.getShaderColor().clone();
         try(var state=GuiRenderScope.state(output)){
-            int texture=SURFACE.render(output,w,h,local->{
+            int texture=SURFACES[CardCaptureResolution.scale(output)-1].render(output,w,h,local->{
                 var model=mc.getItemRenderer().getModel(stack,mc.level,null,0);
                 if(model.usesBlockLight())Lighting.setupFor3DItems();else Lighting.setupForFlatItems();
                 if(model.usesBlockLight() && lights!=null)RenderSystem.setShaderLights(lights.key(),lights.fill());
@@ -40,6 +41,6 @@ final class ItemPortraitRenderer {
                 output.pose().translate(0,0,1);
                 RoundedArtQuad.draw(output,texture,x,y,w,h,radius,0,1,1,0);
             }
-        }
+        }finally{CardRenderMetrics.itemModel(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),System.nanoTime()-started);}
     }
 }

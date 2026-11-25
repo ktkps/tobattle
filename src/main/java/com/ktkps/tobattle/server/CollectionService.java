@@ -35,9 +35,7 @@ public final class CollectionService {
     }
     private CollectionService() {}
     public static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("tobattle").then(Commands.literal("collection").executes(context -> {
-            open(context.getSource().getPlayerOrException(), ""); return 1;
-        })).then(Commands.literal("admincollection").requires(source -> source.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("tobattle").then(Commands.literal("admincollection").requires(source -> source.hasPermission(2))
         .executes(context -> {open(context.getSource().getPlayerOrException(),true,"");return 1;})
         .then(Commands.argument("mob",ResourceLocationArgument.id()).suggests((context,builder)->net.minecraft.commands.SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(),builder))
                 .executes(context -> {open(context.getSource().getPlayerOrException(),ResourceLocationArgument.getId(context,"mob").toString());return 1;})))
@@ -55,13 +53,11 @@ public final class CollectionService {
         if (BattleSessions.contains(player)) return 0;
         try {
             var content = ServerContent.current(player.server).collection(); content.requireCollectible(definition);
-            var collection = CardCollection.restore(content.rules(), player.getData(CollectionPersistence.PLAYER));
-            List<CardCollection.Copy> cards = new ArrayList<>();
-            for (int i = 0; i < count; i++) cards.add(new CardCollection.Copy(UUID.randomUUID(),definition,finish));
-            collection.insert(new CardCollection.Pile(UUID.randomUUID(), cards, "", new BoardGeometry.Pose(0, 0, 0)));
-            player.setData(CollectionPersistence.PLAYER, collection.snapshot());
-            Session session = EDITORS.get(player.getUUID());
-            if (session != null && !session.administrator()) publish(player, session, null, true, "Карты добавлены.");
+            for(int i=0;i<count;i++){
+                var item=CardItems.card(new CardCollection.Copy(UUID.randomUUID(),definition,finish),content.rules());
+                if(!player.getInventory().add(item)&&!item.isEmpty())player.drop(item,false);
+            }
+            player.containerMenu.broadcastChanges();
             return count;
         } catch (IllegalArgumentException error) { player.sendSystemMessage(Component.literal(error.getMessage())); return 0; }
     }
@@ -74,8 +70,6 @@ public final class CollectionService {
         data.workspaces().forEach((entity,workspace)->data.commit(entity,workspace.revalidate(content.rules(),content.battle())));
         MobDeckInitialization.initialize(server,content,data);
         for (var player : server.getPlayerList().getPlayers()) {
-            var collection = CardCollection.restore(content.rules(), player.getData(CollectionPersistence.PLAYER));
-            player.setData(CollectionPersistence.PLAYER, collection.snapshot());
             Session old = EDITORS.get(player.getUUID());
             if (old != null) {
                 EDITORS.refresh(player.getUUID(),content); var fresh=EDITORS.get(player.getUUID());
@@ -91,6 +85,7 @@ public final class CollectionService {
     private static String open(ServerPlayer player,boolean administrator,String entity) {
         if (!player.isAlive()||BattleSessions.contains(player)) {String error="Коллекция недоступна во время боя или смерти."; player.sendSystemMessage(Component.literal(error)); return error; }
         try {
+            if(!administrator)throw new IllegalArgumentException("Карты хранятся в инвентаре.");
             var content = ServerContent.current(player.server).collection();
             if(administrator&&!player.hasPermissions(2))throw new IllegalArgumentException("Недостаточно прав.");
             if(!entity.isEmpty()) {
@@ -108,7 +103,7 @@ public final class CollectionService {
         } catch (IllegalArgumentException error) {String message="Не удалось открыть коллекцию: "+error.getMessage();player.sendSystemMessage(Component.literal(message));return message;}
     }
     private static CardCollection table(ServerPlayer player, Session session) {
-        var source = !session.administrator() ? player.getData(CollectionPersistence.PLAYER) : session.entity().isEmpty()?MobCollection.EMPTY.table():CollectionPersistence.MobCollectionsData.get(player.server).workspace(session.entity()).table();
+        var source = session.entity().isEmpty()?MobCollection.EMPTY.table():CollectionPersistence.MobCollectionsData.get(player.server).workspace(session.entity()).table();
         return CardCollection.restore(session.content().rules(), source);
     }
     public static void submit(ServerPlayer player, CollectionProtocol.Command command) {
@@ -144,7 +139,7 @@ public final class CollectionService {
             int slot = player.getInventory().getFreeSlot();
             if (slot < 0) throw new IllegalArgumentException("В инвентаре нет места.");
             var pile = collection.remove(command.source(),command.copy());
-            ItemStack stack = CollectionItems.stack(pile);
+            ItemStack stack = CollectionItems.stack(pile,session.content().rules());
             player.getInventory().setItem(slot, stack);
         }
         case CREATE -> {
@@ -190,13 +185,12 @@ public final class CollectionService {
 
     }
     private static void commit(ServerPlayer player,Session session,CardCollection collection){
-        if(session.entity().isEmpty()){player.setData(CollectionPersistence.PLAYER,collection.snapshot());return;}
+        if(!session.administrator()||session.entity().isEmpty())throw new IllegalArgumentException("No mob selected");
         CollectionPersistence.MobCollectionsData.get(player.server).commit(session.entity(),new MobCollection(collection.snapshot()));
     }
     private static void publish(ServerPlayer player, Session session, UUID request, boolean accepted, String message) {
         var collection = table(player, session); var snapshot = collection.snapshot();
-        if (!session.administrator()) player.setData(CollectionPersistence.PLAYER, snapshot);
-        else if(!session.entity().isEmpty()) {
+        if(!session.entity().isEmpty()) {
             var data=CollectionPersistence.MobCollectionsData.get(player.server);var previous=data.workspace(session.entity());
             var workspace=previous.revalidate(session.content().rules(),session.content().battle());
             if(!workspace.equals(previous))data.commit(session.entity(),workspace);
@@ -211,18 +205,6 @@ public final class CollectionService {
             definitions.put(definition.id(), new CollectionProtocol.Display(Battle.face(definition, definition.cost()), stats));
         }
         CollectionNetwork.send(player, new CollectionProtocol.Update(session.id(), request, accepted, message, session.entity(), snapshot, eligibility, definitions,!session.administrator()?List.of():BuiltInRegistries.ENTITY_TYPE.stream().filter(type->type!=EntityType.PLAYER).map(type->new CollectionProtocol.MobType(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString(),type.getDescriptionId())).sorted(Comparator.comparing(CollectionProtocol.MobType::id)).toList(),session.administrator(),false,session.administrator()?session.content().decks().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,e->e.getValue().cards().size())):Map.of()));
-    }
-    public static void depositHeld(ServerPlayer player, InteractionHand hand) {
-        if (BattleSessions.contains(player)) return;
-        ItemStack stack = player.getItemInHand(hand); var pile = stack.get(CollectionItems.CONTENTS.get());
-        if (pile == null || stack.getCount() != 1) return;
-        try {
-            var content = ServerContent.current(player.server).collection();
-            var collection = CardCollection.restore(content.rules(), player.getData(CollectionPersistence.PLAYER));
-            for(var copy:pile.cards())content.requireCollectible(copy.definition());
-            collection.insert(pile); player.setData(CollectionPersistence.PLAYER, collection.snapshot()); player.setItemInHand(hand, ItemStack.EMPTY);
-            player.containerMenu.broadcastChanges(); open(player, "");
-        } catch (IllegalArgumentException error) { player.sendSystemMessage(Component.literal("Не удалось положить карты: " + error.getMessage())); }
     }
     private static void release(ServerPlayer player,Session session){
         if(!EDITORS.close(player.getUUID(),session.id()))return;

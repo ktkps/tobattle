@@ -12,7 +12,9 @@ import org.joml.Matrix4f;
 public final class CardBurnRenderer {
     private CardBurnRenderer() {}
     static void face(GuiGraphics g,int texture,long seed,float progress) {
+        float[] tint=RenderSystem.getShaderColor().clone();
         cut(g,texture,seed,progress,false);
+        RenderSystem.setShaderColor(tint[0],tint[1],tint[2],tint[3]);
         if(progress<=0 || progress>=1)return;
         for(int x=0;x<144;x+=2){
             int y=Math.round(BurnTrail.edge(seed,progress,x+1));
@@ -26,13 +28,14 @@ public final class CardBurnRenderer {
     static void shadow(GuiGraphics g,int texture,long seed,float progress) {cut(g,texture,seed,progress,true);}
     private static void cut(GuiGraphics g,int texture,long seed,float progress,boolean shadow) {
         if(progress>=1)return;
-        try(var state=GuiRenderScope.state(g)){
+        float[] tint=RenderSystem.getShaderColor().clone();
+        try(var state=CardRenderPass.begin(g)){
             g.flush();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
             if(shadow)RenderSystem.defaultBlendFunc();
             else RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,
                     com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);RenderSystem.setShaderTexture(0,texture);
-            RenderSystem.setShaderColor(1,1,1,1);
+            RenderSystem.setShaderColor(tint[0],tint[1],tint[2],tint[3]);
             float x0=shadow?-4:0,y0=shadow?-3:0,w=shadow?156:144,h=shadow?212:200;
             int alpha=shadow?(int)(255*Math.pow(1-progress,.8)):255;
             Matrix4f pose=g.pose().last().pose();
@@ -55,7 +58,7 @@ public final class CardBurnRenderer {
     }
     public static void particles(GuiGraphics g,BattleFrame frame) {
         if(frame.view()==null || frame.burns().isEmpty())return;
-        try(var state=GuiRenderScope.state(g)){
+        try(var state=CardRenderPass.begin(g)){
         g.flush();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);RenderSystem.setShaderColor(1,1,1,1);
         var mesh=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);

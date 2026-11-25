@@ -10,6 +10,13 @@ public record TabletopInspector(float x, float y, float width, float bottom, int
     public float cardX() { return x + (width - CARD_WIDTH) / 2; }
     public float cardsTop() { return ribbonY() + ribbonHeight() + 6; }
     public float step() { return count <= 1 ? 0 : Math.max(0, Math.min(CARD_HEIGHT * .5f, (bottom - 6 - cardsTop() - CARD_HEIGHT) / (count - 1))); }
+    /** Four pixels retain the next card's rounded top corners; the rest is fully covered. */
+    public float exposedHeight(int index,float expansion,int raised){
+        int next=index+1;if(next==raised)next++;
+        if(next>=count)return CARD_HEIGHT;
+        float distance=(next-index)*step()*Math.clamp(expansion,0,1);
+        return distance<=0?0:Math.min(CARD_HEIGHT,distance+4);
+    }
     public float cardY(int index) { return cardsTop() + index * step(); }
     public boolean contains(double mx, double my) { return mx >= x && mx <= x + width && my >= y && my <= bottom; }
     public boolean ribbon(double mx, double my) { return mx >= ribbonX() && mx <= ribbonX() + ribbonWidth() && my >= ribbonY() && my <= ribbonY() + ribbonHeight(); }

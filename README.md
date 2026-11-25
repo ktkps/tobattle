@@ -29,6 +29,13 @@ See [combat migration and rules](docs/scalar-combat-migration.md),
 [card composition](docs/card-visual-design.md), [battle table](docs/battle-table.md),
 [attack targeting](docs/attack-targeting.md), and [verification guide](testing/README.md).
 
+## Player cards
+
+Cards live in the Minecraft inventory: ordinary stacks hold up to four matching cards;
+legendary cards remain single items. Decks contain card stacks and are edited through
+interactive hover slots. A valid hotbar deck is chosen randomly by the server when a world battle starts.
+See [physical card inventory and migration](docs/card-inventory.md).
+
 ## Development
 
 ~~~powershell
@@ -57,3 +64,5 @@ JAR isolation verification. Run it when a release artifact is wanted:
 ~~~
 
 No new collectible finish or drop-rate rules are part of this combat cutover.
+
+Booster definitions may include an optional `description` object with localized back-of-pack text (up to 240 characters per language). When omitted, the wrapper uses a localized description for its pack type.

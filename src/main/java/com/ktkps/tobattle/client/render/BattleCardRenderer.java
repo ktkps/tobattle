@@ -25,17 +25,19 @@ public final class BattleCardRenderer {
     }
     private static final ResourceLocation SHADOW = texture("card_shadow"), BACK = texture("card_back");
     private BattleCardRenderer() {}
-    private static final ArtSurface FACE_SURFACE=new ArtSurface(CARD_WIDTH*3,CARD_HEIGHT*3);
-    private record FaceKey(Battle.Face face,Battle.Stats stats,float stretch,int rim,String appearance,int sideOffset,String language){}
-    private record FaceImage(ArtSurface surface,int texture){}
+    record FaceKey(boolean back,Battle.Art art,PaperKey paper,String appearance){}
+    record PaperKey(CardDefinition.Type type,boolean attack,boolean armor,boolean weapon,boolean ranged,boolean demolition,CardComposition.Layout layout,int rim,int resolution){}
+    private static final java.util.Map<PaperKey,FaceImage> PAPERS=new java.util.LinkedHashMap<>(128,.75f,true);
+    private record FaceImage(ArtSurface surface,int texture,int bytes){}
+    private static int faceBytes,paperBytes;
     private static final java.util.Map<FaceKey,FaceImage> FACES=new java.util.LinkedHashMap<>(64,.75f,true);
     public static void clear(){
-        try{CardTextRenderer.clear();CardTextLayout.clear();for(var image:FACES.values())image.surface().clear();FACES.clear();FACE_SURFACE.clear();}
+        try{CardTextRenderer.clear();CardTextLayout.clear();for(var image:FACES.values())image.surface().clear();FACES.clear();for(var image:PAPERS.values())image.surface().clear();PAPERS.clear();faceBytes=paperBytes=0;}
         finally{try{CardFoilRenderer.clear();}finally{BattleCardArt.clear();}}
     }
     public static void render(GuiGraphics g,Font font,BattleFrame.Card visual,boolean highlight,boolean selected,float layer,String participantName,boolean enemy,boolean reversed,float brightness){
         if(visual.width()<=.01f || visual.height()<=.01f)return;
-        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+        try(var state=CardRenderPass.begin(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
             // Project the shadow onto the table independently of the airborne card face.
             if(visual.elevation()>0){
@@ -86,7 +88,7 @@ public final class BattleCardRenderer {
                 ?enemy?com.ktkps.tobattle.client.table.BattleUiTheme.ENEMY_COLOR:com.ktkps.tobattle.client.table.BattleUiTheme.ALLY_COLOR:0;
     }
     private static void demolitionCross(GuiGraphics g){
-        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+        try(var state=CardRenderPass.begin(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.SRC_ALPHA,
                     com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
@@ -112,7 +114,7 @@ public final class BattleCardRenderer {
     }
     private static void cardFace(GuiGraphics g,Font font,Battle.CardView card,String participantName,
                                  Battle.CardView previous,CardStateTransition transition,float verticalStretch,int rim,CardFoilRenderer.Light light) {
-        try(var state=GuiRenderScope.state(g)){
+        try(var state=CardRenderPass.begin(g)){
         BattleCardArt.prepare();
         Battle.Face face = card == null ? null : card.face();
         Battle.Stats stats = card == null ? null : card.visibleStats();
@@ -121,7 +123,7 @@ public final class BattleCardRenderer {
     }
     /** Empty draw is a zone decoration, not a second card identity. */
     public static void emptyDraw(GuiGraphics g,float x,float y,float width,float height,float angle){
-        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)){
+        try(var state=CardRenderPass.begin(g);var pose=GuiRenderScope.pose(g)){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.depthMask(false);RenderSystem.setShaderColor(1,1,1,.18f);
             g.pose().translate(x,y,com.ktkps.tobattle.client.table.BattleUiTheme.PILES);
             g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(angle)));
@@ -133,12 +135,12 @@ public final class BattleCardRenderer {
         face(g,font,face,stats,CardFoilRenderer.light(g));
     }
     public static void face(GuiGraphics g, Font font, Battle.Face face, Battle.Stats stats, CardFoilRenderer.Light light) {
-        try(var state=GuiRenderScope.state(g)){paint(g,font,face,stats,null,null,1,0,light,0,0,0,1,1);}
+        try(var state=CardRenderPass.begin(g)){paint(g,font,face,stats,null,null,1,0,light,0,0,0,1,1);}
     }
     /** A collection print uses the common material and destination glyph pass without fabricating battle state. */
     public static void print(GuiGraphics g, Font font, Battle.Face face, Battle.Stats stats, float x, float y,
                              float width, float height, float angle, float layer, boolean faceUp, boolean shadow) {
-        try(var state=GuiRenderScope.state(g);var pose=GuiRenderScope.pose(g)) {
+        try(var state=CardRenderPass.begin(g);var pose=GuiRenderScope.pose(g)) {
             g.pose().translate(x,y,layer); g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(angle)));
             g.pose().scale(width/144,height/200,1); g.pose().translate(-72,-100,0);
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
@@ -154,63 +156,109 @@ public final class BattleCardRenderer {
                               long seed,float burn,float opacity,float brightness){
         if(opacity<=0||burn>=1||!inViewport(new org.joml.Matrix4f(RenderSystem.getProjectionMatrix())
                 .mul(RenderSystem.getModelViewMatrix()).mul(g.pose().last().pose())))return;
-        if(burn<=0)CardStockRenderer.edge(g,opacity,brightness);
-        var stockTilt=CardStockRenderer.tilt(g);
-        try(var planar=GuiRenderScope.pose(g)){
-            // All printing, including native-resolution glyphs and badges, belongs to one sheet.
-            // Preserve its projected X/Y basis; logical draw-layer Z must not lift ink off the card.
-            g.pose().last().pose().m02(0).m12(0).m20(0).m21(0).m22(1);
-            paintPrint(g,font,face,stats,previous,transition,stretch,rim,light,sideOffset,seed,burn,opacity,brightness);
-            CardStockRenderer.varnish(g,stockTilt,seed,burn,opacity,brightness);
-        }
+        long started=System.nanoTime();
+        try{
+            if(burn<=0)CardStockRenderer.edge(g,opacity,brightness);
+            var stockTilt=CardStockRenderer.tilt(g);
+            try(var planar=GuiRenderScope.pose(g)){
+                // All printing, including native-resolution glyphs and badges, belongs to one sheet.
+                // Preserve its projected X/Y basis; logical draw-layer Z must not lift ink off the card.
+                g.pose().last().pose().m02(0).m12(0).m20(0).m21(0).m22(1);
+                paintPrint(g,font,face,stats,previous,transition,stretch,rim,light,sideOffset,seed,burn,opacity,brightness);
+                long effectsStarted=System.nanoTime();
+                CardStockRenderer.varnish(g,stockTilt,seed,burn,opacity,brightness);
+                CardRenderMetrics.effects(System.nanoTime()-effectsStarted);
+            }
+        }finally{CardRenderMetrics.card(System.nanoTime()-started);}
     }
     private static void paintPrint(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,Battle.CardView previous,
                                    CardStateTransition transition,float stretch,int rim,CardFoilRenderer.Light light,int sideOffset,
                                    long seed,float burn,float opacity,float brightness){
         var copy=face==null?null:CardTextLayout.layout(font,face,stats);
-        int texture=faceTexture(g,face,stats,transition,stretch,rim,light,sideOffset);
+        boolean collector=face!=null&&CardFoilRenderer.applies(face.art());
+        long stage=System.nanoTime();
+        if(collector){
+            int subject=BattleCardArt.subjectTexture(g,face.art(),null,false,CardComposition.type(stats));
+            CardFoilRenderer.render(g,face.art(),light,CardComposition.type(stats),subject,0,0,144,200,8,1,seed,burn,opacity,brightness);
+        }
+        CardRenderMetrics.art(System.nanoTime()-stage);stage=System.nanoTime();
+        int texture=collector?paperTexture(g,face,stats,rim):faceTexture(g,face,stats,rim);
         RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
         RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
         RenderSystem.setShaderColor(opacity*brightness,opacity*brightness,opacity*brightness,opacity);
         if(burn>0)CardBurnRenderer.face(g,texture,seed,burn);
         else RoundedArtQuad.draw(g,texture,0,0,144,200,0,0,1,1,0);
         RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
+        CardRenderMetrics.print(System.nanoTime()-stage);
         if(face==null||burn>=1||opacity<=0)return;
         float progress=transition!=null&&switch(transition.kind()){case STATS,HEAL,DAMAGE->true;default->false;}?transition.progress():1;
         var old=previous==null?null:previous.visibleStats();
         int oldCost=previous==null||previous.face()==null?face.displayCost():previous.face().displayCost();
+        stage=System.nanoTime();
         try(var text=CardTextRenderer.begin(g,font,seed,burn,opacity,brightness)){
             inscriptions(g,font,text,face,stats,copy);
             numbers(g,font,text,face,stats,old,oldCost,progress,stretch,true,sideOffset);
         }
+        CardRenderMetrics.text(System.nanoTime()-stage);stage=System.nanoTime();
         CardMarkers.render(g,font,face,stats,opacity*(1-burn));
         CardFoilRenderer.overlay(g,face.art(),light,seed,burn,opacity,brightness);
         CardRarityEmblem.render(g,CardComposition.rarity(face.art()),light,CardFoilRenderer.applies(face.art()),seed,CardArtAnimation.seconds(),burn,opacity,brightness);
+        CardRenderMetrics.effects(System.nanoTime()-stage);
     }
-    private static int faceTexture(GuiGraphics g,Battle.Face face,Battle.Stats stats,CardStateTransition transition,
-                                   float stretch,int rim,CardFoilRenderer.Light light,int sideOffset){
-        boolean dynamic=transition!=null&&transition.progress()<1||face!=null&&(CardFoilRenderer.applies(face.art())||CardArtAnimation.applies(face.art()));
-        if(dynamic){CardRenderMetrics.dynamic();return FACE_SURFACE.render(g,144,200,local->material(local,face,stats,rim,light));}
-        var key=new FaceKey(face,stats,stretch,rim,face==null?"":BattleCardArt.appearance(face.art()),sideOffset,ClientCardTexts.language());
+    static PaperKey paperKey(Battle.Stats stats,CardComposition.Layout layout,int rim,int resolution){
+        return new PaperKey(CardComposition.type(stats),stats!=null&&stats.attack()>0,stats!=null&&stats.armor()>0,
+                stats!=null&&stats.weapon()!=0,stats!=null&&stats.rangedAttack(),stats!=null&&stats.demolition(),layout,rim,resolution);
+    }
+    /** Text, numbers, copy identity and crystal rarity are destination layers, never part of the cached material. */
+    static FaceKey faceKey(Battle.Face face,Battle.Stats stats,int rim,int resolution,String appearance){
+        if(face==null)return new FaceKey(true,null,paperKey(null,CardComposition.Layout.STANDARD,rim,resolution),"");
+        var art=face.art();
+        if(art!=null)art=new Battle.Art(art.item(),art.entity(),"common",art.seed(),art.finish(),
+                com.ktkps.tobattle.core.CardFinish.fromId(art.finish()).holographic()?art.foilSeed():0,art.participant(),art.entityVisual());
+        return new FaceKey(false,art,paperKey(stats,CardComposition.layout(art),rim,resolution),appearance);
+    }
+    private static int faceTexture(GuiGraphics g,Battle.Face face,Battle.Stats stats,int rim){
+        int resolution=CardCaptureResolution.scale(g);
+        var key=faceKey(face,stats,rim,resolution,face==null?"":BattleCardArt.appearance(face.art()));
         var image=FACES.get(key);if(image!=null){CardRenderMetrics.hit();return image.texture();}
         CardRenderMetrics.miss();
-        if(FACES.size()>=64){var iterator=FACES.entrySet().iterator();var oldest=iterator.next();oldest.getValue().surface().clear();iterator.remove();}
-        var surface=new ArtSurface(432,600,false);
-        try{int texture=surface.render(g,144,200,local->material(local,face,stats,rim,light));FACES.put(key,new FaceImage(surface,texture));return texture;}
+        int bytes=144*200*resolution*resolution*4;
+        while(!FACES.isEmpty()&&(FACES.size()>=64||faceBytes+bytes>32*1024*1024)){
+            var iterator=FACES.entrySet().iterator();var oldest=iterator.next();oldest.getValue().surface().clear();faceBytes-=oldest.getValue().bytes();iterator.remove();
+        }
+        var surface=new ArtSurface(144*resolution,200*resolution,false);
+        try{int texture=surface.render(g,144,200,local->material(local,face,stats,rim));FACES.put(key,new FaceImage(surface,texture,bytes));faceBytes+=bytes;return texture;}
         catch(RuntimeException failure){surface.clear();throw failure;}
+    }
+    private static int paperTexture(GuiGraphics g,Battle.Face face,Battle.Stats stats,int rim){
+        int resolution=CardCaptureResolution.scale(g);
+        var key=paperKey(stats,CardComposition.layout(face.art()),rim,resolution);
+        var cached=PAPERS.get(key);if(cached!=null){CardRenderMetrics.hit();return cached.texture();}
+        CardRenderMetrics.miss();
+        int bytes=144*200*resolution*resolution*4;
+        while(!PAPERS.isEmpty()&&(PAPERS.size()>=128||paperBytes+bytes>24*1024*1024)){
+            var oldest=PAPERS.entrySet().iterator();var entry=oldest.next();entry.getValue().surface().clear();paperBytes-=entry.getValue().bytes();oldest.remove();
+        }
+        var surface=new ArtSurface(144*resolution,200*resolution,false);
+        try{
+            int texture=surface.render(g,144,200,local->{
+                CardComposition.panels(local,key.type(),stats,key.layout());
+                CardRimRenderer.frame(local,key.layout());CardRimRenderer.render(local,rim);
+                if(stats!=null&&stats.demolition())demolitionCross(local);local.flush();
+            });
+            PAPERS.put(key,new FaceImage(surface,texture,bytes));paperBytes+=bytes;return texture;
+        }catch(RuntimeException failure){surface.clear();throw failure;}
     }
     public static void backThumbnail(GuiGraphics g, int x, int y, int size, float radius) {
         RoundedArtQuad.draw(g, net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(BACK).getId(),
                 x, y, size, size, radius, 0, 0, 1, 1);
     }
     /** Cached materials contain no glyphs. Text is emitted only by the destination pass above. */
-    private static void material(GuiGraphics g,Battle.Face face,Battle.Stats stats,int rim,CardFoilRenderer.Light light){
-        if(face==null){g.blit(BACK,0,0,0,0,144,200,144,200);g.flush();CardRimRenderer.render(g,rim);return;}
+    private static void material(GuiGraphics g,Battle.Face face,Battle.Stats stats,int rim){
+        if(face==null){RoundedArtQuad.draw(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(BACK).getId(),0,0,144,200,8,0,0,1,1);g.flush();CardRimRenderer.render(g,rim);return;}
         RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
-        boolean foil=CardFoilRenderer.applies(face.art());var type=CardComposition.type(stats);
-        if(foil){int subject=BattleCardArt.subjectTexture(g,face.art(),null,false,type);
-            CardFoilRenderer.render(g,face.art(),light,type,subject,0,0,144,200,8,1);
-        }else BattleCardArt.render(g,face.art(),null,type);
+        var type=CardComposition.type(stats);
+        BattleCardArt.render(g,face.art(),null,type);
         g.flush();CardComposition.panels(g,type,stats,CardComposition.layout(face.art()));
         CardRimRenderer.frame(g,CardComposition.layout(face.art()));CardRimRenderer.render(g,rim);
         if(stats!=null&&stats.demolition())demolitionCross(g);g.flush();

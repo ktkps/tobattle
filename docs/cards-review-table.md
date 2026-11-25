@@ -1,6 +1,6 @@
 # Standard: текущие карты
 
-15 ноября 2026 года. Всего: **106 карт**. Характеристики: **урон/прочность/здоровье**.
+16 ноября 2026 года. Всего: **105 карт**. Характеристики: **урон/прочность/здоровье**.
 
 ## Базовые карты — 39
 
@@ -46,7 +46,7 @@
 | [tobattle_catalog:chronomancy](../src/main/datapack/data/tobattle_catalog/tobattle/cards/chronomancy.json) | 9 | Легендарная | Ритуал | Предмет: minecraft:clock | Чары | —/—/— | Текущая и максимальная энергия становятся 10. Перемешайте свой Сброс в Добор. Сжигается. |
 | [tobattle_catalog:swineator](../src/main/datapack/data/tobattle_catalog/tobattle/cards/swineator.json) | 9 | Мифическая | Свинатор 3000 | Модель: minecraft:piglin_brute<br>head: minecraft:golden_helmet<br>chest: minecraft:golden_chestplate<br>legs: minecraft:golden_leggings<br>feet: minecraft:golden_boots | Существо | 9/—/9 | 4 ед. брони. |
 
-## Остальные карты — 67
+## Остальные карты — 66
 
 | ID | Цена | Редкость | Название | Арт | Тип / подтип | Урон/прочность/здоровье | Описание эффекта |
 |---|---:|---|---|---|---|---|---|
@@ -112,7 +112,6 @@
 | [tobattle_catalog:soul_altar](../src/main/datapack/data/tobattle_catalog/tobattle/cards/soul_altar.json) | 8 | Легендарная | Алтарь душ | Предмет: minecraft:crying_obsidian | Структура | —/9/— | Когда умирает существо противника, вы получаете копию этой карты существа в руку |
 | [tobattle_catalog:blood_bonds](../src/main/datapack/data/tobattle_catalog/tobattle/cards/blood_bonds.json) | 8 | Обычная | Кровные узы | Предмет: minecraft:crimson_roots | Чары | —/—/— | Все теряют половину своего здоровья. В конце вашего хода всем возвращается отнятое здоровье. |
 | [tobattle_catalog:random_summon](../src/main/datapack/data/tobattle_catalog/tobattle/cards/random_summon.json) | 8 | Обычная | Незнакомые союзники | Предмет: minecraft:ender_eye | Чары | —/—/— | Призывает два случайных существа за 5 энергии |
-| [tobattle_catalog:heal_to_damage](../src/main/datapack/data/tobattle_catalog/tobattle/cards/heal_to_damage.json) | 8 | Легендарная | Распад | Предмет: minecraft:poisonous_potato | Герой | 0/—/25 | Лечение направленное на врагов - наносит им урон |
 | [tobattle_catalog:soul_weapon](../src/main/datapack/data/tobattle_catalog/tobattle/cards/soul_weapon.json) | 8 | Мифическая | Срез знаний | Предмет: minecraft:netherite_sword | Предмет / Оружие | 5/3/— | При атаке наносит другим врагам половину урона |
 | [tobattle_catalog:quiet](../src/main/datapack/data/tobattle_catalog/tobattle/cards/quiet.json) | 8 | Обычная | Тихоня | Модель: minecraft:allay | Существо | 6/—/6 | Остальные союзные существа получают +2/+2. |
 | [tobattle_catalog:two_useless](../src/main/datapack/data/tobattle_catalog/tobattle/cards/two_useless.json) | 9 | Редкая | Два бесполезникуса | Предмет: minecraft:chicken | Чары | —/—/— | Призывает двух бесполезникусов. |

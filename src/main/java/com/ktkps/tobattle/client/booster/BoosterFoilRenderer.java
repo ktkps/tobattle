@@ -28,11 +28,13 @@ public final class BoosterFoilRenderer extends RenderType {
                 CompositeState.builder().setShaderState(new ShaderStateShard(()->{
                     var program=shader;int source=Minecraft.getInstance().getTextureManager().getTexture(key.color()).getId();
                     program.setSampler("SubjectSampler",source);
+                    program.setSampler("BackgroundSampler",Minecraft.getInstance().getTextureManager().getTexture(key.background()).getId());
+                    program.safeGetUniform("CoarsePass").set(BoosterPixelRenderer.coarse()?1f:BoosterPixelRenderer.capturing()?-1f:0f);
                     program.setSampler("FoilMaskSampler",Minecraft.getInstance().getTextureManager().getTexture(key.mask()).getId());
-                    program.safeGetUniform("SilverFoil").set(1f);
+                    com.mojang.blaze3d.systems.RenderSystem.setupShaderLights(program);
                     program.safeGetUniform("FoilColorSeed").set(.24f);
                     program.safeGetUniform("FoilLight").set(0f,0f,0f);
                     return program;
-                })).setTextureState(new TextureStateShard(key.color(),false,false)).setCullState(NO_CULL).setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY).createCompositeState(false)));
+                })).setTextureState(new TextureStateShard(key.color(),false,false)).setCullState(NO_CULL).setLightmapState(LIGHTMAP).setOverlayState(NO_OVERLAY).createCompositeState(false)));
     }
 }
