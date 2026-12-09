@@ -25,7 +25,7 @@ public final class StandardCardsAcceptance {
    for(var card:content.cards().values())for(var language:List.of("en_us","ru_ru"))check(!catalog.texts().text(card.name(),language,Map.of()).startsWith("tobattle"),"Unresolved name "+card.id());
   });
   StartingHeroesAcceptance.run(checks,catalog);
-  StandardCommonAcceptance.run(checks,catalog,root);
+  StandardCommonAcceptance.run(checks,catalog);
   StandardRevisionAcceptance.run(checks,catalog);
   checks.finish(root.resolve("build/reports/standardCardsAcceptance"));
  }

@@ -2,13 +2,12 @@ package com.ktkps.tobattle.core;
 
 import com.ktkps.tobattle.acceptance.Checks;
 import com.ktkps.tobattle.content.ContentCatalog;
-import java.nio.file.*;
 import java.util.*;
 import static com.ktkps.tobattle.acceptance.Checks.*;
 import static com.ktkps.tobattle.core.CardDesignAcceptance.A;
 import static com.ktkps.tobattle.core.CardDesignAcceptance.B;
 
-/** Behavioral checks of the actual release JSON/Lua and the owner's editable source table. */
+/** Behavioral checks of the actual release JSON/Lua. */
 final class StandardCommonAcceptance {
     private static void hook(CardDesignAcceptance f,BattleState.Card c,CardDefinition.Hook hook){f.e.hook(c,hook,null);f.e.drain();}
     private static BattleState.Card create(CardDesignAcceptance f,String id,UUID actor,Battle.Zone zone){
@@ -18,21 +17,8 @@ final class StandardCommonAcceptance {
         var waiting=f.e.state.programs.waiting;check(waiting!=null,"No preview opened");
         f.e.state.programs.waiting=null;f.e.stage(waiting.previousStage());f.e.completeChoice(waiting,List.of(),"skipped");f.e.drain();
     }
-    static void run(Checks checks,ContentCatalog catalog,Path root){
+    static void run(Checks checks,ContentCatalog catalog){
         var content=catalog.collection().battle();
-        checks.run("base set: all 39 document rows match unique release definitions and scalar numbers",()->{
-            var base=content.cards().values().stream().filter(c->c.tags().contains("tobattle:base")).toList();equal(39,base.size());
-            var names=new HashMap<String,CardDefinition>();
-            for(var card:base){String name=catalog.texts().text(card.name(),"ru_ru",Map.of()).toLowerCase(Locale.ROOT);check(names.put(name,card)==null,"Duplicate "+name);}
-            var rows=Files.readAllLines(root.resolve("docs/standard-common-cards-plan.md")).stream().filter(s->s.startsWith("| ")&&!s.startsWith("| Название")).toList();equal(39,rows.size());
-            for(String row:rows){
-                var cells=Arrays.stream(row.split("\\|",-1)).map(String::strip).toList();
-                var card=names.remove(cells.get(1).toLowerCase(Locale.ROOT));check(card!=null,"Missing "+cells.get(1));equal(Integer.parseInt(cells.get(2)),card.cost());
-                var stats=cells.get(5).split("/");int attack=stats[0].equals("—")?0:Integer.parseInt(stats[0]);int durability=stats[1].equals("—")?0:Integer.parseInt(stats[1]);int health=stats[2].equals("—")?0:Integer.parseInt(stats[2]);
-                equal(attack,card.attack());equal(card.type()==CardDefinition.Type.STRUCTURE?durability:health,card.maxHealth());equal(card.type()==CardDefinition.Type.STRUCTURE?0:durability,card.durability());
-            }
-            check(names.isEmpty(),"Extra base cards");
-        });
         checks.run("base art and text: skeleton holds horn; ranged is a tag; quantities use units",()->{
             var skeleton=Battle.face(content.card("tobattle_catalog:skeleton_archer"),3);
             equal("minecraft:skeleton",skeleton.art().entity());equal("minecraft:goat_horn",skeleton.art().entityVisual().equipment().get("mainhand"));

@@ -44,3 +44,10 @@ logs/
 
 # Extracted native libraries used by rendering checks
 .lwjgl/
+
+# Local development notes, utilities, and release artwork
+/docs/
+/tools/
+/AGENTS.md
+/CHANGELOG.md
+/tobattle-icon-*.png

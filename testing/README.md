@@ -17,7 +17,6 @@
 положений каждого; также проверяет intensity-атлас, фольгу, прозрачность и сгорание.
 Он сохраняет PNG в `build/reports/cardTextShaderAcceptance/` и также требует OpenGL.
 Полный `check` также строит JAR через проверку изоляции релиза.
-См. [контракт боя](../docs/scalar-combat-migration.md).
 
 ## Три точки запуска
 

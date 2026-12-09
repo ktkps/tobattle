@@ -149,7 +149,15 @@ Pass multiple targets to one `damage` call to resolve them as a group. For an ef
 | An attack cost or an aura | Use `attack_cost` or `continuous`. See the [tower aura](src/main/datapack/data/tobattle/tobattle/scripts/tower.lua). |
 | A reaction to a battle event | Under `listeners`, use a [signal name](src/main/java/com/ktkps/tobattle/core/BattleSignal.java) as the key. Give it a program ID or an object with `program`, `handler`, `condition`, `active`, `zones`, `once`, `last_known`, `priority`, and `per_level` as needed. Defaults include the `run` handler and the `play_area` zone. See the [creature secret](src/main/datapack/data/tobattle_catalog/tobattle/cards/creature_secret.json). |
 
-The [Lua runtime](src/main/java/com/ktkps/tobattle/scripting/LuaEffectRuntime.java) lists the accepted payload fields for operations such as `modify_card`, `change_resource`, `query_cards`, and `subscribe`. For effects that span turns, read the [delayed damage script](src/main/datapack/data/tobattle_catalog/tobattle/scripts/delayed.lua). There are also [standalone Lua examples](examples/lua-prototype/pack/) and [notes on effect lifetime and state](docs/lua-effect-tools.md).
+The [Lua runtime](src/main/java/com/ktkps/tobattle/scripting/LuaEffectRuntime.java) lists the accepted payload fields for operations such as `modify_card`, `change_resource`, `query_cards`, and `subscribe`. See the [delayed damage script](src/main/datapack/data/tobattle_catalog/tobattle/scripts/delayed.lua) for an effect that spans turns and the [standalone Lua examples](examples/lua-prototype/pack/) for state, subscriptions, and action replacement.
+
+### State and effect lifetime
+
+- Read the battle-start snapshot of Minecraft attributes from `c.participant_attributes` by registry ID. For example, `math.floor(c.participant_attributes["minecraft:generic.armor"] or 0)` turns the armor attribute into an integer for a card effect.
+- To disable a card's own effects or clear its active modifiers, call `configure_effects` with `target` and the flags you need: `enabled`, `modifiers_allowed`, `clear_modifiers`, and `clear_behaviors`. Subscriptions created with `card_bound = false` have their own lifetime.
+- For a rebirth effect, call `restore_card` with `target` and a positive `current` during that card's death handling. It brings back the same card if the death window is open and the board has room.
+- Use `random` for references or `random_values` with `choices`, `count`, and `replacement` for plain values. Both use the battle's seeded random stream.
+- Use `modify_resource` for a temporary bonus to `creature_limit` or `hand_limit`. Set `resource`, `value`, `recipient` (`actor` or `controller`), and `duration`. Use `per_level` if the bonus scales with a structure's level.
 
 ## Card text, keywords, and translations
 
@@ -236,7 +244,7 @@ The mascot type can be `entity`, `item`, or `texture`. For `texture`, give the f
 
 The optional `mascot.composition` object lets you adjust the floating-head setup. Use `head_x`, `head_y`, `head_z`, `head_pitch`, `head_yaw`, and `head_roll` for the head. Use `view_yaw`, `view_pitch`, `scale`, and `body_center_y` for framing. Limbs have `left_arm_pitch`, `right_arm_pitch`, `left_arm_roll`, `right_arm_roll`, `left_leg_pitch`, and `right_leg_pitch`. Omitted fields keep their defaults. See [BoosterDefinition](src/main/java/com/ktkps/tobattle/booster/BoosterDefinition.java) for accepted ranges.
 
-Boosters show up in the ToBattle Creative tab. To give a custom pack to roaming mobs or bosses, set the server's `worldBooster` or `bossBooster` option to its ID. See [how world booster rewards work](docs/world-booster-rewards.md).
+Boosters show up in the ToBattle Creative tab. To give a custom pack to roaming mobs or bosses, set the server's `worldBooster` or `bossBooster` option to its ID. `worldBoosters` toggles carrier assignment. Normal carriers are eligible adult mobs spawned naturally or during chunk generation. Their pack is awarded for winning a card battle against them. Boss carriers use the `tobattle:bosses` entity type tag and have a separate reward setting.
 
 ## Validate and test
 
@@ -266,7 +274,7 @@ For a repeatable check, save this as `tests/forest_setup.json` under your pack's
 }
 ~~~
 
-This checks that the first player's starting hero reaches the board. Use `actor: 0` or `actor: 1` for the two participants. Steps support `play`, `sacrifice`, `choose`, `end_turn`, and `assert`. A play or sacrifice names a `card` currently in hand. A choice uses option indices in `selected`. An assertion checks hero `health` or the `count` of a specific `card` in a `zone`. Reports are written to `logs/tobattle-tests/`. See the [verification guide](testing/README.md) for more about the test runner.
+This checks that the first player's starting hero reaches the board. Use `actor: 0` or `actor: 1` for the two participants. Steps support `play`, `sacrifice`, `choose`, `end_turn`, and `assert`. A play or sacrifice names a `card` currently in hand. A choice uses option indices in `selected`. An assertion checks hero `health` or the `count` of a specific `card` in a `zone`. Reports are written to `logs/tobattle-tests/`.
 
 Before sharing your pack, open both booster types in a test world and play the cards that use Lua. Inspect long translations and equipped portraits in the client. Ship the pack with `pack.mcmeta` at the root and tell players which version of ToBattle and which additional packs or mods they need.
 
