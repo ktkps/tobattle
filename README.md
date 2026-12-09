@@ -272,4 +272,4 @@ Before sharing your pack, open both booster types in a test world and play the c
 
 ## License
 
-The [standard datapack](src/main/datapack/LICENSE.txt) and the [example pack](examples/first-datapack/LICENSE.txt) are MIT-licensed. Keep the copyright notice and license text when you copy or share them. ToBattle's original Java code and mod assets are All Rights Reserved.
+The [standard datapack](src/main/datapack/LICENSE.txt) and the [example pack](examples/first-datapack/LICENSE.txt) are MIT-licensed. Keep the copyright notice and license text when you copy or share them. See the [repository license](LICENSE.md) for the terms covering the mod code, assets, and bundled components.
