@@ -178,7 +178,7 @@ public final class BattleCardRenderer {
         boolean collector=face!=null&&CardFoilRenderer.applies(face.art());
         long stage=System.nanoTime();
         if(collector){
-            int subject=BattleCardArt.subjectTexture(g,face.art(),null,false,CardComposition.type(stats));
+            int subject=BattleCardArt.subjectTexture(g,face.art(),false,CardComposition.type(stats));
             CardFoilRenderer.render(g,face.art(),light,CardComposition.type(stats),subject,0,0,144,200,8,1,seed,burn,opacity,brightness);
         }
         CardRenderMetrics.art(System.nanoTime()-stage);stage=System.nanoTime();
@@ -258,7 +258,7 @@ public final class BattleCardRenderer {
         if(face==null){RoundedArtQuad.draw(g,net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(BACK).getId(),0,0,144,200,8,0,0,1,1);g.flush();CardRimRenderer.render(g,rim);return;}
         RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShaderColor(1,1,1,1);
         var type=CardComposition.type(stats);
-        BattleCardArt.render(g,face.art(),null,type);
+        BattleCardArt.render(g,face.art(),type);
         g.flush();CardComposition.panels(g,type,stats,CardComposition.layout(face.art()));
         CardRimRenderer.frame(g,CardComposition.layout(face.art()));CardRimRenderer.render(g,rim);
         if(stats!=null&&stats.demolition())demolitionCross(g);g.flush();

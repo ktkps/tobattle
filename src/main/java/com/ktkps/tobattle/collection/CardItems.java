@@ -47,7 +47,13 @@ public final class CardItems {
         while(slots.size()<extent)slots.add(ItemStack.EMPTY);
         return slots;
     }
-    public static void compact(ItemStack deck){write(deck,slots(deck).stream().filter(s->!s.isEmpty()).toList());}
+    public static boolean compact(ItemStack deck){
+        var slots=slots(deck);
+        var occupied=slots.stream().filter(s->!s.isEmpty()).toList();
+        if(occupied.size()==slots.size())return false;
+        write(deck,occupied);
+        return true;
+    }
     public static void write(ItemStack deck,List<ItemStack> slots){
         if(slots.size()>MAX_SLOTS||slots.stream().anyMatch(s->!s.isEmpty()&&!card(s))||count(slots)>DeckRules.MAX_CARDS)throw new IllegalArgumentException("Invalid deck contents");
         deck.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(slots));

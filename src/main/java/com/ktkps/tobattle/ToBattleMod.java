@@ -26,6 +26,7 @@ public final class ToBattleMod {
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.ServerContent::stopped);
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,com.ktkps.tobattle.server.WorldBattleConfig.SPEC);
         com.ktkps.tobattle.server.CollectionPersistence.register(modEventBus);
+        com.ktkps.tobattle.server.DeathRetention.register(modEventBus, NeoForge.EVENT_BUS);
         com.ktkps.tobattle.collection.CollectionItems.register(modEventBus);
         com.ktkps.tobattle.booster.BoosterItems.register(modEventBus);
         com.ktkps.tobattle.booster.BoosterCreativeTabs.register(modEventBus);
@@ -62,6 +63,7 @@ public final class ToBattleMod {
         com.ktkps.tobattle.booster.BoosterCarriers.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBoosterRewards::position);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBoosterRewards::joined);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBoosterRewards::dragonRemoved);
         modEventBus.addListener(com.ktkps.tobattle.network.SurrenderStrikeNetwork::register);
         modEventBus.addListener(StandardDatapack::register);
         if (!FMLEnvironment.production) NeoForge.EVENT_BUS.addListener(DevelopmentCommands::register);

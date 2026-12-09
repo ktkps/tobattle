@@ -19,9 +19,7 @@ public final class CollectionItemClient {
         var renderer=new BlockEntityWithoutLevelRenderer(mc.getBlockEntityRenderDispatcher(),mc.getEntityModels()){
             @Override public void renderByItem(ItemStack stack,ItemDisplayContext context,com.mojang.blaze3d.vertex.PoseStack pose,MultiBufferSource buffers,int light,int overlay){
                 if(context==ItemDisplayContext.GUI){InventoryCardThumbnail.render(stack,pose,buffers);return;}
-                pose.pushPose();pose.translate(.5,.5,.5);
-                boolean hidden;try{hidden=com.ktkps.tobattle.client.inspection.WorldInteraction.captureHand(context,pose,stack);}finally{pose.popPose();}
-                if(hidden)return;
+                com.ktkps.tobattle.client.inspection.WorldInteraction.captureHand(context,pose,stack);
                 var pile=CardItems.pile(stack);
                 CollectionItemRenderer.render(pile,CardItems.deck(stack),pose,buffers,light,overlay);
             }

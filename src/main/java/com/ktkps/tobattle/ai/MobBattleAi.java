@@ -15,6 +15,7 @@ public final class MobBattleAi {
         Battle.BotAdvice botAdvice();
         BattleTactics.Position tacticalPosition();
         BattleTactics.Deployment tacticalDeployment(long card);
+        default long presentationReadyTick(){return 0;}
         Ack submit(Request request);
         void motion(SceneProtocol.Command command);
         SceneProtocol.Lease lease(long card,UUID gesture);
@@ -34,7 +35,7 @@ public final class MobBattleAi {
     private final Set<Long> attemptedPlays=new HashSet<>();
     private record Move(long card,UUID id,SceneProtocol.Lease lease,long start,long revision,BoardGeometry.Pose from,BoardGeometry.Pose to) {}
     private record Throw(long card,UUID id,SceneProtocol.Lease lease,long start,int side,int direction) {}
-    private static int actionDelay(){return ThreadLocalRandom.current().nextInt(30,41);}
+    private static int actionDelay(){return ThreadLocalRandom.current().nextInt(40,56);}
     public MobBattleAi(UUID actor,UUID battle,Host host){this(actor,battle,host,BoardTactics.Style.BALANCED);}
     public MobBattleAi(UUID actor,UUID battle,Host host,BoardTactics.Style style){this.actor=actor;this.battle=battle;this.host=host;this.style=Objects.requireNonNull(style);}
     public boolean tick(long tick){
@@ -56,7 +57,7 @@ public final class MobBattleAi {
         if(decision!=null){advanceDecision(view,tick);return true;}
         // Idle polling must not consume the thinking pause before the mob's next decision.
         if(view.choice()==null && (view.stage()!=Battle.Stage.ACTIVE || !actor.equals(view.activePlayer())))return true;
-        if(tick<nextTick)return true;
+        if(tick<Math.max(nextTick,host.presentationReadyTick()))return true;
         nextTick=tick+actionDelay();
         if(view.choice()!=null){
             var choice=view.choice();int count=Math.min(choice.options().size(),Math.max(choice.minimum(),Math.min(1,choice.maximum())));

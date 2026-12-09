@@ -8,16 +8,19 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
 import java.util.*;
 
 /** Event-only reward assignment. No ticking, entity scans, chunk loading or despawn interception. */
 public final class WorldBoosterRewards {
     private static final String CHECKED="tobattle:booster_checked",DENIED="tobattle:booster_spawn_denied";
+    private static final String DRAGON_DEATH_REWARD="tobattle:dragon_death_reward";
     private static final TagKey<EntityType<?>> BOSSES=TagKey.create(Registries.ENTITY_TYPE,ResourceLocation.parse("tobattle:bosses"));
     private WorldBoosterRewards(){}
     public static boolean eligible(MobSpawnType origin,boolean boss){
@@ -26,9 +29,30 @@ public final class WorldBoosterRewards {
     }
     public static void position(MobSpawnEvent.PositionCheck event){if(!eligible(event.getSpawnType(),true))event.getEntity().getPersistentData().putBoolean(DENIED,true);}
     public static void joined(EntityJoinLevelEvent event){
-        if(!(event.getLevel() instanceof ServerLevel level)||!(event.getEntity() instanceof Mob mob)||event.loadedFromDisk()||!WorldBattleConfig.WORLD_BOOSTERS.get())return;
+        if(!(event.getLevel() instanceof ServerLevel level)||!(event.getEntity() instanceof Mob mob)||!WorldBattleConfig.WORLD_BOOSTERS.get())return;
+        if(event.loadedFromDisk()&&!(mob instanceof EnderDragon))return;
+        if(mob.getPersistentData().contains(DRAGON_DEATH_REWARD))return;
         if(mob.getPersistentData().getBoolean(DENIED))return;
         assign(mob,level,mob.getSpawnType(),level.getServer().overworld().getGameTime());
+    }
+    static void award(LivingEntity defeated, String id, boolean lethal) {
+        if (id.isEmpty()) return;
+        if (lethal && defeated instanceof EnderDragon) {
+            // The vanilla dying phase flies to the exit portal before removing the dragon.
+            defeated.getPersistentData().putString(DRAGON_DEATH_REWARD, id);
+        } else {
+            defeated.spawnAtLocation(stack((ServerLevel) defeated.level(), id));
+        }
+    }
+
+    public static void dragonRemoved(EntityLeaveLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof EnderDragon dragon)
+                || dragon.getRemovalReason() != Entity.RemovalReason.KILLED) return;
+        var data = dragon.getPersistentData();
+        String id = data.getString(DRAGON_DEATH_REWARD);
+        if (id.isEmpty()) return;
+        data.remove(DRAGON_DEATH_REWARD);
+        dragon.spawnAtLocation(stack(level, id));
     }
     /** One spawn transaction; time is explicit so long unloaded intervals never require replay. */
     public static void assign(Mob mob,ServerLevel level,MobSpawnType origin,long now){

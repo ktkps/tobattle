@@ -30,6 +30,8 @@ public final class DeckTooltipSessions {
             if(slot.container!=player.getInventory()||!slot.mayPickup(player)||!slot.allowModification(player)||!CardItems.deck(slot.getItem())){return result(player,input,false,ItemStack.EMPTY);}
             var single=CardItems.unwrap(slot.getItem());
             if(single!=slot.getItem()){slot.set(single);if(player.isCreative())menu.setCarried(input.cursor().copy());menu.broadcastChanges();return result(player,input,true,single);}
+            // Slot indices remain stable while a tooltip is open. Normalize stored holes only for a new session.
+            if(CardItems.compact(single))slot.setChanged();
             var session=new Session(player,input);SESSIONS.put(player,session);if(player.isCreative())menu.setCarried(input.cursor().copy());menu.broadcastChanges();return result(player,input,true,session.deck);
         }
         var s=SESSIONS.get(player);

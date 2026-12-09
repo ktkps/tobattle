@@ -4,7 +4,9 @@ import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.CardDefinition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
@@ -16,6 +18,10 @@ import java.util.UUID;
 
 /** Owns disposable visual assets. Only the server's allowlisted face selects an item or entity. */
 public final class BattleCardArt {
+    private static final com.mojang.authlib.GameProfile AUTHORED_PLAYER = new com.mojang.authlib.GameProfile(new UUID(0,0),"Steve");
+    static final PlayerSkin AUTHORED_PLAYER_SKIN = new PlayerSkin(
+            ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png"),
+            null,null,null,PlayerSkin.Model.WIDE,false);
     private record BackgroundKey(CardDefinition.Type type,int variant){}
     private static final Map<BackgroundKey, ResourceLocation> BACKGROUNDS = new LinkedHashMap<>();
     private static final ArtSurface SUBJECT = new ArtSurface(432,600,false);
@@ -55,14 +61,14 @@ public final class BattleCardArt {
         for(var stack:entity.getArmorSlots())token.append('/').append(stack.getItem()).append(':').append(stack.getComponents().hashCode());
         token.append('/').append(entity.getMainHandItem().getItem()).append('/').append(entity.getOffhandItem().getItem());return token.toString();
     }
-    public static void render(GuiGraphics graphics, Battle.Art art, LivingEntity participant,CardDefinition.Type type) {
+    public static void render(GuiGraphics graphics, Battle.Art art,CardDefinition.Type type) {
         prepare();
         var background=background(type,art==null?0:art.seed());
         RoundedArtQuad.draw(graphics,Minecraft.getInstance().getTextureManager().getTexture(background).getId(),
                 0,0,144,200,8,0,0,1,1);
         CardComposition.backdrop(graphics,type);
         if(art!=null){
-            int texture=subjectTexture(graphics,art,participant,false,type);
+            int texture=subjectTexture(graphics,art,false,type);
             try(var state=GuiRenderScope.state(graphics)){
                 com.mojang.blaze3d.systems.RenderSystem.enableBlend();
                 com.mojang.blaze3d.systems.RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
@@ -75,7 +81,7 @@ public final class BattleCardArt {
         return new SubjectKey(art.item(),art.entity(),art.entityVisual(),art.participant(),CardArtStage.itemRotation(art,type,square),type,square,
                 appearance,CardArtStage.select(art,type),CardArtAnimation.hasPortrait(art)?CardArtAnimation.phaseSlot(art):-1,resolution);
     }
-    public static int subjectTexture(GuiGraphics graphics,Battle.Art art,LivingEntity participant,boolean square,CardDefinition.Type type){
+    public static int subjectTexture(GuiGraphics graphics,Battle.Art art,boolean square,CardDefinition.Type type){
         prepare();
         if(art==null)return SUBJECT.render(graphics,144,200,local->{});
         boolean animated=CardArtAnimation.hasPortrait(art);
@@ -101,7 +107,7 @@ public final class BattleCardArt {
         try{
             image.texture=image.surface.render(graphics,144,200,
                     local->{try(var pose=PortraitPose.use(art.entityVisual().armPose())){
-                        subject(local,art,participant,0,0,144,square?144:200,8,type,motionTime);
+                        subject(local,art,0,0,144,square?144:200,8,type,motionTime);
                     }});
             if(animated)image.stamp=frame.stamp();
             if(created){SUBJECTS.put(key,image);subjectBytes+=image.bytes;}
@@ -111,19 +117,19 @@ public final class BattleCardArt {
     }
 
     /** History keeps a square crop around the upper artwork and a separately fitted subject. */
-    public static void thumbnail(GuiGraphics graphics, Battle.Art art, LivingEntity participant, int x, int y, int size, float radius,CardDefinition.Type type) {
+    public static void thumbnail(GuiGraphics graphics, Battle.Art art, int x, int y, int size, float radius,CardDefinition.Type type) {
         if (art == null || size<=0) return;
         prepare();
         if(CardFoilRenderer.applies(art)){
             var light=CardFoilRenderer.light(graphics,x,y,size,size);
-            int subject=subjectTexture(graphics,art,participant,true,type);
+            int subject=subjectTexture(graphics,art,true,type);
             CardFoilRenderer.render(graphics,art,light,type,subject,x,y,size,size,radius,144f/200,0,0,1,1);
             CardFoilRenderer.thumbnailOverlay(graphics,art,light,x,y,size,radius);
         }else{
             var background=background(type,art.seed());
             RoundedArtQuad.draw(graphics,Minecraft.getInstance().getTextureManager().getTexture(background).getId(),
                     x,y,size,size,radius,0,0,1,144f/200);
-            int texture=subjectTexture(graphics,art,participant,true,type);
+            int texture=subjectTexture(graphics,art,true,type);
             try(var state=GuiRenderScope.state(graphics)){
                 com.mojang.blaze3d.systems.RenderSystem.enableBlend();
                 com.mojang.blaze3d.systems.RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
@@ -148,9 +154,9 @@ public final class BattleCardArt {
         }
         return background;
     }
-    private static void subject(GuiGraphics graphics, Battle.Art art, LivingEntity participant,
+    private static void subject(GuiGraphics graphics, Battle.Art art,
                                 int x, int y, int w, int h, float radius,CardDefinition.Type type,double motionTime) {
-        if(participant==null && art.participant()!=null)participant=participant(art.participant());
+        var participant=art.participant()==null?null:participant(art.participant());
         var mc = Minecraft.getInstance();
         boolean portrait = h > w;
         var stage=CardArtStage.select(art,type);
@@ -165,9 +171,11 @@ public final class BattleCardArt {
             var entityKey=new EntityKey(art.entity(),art.entityVisual());
             if (!ENTITIES.containsKey(entityKey) && ENTITIES.size() < 128) {
                 var entityType = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(art.entity())).orElse(null);
-                // Player has no ordinary EntityType factory. Use a detached portrait entity, never the live player.
+                // An authored player model has a fixed skin. Only an explicit participant uses a live skin.
                 var entity = entityType == net.minecraft.world.entity.EntityType.PLAYER
-                        ? new net.minecraft.client.player.RemotePlayer(mc.level, mc.getGameProfile())
+                        ? new RemotePlayer(mc.level,AUTHORED_PLAYER){
+                            @Override public PlayerSkin getSkin(){return AUTHORED_PLAYER_SKIN;}
+                        }
                         : entityType == null ? null : entityType.create(mc.level);
                 if(entity instanceof LivingEntity living) {
                     var visual=art.entityVisual();

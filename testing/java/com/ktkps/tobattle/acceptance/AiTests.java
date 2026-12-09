@@ -28,6 +28,17 @@ final class AiTests {
             var position=tacticalPosition(source,target);var first=BattleTactics.analyze(position,Map.of());equal(first,BattleTactics.analyze(position,Map.of()));
             check(!first.strikes().isEmpty(),"No forward strike");equal(4L,first.strikes().getFirst().target());
         });
+        checks.run("AI tactics: an open lane already hits the opposing hero",()->{
+            var source=tacticalUnit(3,A,CardDefinition.Type.CREATURE,new BoardGeometry.Pose(0,24,0),8,10,true,Set.of());
+            var position=new BattleTactics.Position(A,A,2,List.of(A,B),List.of(
+                    tacticalUnit(1,A,CardDefinition.Type.HERO,new BoardGeometry.Pose(-70,24,0),0,30,false,Set.of()),
+                    tacticalUnit(2,B,CardDefinition.Type.HERO,new BoardGeometry.Pose(70,-24,180),0,7,false,Set.of()),
+                    source),List.of());
+            var result=BattleTactics.analyze(position,Map.of());
+            equal(List.of(new BattleTactics.Strike(3,2)),result.strikes());
+            equal(A,result.winner());
+            equal(null,movement(position,Set.of()));
+        });
         checks.run("AI tactics: can move an enemy to open a lethal hero column and permits staggered overlap",()->{
             var position=new BattleTactics.Position(A,A,2,List.of(A,B),List.of(
                     tacticalUnit(1,A,CardDefinition.Type.HERO,new BoardGeometry.Pose(-70,24,0),0,30,false,Set.of()),
@@ -204,9 +215,15 @@ final class AiTests {
             try(var fixture=new BattleFixture(content,Collections.nCopies(6,"tobattle:basic_energy"),Collections.nCopies(6,"tobattle:basic_energy"),20)){
                 int[] tick={0},last={-1000},count={0};
                 var host=new Host(fixture.battle,A){
+                    @Override public long presentationReadyTick(){return last[0]+95;}
                     @Override public Ack submit(Request request){
-                        check(tick[0]-last[0]>=30,"Bot committed consecutive actions too quickly: "+(tick[0]-last[0]));
+                        check(tick[0]>=presentationReadyTick(),"Bot acted before queued animations finished");
                         last[0]=tick[0];count[0]++;return super.submit(request);
+                    }
+                    @Override public void motion(SceneProtocol.Command command){
+                        if(command.operation()==SceneProtocol.Operation.CLAIM)
+                            check(tick[0]>=presentationReadyTick(),"Bot started dragging before queued animations finished");
+                        super.motion(command);
                     }
                 };
                 var ai=new MobBattleAi(A,fixture.view(A).id(),host);

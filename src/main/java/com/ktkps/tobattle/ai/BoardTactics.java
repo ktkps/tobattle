@@ -57,7 +57,8 @@ public final class BoardTactics {
             else if(value!=null&&baseline!=null){
                 double gain=value.value()-baseline.value();
                 double threshold=style.improvement()*(candidate.unit().type()==CardDefinition.Type.HERO?2:1);
-                boolean improves=value.safety()>baseline.safety()||value.safety()==baseline.safety()&&gain>threshold;
+                boolean opposingHero=candidate.unit().type()==CardDefinition.Type.HERO&&!candidate.unit().controller().equals(position.viewer());
+                boolean improves=value.safety()>baseline.safety()||!opposingHero&&value.safety()==baseline.safety()&&gain>threshold;
                 double rank=gain+variety;
                 if(improves&&(value.safety()>bestSafety||value.safety()==bestSafety&&rank>bestRank)){
                     bestSafety=value.safety();bestRank=rank;best=new Move(candidate.unit().id(),candidate.pose(),gain);

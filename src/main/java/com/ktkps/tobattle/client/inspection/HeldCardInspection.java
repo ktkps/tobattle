@@ -2,7 +2,6 @@ package com.ktkps.tobattle.client.inspection;
 
 import com.ktkps.tobattle.client.booster.BoosterWorldView;
 import com.ktkps.tobattle.client.render.GuiRenderScope;
-import com.ktkps.tobattle.collection.CollectionItems;
 import com.ktkps.tobattle.core.Battle;
 import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.client.Minecraft;
@@ -29,7 +28,7 @@ public final class HeldCardInspection implements WorldInteraction.Session {
     public void update(int x,int y,long now){
         var mc=Minecraft.getInstance();var pile=com.ktkps.tobattle.collection.CardItems.pile(mc.player.getItemInHand(hand));
         if(pile==null||pile.cards().stream().noneMatch(c->c.id().equals(copy)))onClose();
-        inspector.update(x,y,now);
+        inspector.update(now);
     }
     public void world(RenderLevelStageEvent event){
         var mc=Minecraft.getInstance();long now=System.nanoTime();var camera=event.getCamera();var position=camera.getPosition();
@@ -37,7 +36,7 @@ public final class HeldCardInspection implements WorldInteraction.Session {
         if(anchor==null)anchor=position;anchor=anchor.lerp(position,1-java.lang.Math.exp(-dt*22));
         var lag=anchor.subtract(position);if(lag.length()>.08)lag=lag.normalize().scale(.08);
         var root=BoosterWorldView.create(event.getProjectionMatrix(),event.getModelViewMatrix(),camera.rotation(),new Vector3f((float)lag.x,(float)lag.y,(float)lag.z),mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight(),1,1);
-        var source=WorldInteraction.handModel(event.getProjectionMatrix(),hand);if(source==null)return;
+        var source=WorldInteraction.handModel(event,hand);
         try(var state=GuiRenderScope.state(new GuiGraphics(mc,mc.renderBuffers().bufferSource()))){
             mc.gameRenderer.lightTexture().turnOnLightLayer();
             if(mc.level.effects().constantAmbientLight())Lighting.setupNetherLevel();else Lighting.setupLevel();

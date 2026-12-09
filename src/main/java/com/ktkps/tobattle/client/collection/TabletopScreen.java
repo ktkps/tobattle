@@ -3,6 +3,7 @@ package com.ktkps.tobattle.client.collection;
 import com.ktkps.tobattle.collection.*;
 import com.ktkps.tobattle.network.CollectionProtocol;
 import com.ktkps.tobattle.client.cards.CardFanScene;
+import com.ktkps.tobattle.client.inspection.WorldCardInspector;
 import com.ktkps.tobattle.client.render.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -21,10 +22,9 @@ public final class TabletopScreen extends Screen {
     private final WorkspaceZoom zoom=new WorkspaceZoom();
     private int guiWidth,guiHeight;
     private final WorkspaceBackdrop backdrop=new WorkspaceBackdrop();
-    private final CardInspectionRenderer inspector=new CardInspectionRenderer();
     private CardFanScene fan;
-    private UUID fanPile,fanPressed,inspectedCopy;
-    private CollectionProtocol.Display inspected;
+    private UUID fanPile,fanPressed;
+    private WorldCardInspector inspected;
     private boolean fanClosing;
     private long fanStarted,fanClosed,frame;
     private Object fanPublication;
@@ -47,7 +47,7 @@ public final class TabletopScreen extends Screen {
         ui=new WorkspaceScale(windows.scale());
         if(model.update().entityType().isEmpty())windows.show("mobs");else windows.hide("mobs");
     }
-    public void sessionChanged(){input.cancel();input.hidePile(null);fan=null;fanPile=null;inspected=null;inspectedCopy=null;clearMenu();catalogDrag=null;renaming=null;if(model.update().entityType().isEmpty())windows.show("mobs");else windows.hide("mobs");}
+    public void sessionChanged(){input.cancel();input.hidePile(null);fan=null;fanPile=null;inspected=null;clearMenu();catalogDrag=null;renaming=null;if(model.update().entityType().isEmpty())windows.show("mobs");else windows.hide("mobs");}
     void showWindow(String id){windows.show(id);}
     void hideWindow(String id){windows.hide(id);}
     List<String> definitionIds(){return model.update().definitions().keySet().stream().sorted().toList();}
@@ -92,8 +92,7 @@ public final class TabletopScreen extends Screen {
                 boolean entering=backdrop.entering(now);renderWorkspace(g,entering?-10000:(int)Math.floor(ui.local(mx)),entering?-10000:(int)Math.floor(ui.local(my)),partial);
                 try(var nativeUi=GuiRenderScope.pose(g)){g.pose().scale(1/ui.value(),1/ui.value(),1);zoom.render(g,font,ui.value(),com.ktkps.tobattle.client.ClientCardTexts.language(),mx,my);}
             }
-            if(inspected!=null)inspector.render(g,font,inspected.face(),inspected.stats(),inspectedCopy,width,height,
-                    ui.local(mx),ui.local(my),partial);
+            if(inspected!=null)inspected.renderGui(g,width,height,ui.local(mx),ui.local(my),partial,now);
         }
     }
     private void renderWorkspace(GuiGraphics g,int mx,int my,float partial){
@@ -148,7 +147,7 @@ public final class TabletopScreen extends Screen {
         var p=pile(fanPile);float sx=p==null?width*.5f:(float)input.x(p.pose()),sy=p==null?height*.5f:(float)input.y(p.pose());
         g.fill(0,WorkspaceSkin.BAR,width,height,0x44000000);
         Set<UUID> held=input.held().stream().map(CardCollection.Copy::id).collect(java.util.stream.Collectors.toSet());
-        int layer=0;for(var c:fan.drawable())if(!held.contains(c.id())&&!c.id().equals(inspectedCopy)){
+        int layer=0;for(var c:fan.drawable())if(!held.contains(c.id())&&(inspected==null||!c.id().equals(inspected.copy()))){
             var pose=c.pose();float x=sx+(pose.x()-sx)*t,y=sy+(pose.y()-sy)*t,w=72+(pose.width()-72)*t;
             try(var scope=GuiRenderScope.pose(g)){g.pose().translate(x,y,800+layer++*5);g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(pose.angle()*t)).rotateX((float)Math.toRadians(pose.tiltX()*t)).rotateY((float)Math.toRadians(pose.tiltY()*t)));BattleCardRenderer.print(g,font,c.face(),c.stats(),0,0,w,w*200/144,0,0,true,false);}
         }
@@ -194,15 +193,24 @@ public final class TabletopScreen extends Screen {
         UUID destination=fanTarget(x,y)?fanPile:Optional.ofNullable(input.hit(x,y)).map(CardCollection.Pile::id).orElse(null);
         model.send(draggingDeck?CollectionProtocol.Action.CREATE_DECK:CollectionProtocol.Action.CREATE,null,destination,null,input.bound(input.point(x,y)),catalogDrag,fanTarget(x,y)?fan.insertionIndex(x,y,Set.of()):-1);
     }catalogDrag=null;}
-    public void inspectDefinition(String id){var d=model.update().definitions().get(id);if(d==null)return;inspected=d;inspectedCopy=UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
-    private void inspectCopy(UUID id){var copy=model.copy(id);if(copy==null)return;var d=print(copy);inspected=new CollectionProtocol.Display(d.face(),d.stats());inspectedCopy=id;}
+    public void inspectDefinition(String id){
+        var d=display(id);if(d!=null)inspect(UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)),d.face(),d.stats());
+    }
+    private void inspectCopy(UUID id){var copy=model.copy(id);if(copy==null)return;var d=print(copy);inspect(id,d.face(),d.stats());}
+    private void inspect(UUID id,com.ktkps.tobattle.core.Battle.Face face,com.ktkps.tobattle.core.Battle.Stats stats){
+        inspected=new WorldCardInspector(id,face,stats,System.nanoTime());
+    }
     @Override public boolean mouseClicked(double x,double y,int button){
         if(backdrop.entering(System.nanoTime()))return true;
-        if(zoom.contains(x,y))return true;
+        if(inspected==null&&zoom.contains(x,y))return true;
         return clickWorkspace(ui.local(x),ui.local(y),button);
     }
     private boolean clickWorkspace(double x,double y,int button){
-        if(inspected!=null){if(button==1||button==0&&!CardInspectionLayout.card(width,height).contains(x,y)){inspected=null;inspectedCopy=null;}return true;}
+        if(inspected!=null){
+            if(button==0&&inspected.contains(width,height,x,y))inspected.grab(System.nanoTime());
+            else if(button==0||button==1)inspected=null;
+            return true;
+        }
         if(renaming!=null){if(button==0&&at(x,y,renameX()+12,renameY()+78,82,20))cancelRename();else if(button==0&&at(x,y,renameX()+renameWidth()-106,renameY()+78,94,20))commitName();else{boolean focus=at(x,y,renameX()+12,renameY()+44,renameWidth()-24,24);name.setFocused(focus);if(focus)name.mouseClicked(x,y,button);}return true;}
         if(y<WorkspaceSkin.BAR&&button==0&&windows.at(x,y)==null){
             clearMenu();var control=toolbar.hit(x,y);
@@ -216,16 +224,18 @@ public final class TabletopScreen extends Screen {
         }
         if(menuOpen()){menu.click(x,y,button);return true;}
         if(windows.press(x,y,button))return true;if(model.busy())return true;feedback="";
-        if(fan!=null){if(fanClosing)return true;var card=fan.cardAt(x,y);if(card==null){if(fanPile!=null&&input.hit(x,y)!=null){var result=input.press(x,y,button,System.nanoTime());if(result==TabletopInteraction.Press.MENU){contextPile=input.selected();var p=pile(contextPile);contextCopy=p.cards().size()==1?p.cards().getFirst().id():null;openMenu(groups(1),(int)x,(int)y);}return true;}closeFan();return true;}if(button==1){contextPile=fanPile;contextCopy=card.id();openMenu(groups(1),(int)x,(int)y);return true;}if(button==0){if(fanPile==null){inspected=new CollectionProtocol.Display(card.face(),card.stats());inspectedCopy=card.id();return true;}fanPressed=card.id();input.pressCard(fanPile,card.id(),x,y,System.nanoTime());}return true;}
+        if(fan!=null){if(fanClosing)return true;var card=fan.cardAt(x,y);if(card==null){if(fanPile!=null&&input.hit(x,y)!=null){var result=input.press(x,y,button,System.nanoTime());if(result==TabletopInteraction.Press.MENU){contextPile=input.selected();var p=pile(contextPile);contextCopy=p.cards().size()==1?p.cards().getFirst().id():null;openMenu(groups(1),(int)x,(int)y);}return true;}closeFan();return true;}if(button==1){contextPile=fanPile;contextCopy=card.id();openMenu(groups(1),(int)x,(int)y);return true;}if(button==0){if(fanPile==null){inspect(card.id(),card.face(),card.stats());return true;}fanPressed=card.id();input.pressCard(fanPile,card.id(),x,y,System.nanoTime());}return true;}
         var result=input.press(x,y,button,System.nanoTime());if(result==TabletopInteraction.Press.MENU){contextPile=input.selected();var p=pile(contextPile);contextCopy=p.cards().size()==1?p.cards().getFirst().id():null;openMenu(groups(1),(int)x,(int)y);}else if(button==1&&result==TabletopInteraction.Press.NONE){contextPile=contextCopy=null;openMenu(groups(0),(int)x,(int)y);}return true;
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
         x=ui.local(x);y=ui.local(y);
-        if(inspected!=null||renaming!=null)return true;if(windows.move(x,y))return true;input.move(x,y,System.nanoTime());return true;
+        if(inspected!=null){if(button==0)inspected.drag(ui.local(dx),ui.local(dy),height,System.nanoTime());return true;}
+        if(renaming!=null)return true;if(windows.move(x,y))return true;input.move(x,y,System.nanoTime());return true;
     }
     @Override public boolean mouseReleased(double x,double y,int button){
         x=ui.local(x);y=ui.local(y);
-        if(inspected!=null||renaming!=null){windows.cancelPointer();return true;}if(windows.release(x,y,button))return true;
+        if(inspected!=null){if(button==0)inspected.release(System.nanoTime());windows.cancelPointer();return true;}
+        if(renaming!=null){windows.cancelPointer();return true;}if(windows.release(x,y,button))return true;
         if(input.dragging()&&windows.at(x,y)!=null){input.cancel();fanPressed=null;return true;}
         UUID destination=fanTarget(x,y)?fanPile:null;
         int index=destination==null?-1:fan.insertionIndex(x,y,input.held().stream().map(CardCollection.Copy::id).collect(java.util.stream.Collectors.toSet()));
@@ -233,13 +243,13 @@ public final class TabletopScreen extends Screen {
         if(result==TabletopInteraction.Press.OPEN){if(fanPressed!=null)inspectCopy(fanPressed);else{var p=pile(input.selected());if(p!=null){if(p.cards().size()>1)openFan(p.id());else inspectCopy(p.cards().getFirst().id());}}}if(button==0)fanPressed=null;return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double h,double v){
-        if(backdrop.entering(System.nanoTime()))return true;
+        if(inspected!=null||backdrop.entering(System.nanoTime()))return true;
         if(v!=0&&(hasControlDown()||zoom.contains(x,y))){scale(ui.value()+(v>0?.05f:-.05f));return true;}
-        x=ui.local(x);y=ui.local(y);if(inspected!=null||renaming!=null||menuOpen())return true;
+        x=ui.local(x);y=ui.local(y);if(renaming!=null||menuOpen())return true;
         if(windows.scroll(x,y,v))return true;if(fan!=null)fan.browse(v>0?-1:1,System.nanoTime());return true;
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
-        if(key==256){if(inspected!=null){inspected=null;inspectedCopy=null;}else if(renaming!=null)cancelRename();else if(menuOpen())clearMenu();else if(windows.closeOverlay())return true;else if(input.gesturing())input.cancel();else if(windows.closeTop())return true;else if(fan!=null)closeFan();else onClose();return true;}
+        if(key==256){if(inspected!=null)inspected=null;else if(renaming!=null)cancelRename();else if(menuOpen())clearMenu();else if(windows.closeOverlay())return true;else if(input.gesturing())input.cancel();else if(windows.closeTop())return true;else if(fan!=null)closeFan();else onClose();return true;}
         if(inspected!=null)return true;if(renaming!=null){if(key==257||key==335)commitName();else name.keyPressed(key,scan,modifiers);return true;}if(windows.key(key,scan,modifiers)||windows.typing())return true;return super.keyPressed(key,scan,modifiers);
     }
     @Override public boolean charTyped(char c,int modifiers){if(renaming!=null)return name.charTyped(c,modifiers);return windows.character(c,modifiers);}

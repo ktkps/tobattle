@@ -74,7 +74,7 @@ public final class InventoryCardThumbnail extends RenderType {
         RoundedArtQuad.draw(g,mc.getTextureManager().getTexture(background).getId(),0,0,48,64,4,0,0,1,1);
         int color=switch(CardComposition.rarity(key.art)){case RARE->0xFF67AFFF;case MYTHIC->0xFFC17AFF;case LEGENDARY->0xFFFFC45E;default->0xFFD6DFDC;};
         g.fill(4,1,44,3,color);g.fill(1,4,3,60,color);g.fill(45,4,47,60,color);g.fill(4,61,44,63,color);g.flush();
-        int subject=BattleCardArt.subjectTexture(g,key.art,null,true,key.type);
+        int subject=BattleCardArt.subjectTexture(g,key.art,true,key.type);
         try(var state=GuiRenderScope.state(g)){
             RenderSystem.enableBlend();RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RoundedArtQuad.draw(g,subject,4,9,40,40,0,0,1,1,1-144f/200);

@@ -88,7 +88,7 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
             var point=point(mx,my);reveal.update(width,height,(int)point.x,(int)point.y,now);
         }
         if(reveal!=null&&closingAt!=0)reveal.updateCollection(width,height,now);
-        if(inspector!=null){inspector.update(mx,my,now);if(inspector.finished(now))inspector=null;}
+        if(inspector!=null){inspector.update(now);if(inspector.finished(now))inspector=null;}
     }
     public void world(net.neoforged.neoforge.client.event.RenderLevelStageEvent event){
         if(width<=0||height<=0||minecraft.level==null)return;
@@ -117,8 +117,8 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
                 var model=new org.joml.Matrix4f(worldView.pose()).scale(scale()*unit).rotate(wrapperRotation(now));
                 float returnProgress=closingAt==0?0:ease((now-closingAt)/380_000_000f);
                 if(!opened){
-                    var held=com.ktkps.tobattle.client.inspection.WorldInteraction.handModel(event.getProjectionMatrix(),hand);
-                    if(held!=null)model=closingAt!=0?BoosterWorldView.blend(returningFrom==null?model:returningFrom,held,returnProgress):BoosterWorldView.blend(held,model,ease((now-started)/320_000_000f));
+                    var held=com.ktkps.tobattle.client.inspection.WorldInteraction.handModel(event,hand);
+                    model=closingAt!=0?BoosterWorldView.blend(returningFrom==null?model:returningFrom,held,returnProgress):BoosterWorldView.blend(held,model,ease((now-started)/320_000_000f));
                 }
                 lastWrapper=new org.joml.Matrix4f(model);pose.setIdentity();pose.mulPose(model);
                 // Foil reflections use view-space normals; rotate its light directions into that same space.
@@ -140,7 +140,7 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
             com.mojang.blaze3d.systems.RenderSystem.setShaderLights(worldLight0,worldLight1);
             if(reveal!=null){
                 var destination=new net.minecraft.world.item.ItemStack(reveal.scene().cards().size()>1?com.ktkps.tobattle.collection.CollectionItems.DECK.get():com.ktkps.tobattle.collection.CollectionItems.CARD.get());
-                var held=com.ktkps.tobattle.client.inspection.WorldInteraction.handModel(event.getProjectionMatrix(),hand,destination);
+                var held=com.ktkps.tobattle.client.inspection.WorldInteraction.handModel(event,hand,destination);
                 reveal.world(pose,buffers,unit,width,height,lightAt,now,inspector==null?null:inspector.copy(),held,camera.rotation());
                 if(inspector!=null){
                     var card=reveal.scene().cards().stream().filter(c->c.id().equals(inspector.copy())).findFirst().orElseThrow();

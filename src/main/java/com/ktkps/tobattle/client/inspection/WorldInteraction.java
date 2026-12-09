@@ -1,8 +1,13 @@
 package com.ktkps.tobattle.client.inspection;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
+import org.joml.Quaternionfc;
 
 /** One input/camera lifetime for floating booster opening and held-card inspection. */
 public final class WorldInteraction {
@@ -25,17 +30,33 @@ public final class WorldInteraction {
     private static net.minecraft.client.CameraType previousCamera;
     private static double mouseX,mouseY;
     private static boolean held;
-    private record HandPose(org.joml.Matrix4f clip,org.joml.Matrix4f itemTransform){}
+    private static long renderFrame;
+    private record HandPose(Matrix4f clip,Matrix4f itemTransform,ItemStack stack,net.minecraft.client.multiplayer.ClientLevel level,long frame){}
     private static final java.util.Map<ItemDisplayContext,HandPose> handClips=new java.util.EnumMap<>(ItemDisplayContext.class);
-    public static org.joml.Matrix4f handModel(org.joml.Matrix4f projection,net.minecraft.world.InteractionHand hand){
-        return handModel(projection,hand,null);
+    private static HandPose inspectionHand;
+    public static Matrix4f handModel(RenderLevelStageEvent event,InteractionHand hand){
+        return handModel(event,hand,null);
     }
-    public static org.joml.Matrix4f handModel(org.joml.Matrix4f projection,net.minecraft.world.InteractionHand hand,net.minecraft.world.item.ItemStack target){
-        var mc=Minecraft.getInstance();boolean right=mc.player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT;
-        if(hand==net.minecraft.world.InteractionHand.OFF_HAND)right=!right;
-        var context=right?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.FIRST_PERSON_LEFT_HAND;var captured=handClips.get(context);
-        if(captured==null)return null;
-        return target==null?new org.joml.Matrix4f(projection).invert().mul(captured.clip):retargetHand(projection,captured.clip,captured.itemTransform,itemTransform(target,context));
+    public static Matrix4f handModel(RenderLevelStageEvent event,InteractionHand hand,ItemStack target){
+        var mc=Minecraft.getInstance();
+        var context=handContext(hand);
+        var captured=inspectionHand;
+        if(captured!=null&&captured.level==mc.level){
+            var projection=event.getProjectionMatrix();
+            var model=target==null?new Matrix4f(projection).invert().mul(captured.clip)
+                    :retargetHand(projection,captured.clip,captured.itemTransform,itemTransform(target,context));
+            if(model.isFinite())return model;
+        }
+        return handAnchor(event.getModelViewMatrix(),event.getCamera().rotation(),context==ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
+    }
+    private static ItemDisplayContext handContext(InteractionHand hand){
+        boolean right=Minecraft.getInstance().player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT;
+        if(hand==InteractionHand.OFF_HAND)right=!right;
+        return right?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+    }
+    /** Some hand renderers do not emit a first-person item draw. The scene can still enter and exit on that side. */
+    public static Matrix4f handAnchor(Matrix4f view,Quaternionfc camera,boolean right){
+        return new Matrix4f(view).rotate(camera).translate(right?.30f:-.30f,-.30f,-.65f).scale(.35f);
     }
     /** Change only the item model transform; preserve the captured arm pose and hand FOV exactly. */
     public static org.joml.Matrix4f retargetHand(org.joml.Matrix4f projection,org.joml.Matrix4f clip,org.joml.Matrix4f source,org.joml.Matrix4f target){
@@ -57,22 +78,28 @@ public final class WorldInteraction {
         var mc=Minecraft.getInstance();if(mc.player==null||mc.level==null)return;
         stop(false);if(mc.screen!=null)mc.setScreen(null);
         yaw=mc.player.getYRot();pitch=mc.player.getXRot();previousCamera=mc.options.getCameraType();
+        var captured=handClips.get(handContext(session.hand()));
+        if(previousCamera.isFirstPerson()&&captured!=null&&captured.level==mc.level&&renderFrame-captured.frame<=1
+                &&ItemStack.isSameItemSameComponents(captured.stack,mc.player.getItemInHand(session.hand()))){
+            inspectionHand=captured;
+        }
         mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
         active=session;held=false;
         mc.mouseHandler.releaseMouse();mouseX=x();mouseY=y();clearActions();
     }
     public static Session active(){return active;}
-    public static boolean captureHand(ItemDisplayContext context,PoseStack pose,net.minecraft.world.item.ItemStack stack){
-        if(!context.firstPerson())return false;
-        handClips.put(context,new HandPose(new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix()).mul(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(pose.last().pose()),itemTransform(stack,context)));
-        if(active==null)return false;
-        var player=Minecraft.getInstance().player;boolean right=player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT;
-        if(active.hand()==net.minecraft.world.InteractionHand.OFF_HAND)right=!right;
-        return context==(right?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
+    public static void captureHand(ItemDisplayContext context,PoseStack pose,ItemStack stack){
+        var mc=Minecraft.getInstance();
+        if(active!=null||!context.firstPerson()||mc.player==null||mc.level==null)return;
+        var hand=context==handContext(InteractionHand.MAIN_HAND)?InteractionHand.MAIN_HAND:InteractionHand.OFF_HAND;
+        if(!ItemStack.isSameItemSameComponents(stack,mc.player.getItemInHand(hand)))return;
+        var clip=new Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix())
+                .mul(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(pose.last().pose()).translate(.5f,.5f,.5f);
+        if(clip.isFinite())handClips.put(context,new HandPose(clip,itemTransform(stack,context),stack.copy(),mc.level,renderFrame));
     }
     public static void stop(boolean grab){
         if(active==null)return;
-        var mc=Minecraft.getInstance();active.complete();active=null;held=false;
+        var mc=Minecraft.getInstance();active.complete();active=null;inspectionHand=null;held=false;
         if(previousCamera!=null)mc.options.setCameraType(previousCamera);previousCamera=null;
         if(grab&&mc.screen==null&&mc.player!=null&&mc.isWindowActive())mc.mouseHandler.grabMouse();
     }
@@ -84,8 +111,10 @@ public final class WorldInteraction {
     }
     private static void key(net.neoforged.neoforge.client.event.InputEvent.Key event){if(active!=null){if(event.getAction()==org.lwjgl.glfw.GLFW.GLFW_PRESS){if(Minecraft.getInstance().options.keyInventory.matches(event.getKey(),event.getScanCode()))active.onClose();else active.keyPressed(event.getKey(),event.getScanCode(),event.getModifiers());}clearActions();}}
     private static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event){
-        if(active==null)return;var mc=Minecraft.getInstance();
-        if(mc.player==null||mc.level==null||!mc.player.isAlive()){stop(false);return;}
+        var mc=Minecraft.getInstance();
+        if(mc.player==null||mc.level==null){handClips.clear();stop(false);return;}
+        if(active==null)return;
+        if(!mc.player.isAlive()){stop(false);return;}
         clearActions();mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
         if(mc.mouseHandler.isMouseGrabbed())mc.mouseHandler.releaseMouse();
         if(active.finished(System.nanoTime()))stop(true);
@@ -106,8 +135,11 @@ public final class WorldInteraction {
         if(active!=null){event.setCanceled(true);active.mouseScrolled(x(),y(),event.getScrollDeltaX(),event.getScrollDeltaY());}
     }
     private static void camera(net.neoforged.neoforge.client.event.ViewportEvent.ComputeCameraAngles event){if(active!=null){event.setYaw(yaw);event.setPitch(pitch);event.setRoll(0);}}
-    private static void world(net.neoforged.neoforge.client.event.RenderLevelStageEvent event){
-        if(active==null||event.getStage()!=net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
+    private static void world(RenderLevelStageEvent event){
+        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
+        renderFrame++;
+        handClips.values().removeIf(pose->renderFrame-pose.frame>1);
+        if(active==null)return;
         double x=x(),y=y();if(held)active.mouseDragged(x,y,0,x-mouseX,y-mouseY);mouseX=x;mouseY=y;
         active.update((int)x,(int)y,System.nanoTime());active.world(event);
     }

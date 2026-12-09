@@ -61,6 +61,7 @@ public final class BattleSessions {
         final long openingDeadline;
         UUID timedChoice;
         long choiceDeadline;
+        long presentationReadyTick;
         final Battle battle;
         final UUID id;
         final List<UUID> members;
@@ -76,6 +77,10 @@ public final class BattleSessions {
         }
     }
     private BattleSessions() {}
+    public static long presentationReadyTick(net.minecraft.world.entity.Mob actor) {
+        var session = store(actor.getServer()).members.get(actor.getUUID());
+        return session == null ? 0 : session.presentationReadyTick;
+    }
     private static Store store(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Session accessed outside server thread");
         return SERVERS.computeIfAbsent(server, ignored -> new Store());
@@ -236,15 +241,34 @@ public final class BattleSessions {
         if(session.binding!=null&&(session.battle.view(session.members.getFirst()).stage()==Battle.Stage.FINISHED||session.battle.view(session.members.getFirst()).stage()==Battle.Stage.FAULTED))session.binding.finished(session.battle);
         session.scene.refresh(server.getTickCount());
         session.scene.committed(events,server.getTickCount());
+        int presentationTicks = 0;
         for (UUID member : session.members) {
             if (store.members.get(member) != session) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(member);
             if (player == null) continue;
             List<BattleChange> visible = events.stream().filter(event -> event.viewers().contains(member))
                     .map(event -> event.projections().get(member)).toList();
+            presentationTicks = Math.max(presentationTicks, visible.stream().mapToInt(BattleSessions::presentationTicks).sum());
             sendState(player, store, session, member.equals(sender) ? ack : null, visible,
                     ack == null || sender == null ? null : new Origin(ack.request(), sender));
         }
+        if (presentationTicks > 0) {
+            long now = server.getTickCount();
+            session.presentationReadyTick = Math.min(now + 300,
+                    Math.max(now, session.presentationReadyTick) + presentationTicks);
+        }
+    }
+
+    // Budget for a viewer's queued changes before starting another bot gesture.
+    // The animator still owns the exact timing and may group changes in parallel.
+    private static int presentationTicks(BattleChange change) {
+        return switch (change.kind()) {
+            case ACTION_STARTED -> change.action().kind() == BattleChange.ActionKind.ATTACK ? 22 : 0;
+            case CARD_MOVED -> change.card().after() != null && change.card().after().zone() == Battle.Zone.ASH ? 30 : 12;
+            case DAMAGE_APPLIED, HEALTH_RESTORED, CARD_CHANGED, FATIGUE, CARD_CREATED, CARD_REVEALED -> 6;
+            case CARD_UPDATED -> change.cause().equals("ITEM_EQUIPPED") ? 14 : 0;
+            default -> 0;
+        };
     }
     private static void sendState(ServerPlayer player, Store store, Session session, Ack ack, List<BattleChange> facts) {
         if(player==null)return;

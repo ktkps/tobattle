@@ -1,6 +1,8 @@
 package com.ktkps.tobattle.acceptance;
 
 import com.ktkps.tobattle.client.cards.CardFanScene;
+import com.ktkps.tobattle.client.inspection.WorldCardInspector;
+import com.ktkps.tobattle.client.inspection.WorldInteraction;
 import com.ktkps.tobattle.core.BattleContent;
 import static com.ktkps.tobattle.acceptance.Checks.*;
 
@@ -39,6 +41,24 @@ final class BoosterSceneAcceptance {
                 var local=com.ktkps.tobattle.client.inspection.WorldCardInspector.local(inverse,960,540,x,y);
                 check(Math.abs(local.x-84)<.02f&&Math.abs(local.y-76)<.02f,"Inspector hover does not map to the printed card elements");
             }
+        }
+        for(float yaw:new float[]{0,.7f,1.5707963f,3.14f}){
+            var model=WorldCardInspector.guiModel(960,540,new org.joml.Quaternionf().rotateY(yaw));
+            var clip=new org.joml.Matrix4f().setOrtho(0,960,540,0,-4096,4096).mul(model);
+            var inverse=new org.joml.Matrix4f(clip).invert();
+            var point=clip.transformProject(new org.joml.Vector3f(.05f,.1f,0));
+            float x=(point.x+1)*480,y=(1-point.y)*270;
+            check(WorldCardInspector.hit(clip,inverse,960,540,x,y),"Workspace inspector misses the rotating card");
+            if(Math.abs(Math.cos(yaw))>.1){
+                var local=WorldCardInspector.local(inverse,960,540,x,y);
+                check(Math.abs(local.x-84)<.02f&&Math.abs(local.y-76)<.02f,"Workspace inspector tooltip misses the printed card");
+            }
+        }
+        var cameraWithoutHandDraw=new org.joml.Quaternionf().rotateY(.77f).rotateX(-.3f);
+        var neutralView=new org.joml.Matrix4f().rotation(new org.joml.Quaternionf(cameraWithoutHandDraw).conjugate());
+        for(boolean right:new boolean[]{true,false}){
+            var anchor=WorldInteraction.handAnchor(neutralView,cameraWithoutHandDraw,right).getTranslation(new org.joml.Vector3f());
+            check(anchor.isFinite()&&anchor.z<-.05f&&(right?anchor.x>0:anchor.x<0),"Missing hand render cannot place the inspection on the selected side");
         }
         for(float yaw:new float[]{0,.7f,1.57f,3.14f}){
             var camera=new org.joml.Quaternionf().rotateY(yaw).rotateX(-.3f);

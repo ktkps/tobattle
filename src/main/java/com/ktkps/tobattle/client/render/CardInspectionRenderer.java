@@ -15,9 +15,6 @@ public final class CardInspectionRenderer {
     public void render(GuiGraphics g,Font font,Battle.CardView card,String name,int width,int height,double mouseX,double mouseY,float partialTick,java.util.UUID viewer){
         if(card!=null&&card.face()!=null)render(g,font,card.face(),card.visibleStats(),width,height,mouseX,mouseY,partialTick,card.id(),(local,light)->BattleCardRenderer.cardFace(local,font,card,name,viewer,light));
     }
-    public void render(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,java.util.UUID copy,int width,int height,double mouseX,double mouseY,float partialTick){
-        if(face!=null)render(g,font,face,stats,width,height,mouseX,mouseY,partialTick,copy,(local,light)->BattleCardRenderer.face(local,font,face,stats,light));
-    }
     private void render(GuiGraphics g,Font font,Battle.Face face,Battle.Stats stats,int width,int height,double mx,double my,float partial,Object identity,
                                java.util.function.BiConsumer<GuiGraphics,CardFoilRenderer.Light> paint){
         BattleBackdropRenderer.render(g,partial,1);var rect=CardInspectionLayout.card(width,height);

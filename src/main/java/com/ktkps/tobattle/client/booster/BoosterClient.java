@@ -12,9 +12,9 @@ public final class BoosterClient {
         var mc=Minecraft.getInstance();
         var renderer=new BlockEntityWithoutLevelRenderer(mc.getBlockEntityRenderDispatcher(),mc.getEntityModels()){
             @Override public void renderByItem(ItemStack stack,ItemDisplayContext context,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+                com.ktkps.tobattle.client.inspection.WorldInteraction.captureHand(context,pose,stack);
                 pose.pushPose();pose.translate(.5,.5,.5);
                 try{
-                    if(com.ktkps.tobattle.client.inspection.WorldInteraction.captureHand(context,pose,stack))return;
                     BoosterPixelRenderer.render(pose,buffers,false,context==ItemDisplayContext.GUI,()->BoosterModel.render(pose,buffers,light,overlay,0,0,BoosterItems.definition(stack)));
                 }finally{pose.popPose();}
             }

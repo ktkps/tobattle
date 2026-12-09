@@ -22,7 +22,7 @@ public final class WeaponWidgetRenderer {
             socket(g,15,5,card.selected()?0xFFFFCC66:card.candidate()||frame.hovered()==card.id()?0xFFFFFFFF:0xFFD6C6A1);
             socket(g,14,4,0xFF111923);g.flush();
             if(card.shown().face()!=null&&card.flip()>=.5f)
-                BattleCardArt.thumbnail(g,card.shown().face().art(),null,-13,-13,26,4,CardDefinition.Type.ITEM);
+                BattleCardArt.thumbnail(g,card.shown().face().art(),-13,-13,26,4,CardDefinition.Type.ITEM);
             else BattleCardRenderer.backThumbnail(g,-13,-13,26,4);
         }
     }

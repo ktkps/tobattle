@@ -22,6 +22,7 @@ public final class MobBattleAgents {
             public Battle.BotAdvice botAdvice(){return BattleSessions.botAdvice(mob);}
             public com.ktkps.tobattle.core.BattleTactics.Position tacticalPosition(){return BattleSessions.tacticalPosition(mob);}
             public com.ktkps.tobattle.core.BattleTactics.Deployment tacticalDeployment(long card){return BattleSessions.tacticalDeployment(mob,card);}
+            public long presentationReadyTick(){return BattleSessions.presentationReadyTick(mob);}
             public Ack submit(Request request){return BattleSessions.submit(mob,request);}
             public void motion(SceneProtocol.Command command){BattleSessions.motion(mob,command);}
             public SceneProtocol.Lease lease(long card,UUID gesture){return BattleSessions.lease(mob,card,gesture);}

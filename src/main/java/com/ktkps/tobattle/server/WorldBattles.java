@@ -19,6 +19,7 @@ import net.minecraft.world.level.storage.loot.*;
 import net.minecraft.world.level.storage.loot.parameters.*;
 import net.minecraft.world.phys.*;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.event.entity.*;
 import net.neoforged.neoforge.event.entity.living.*;
 import net.neoforged.neoforge.event.entity.player.*;
@@ -212,15 +213,24 @@ public final class WorldBattles {
         }
     }
 
+    private static LivingEntity battleTarget(Entity hit) {
+        Entity target = hit instanceof PartEntity<?> part ? part.getParent() : hit;
+        return target instanceof LivingEntity living ? living : null;
+    }
+
     public static void attack(AttackEntityEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof LivingEntity target && intercept(target, player)) event.setCanceled(true);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            var target = battleTarget(event.getTarget());
+            if (target != null && intercept(target, player)) event.setCanceled(true);
+        }
     }
     public static void incoming(LivingIncomingDamageEvent event) {
         if (!event.getEntity().level().isClientSide && intercept(event.getEntity(), attacker(event.getSource()))) event.setCanceled(true);
     }
     public static void projectile(ProjectileImpactEvent event) {
-        if (!event.getProjectile().level().isClientSide && event.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity target
-                && intercept(target, event.getProjectile().getOwner() instanceof LivingEntity owner ? owner : null)) {
+        if (event.getProjectile().level().isClientSide || !(event.getRayTraceResult() instanceof EntityHitResult hit)) return;
+        var target = battleTarget(hit.getEntity());
+        if (target != null && intercept(target, event.getProjectile().getOwner() instanceof LivingEntity owner ? owner : null)) {
             event.setCanceled(true); event.getProjectile().discard();
         }
     }
@@ -297,7 +307,7 @@ public final class WorldBattles {
         }
         store(server).missingCredit.remove(id);
         results.remove(id); // Remove before callbacks to prevent duplicate application through reentrant events.
-        if(!result.booster().isEmpty())victim.spawnAtLocation(WorldBoosterRewards.stack((ServerLevel)victim.level(),result.booster()));
+        WorldBoosterRewards.award(victim, result.booster(), result.health() <= 0);
         restore(victim); store(server).frozen.remove(id);
         if(victim instanceof ServerPlayer player&&!store(server).matches.containsKey(id))protectAfterBattle(player);
         if (result.surrender()) {

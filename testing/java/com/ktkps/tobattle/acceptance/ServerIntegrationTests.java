@@ -1,16 +1,30 @@
 package com.ktkps.tobattle.acceptance;
 
 import com.ktkps.tobattle.content.*;
+import com.ktkps.tobattle.booster.BoosterCarriers;
+import com.ktkps.tobattle.booster.BoosterItems;
 import com.ktkps.tobattle.collection.*;
 import com.ktkps.tobattle.core.*;
 import com.ktkps.tobattle.network.BattleProtocol.*;
 import com.ktkps.tobattle.server.BattleSessions;
+import com.ktkps.tobattle.server.CollectionPersistence;
+import com.ktkps.tobattle.server.WorldBattleResults;
+import com.ktkps.tobattle.server.WorldBoosterRewards;
 import com.ktkps.tobattle.scripting.LuaEffectRuntime;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.*;
@@ -73,6 +87,61 @@ public final class ServerIntegrationTests {
                 com.ktkps.tobattle.server.WorldBattles.advance(level.getServer(),pending.due()+1);equal((long)drops.size(),level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,cow.getBoundingBox().inflate(3)).stream().filter(e->e.getItem().is(com.ktkps.tobattle.booster.BoosterItems.BOOSTER.get())).count());drops.forEach(net.minecraft.world.entity.Entity::discard);
             }finally{if(BattleSessions.contains(player))BattleSessions.reset(player);cow.discard();com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.get(level.getServer()).commit("minecraft:cow",previous);}
         }helper.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void dragon_card_battle_drops_boss_booster_where_it_dies(GameTestHelper helper){
+        var level=helper.getLevel();
+        var player=player(helper,"DragonWinner");
+        equipPlayerDeck(helper,player);
+        var dragon=EntityType.ENDER_DRAGON.create(level);
+        dragon.moveTo(helper.absolutePos(new BlockPos(1,2,1)),0,0);
+        var previous=equipWorldMob(helper,dragon);
+        try {
+            WorldBoosterRewards.joined(new EntityJoinLevelEvent(dragon,level,true));
+            equal("tobattle:boss",dragon.getData(BoosterCarriers.BOOSTER));
+            check(level.addFreshEntity(dragon),"Dragon did not spawn");
+            dragon.getPhaseManager().setPhase(EnderDragonPhase.HOLDING_PATTERN);
+            var attack=new AttackEntityEvent(player,dragon.head);
+            NeoForge.EVENT_BUS.post(attack);
+            check(attack.isCanceled()&&BattleSessions.contains(dragon),"Dragon head did not start a card battle");
+
+            var arrow=EntityType.ARROW.create(level);
+            arrow.setOwner(player);
+            var impact=new ProjectileImpactEvent(arrow,new EntityHitResult(dragon.head));
+            NeoForge.EVENT_BUS.post(impact);
+            check(impact.isCanceled(),"Projectile reached the dragon during the card battle");
+
+            BattleSessions.disconnected(dragon);
+            var results=WorldBattleResults.get(level.getServer());
+            var queued=results.get(dragon.getUUID());
+            equal("tobattle:boss",queued.booster());
+            // Simulate a lethal card result while preserving the reward chosen by the battle.
+            results.put(dragon.getUUID(),new WorldBattleResults.Pending(queued.battle(),0,queued.opponent(),
+                    queued.surrender(),queued.due(),queued.opponentPlayer(),queued.opponentName(),
+                    queued.opponentType(),queued.opponentDisplayName(),queued.booster(),queued.strikeDamage()));
+            equal(Result.APPLIED,BattleSessions.perform(player,Action.ACKNOWLEDGE_RESULT,0,null).result());
+            equal(EnderDragonPhase.DYING,dragon.getPhaseManager().getCurrentPhase().getPhase());
+            check(level.getEntitiesOfClass(ItemEntity.class,dragon.getBoundingBox().inflate(2),
+                    item->item.getItem().is(BoosterItems.BOOSTER.get())).isEmpty(),"Booster dropped before dragon finished dying");
+
+            // Advance vanilla to the end of the death animation at a different location.
+            dragon.moveTo(helper.absolutePos(new BlockPos(1,8,1)),0,0);
+            dragon.setHealth(0);
+            dragon.dragonDeathTime=199;
+            dragon.tick();
+            check(dragon.isRemoved(),"Dragon did not complete vanilla death");
+            var drops=level.getEntitiesOfClass(ItemEntity.class,dragon.getBoundingBox().inflate(2),
+                    item->item.getItem().is(BoosterItems.BOOSTER.get()));
+            equal(1,drops.size());
+            check(drops.getFirst().position().distanceToSqr(dragon.position())<1,"Booster spawned away from the dragon's death position");
+            equal("tobattle:boss",drops.getFirst().getItem().get(BoosterItems.DEFINITION));
+            drops.forEach(ItemEntity::discard);
+        } finally {
+            if(BattleSessions.contains(player))BattleSessions.reset(player);
+            dragon.discard();
+            CollectionPersistence.MobCollectionsData.get(level.getServer()).commit("minecraft:ender_dragon",previous);
+        }
+        helper.succeed();
     }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
     public static void surrender_strike_reaches_from_distance_without_reopening_battle(GameTestHelper helper) throws Exception {
@@ -992,8 +1061,14 @@ public final class ServerIntegrationTests {
         check(CardItems.slots(deck).get(1).isEmpty(),"Middle hole vanished during the open session");
         nestedClick(player,menu,36,3,0);
         equal(4,CardItems.slots(deck).size());check(menu.getCarried().isEmpty(),"Cannot place into the final empty slot");
-        CardItems.compact(deck);
-        equal(3,CardItems.slots(deck).size());check(CardItems.slots(deck).stream().noneMatch(net.minecraft.world.item.ItemStack::isEmpty),"Reopening retained holes");equal(6,CardItems.count(CardItems.slots(deck)));
+        var occupied=CardItems.slots(deck).stream().filter(s->!s.isEmpty()).map(s->s.copy()).toList();
+        var reopened=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(
+                UUID.randomUUID(),menu.containerId,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY));
+        check(reopened.accepted(),"Deck could not reopen");
+        var compacted=CardItems.slots(reopened.deck());
+        equal(3,compacted.size());equal(6,CardItems.count(compacted));
+        for(int i=0;i<occupied.size();i++)check(net.minecraft.world.item.ItemStack.matches(occupied.get(i),compacted.get(i)),
+                "Reopening retained holes or changed stack order");
         var ops=player.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
         var restored=net.minecraft.world.item.ItemStack.CODEC.parse(ops,net.minecraft.world.item.ItemStack.CODEC.encodeStart(ops,deck).getOrThrow()).getOrThrow();
         equal(inventoryQuantities(List.of(deck)),inventoryQuantities(List.of(restored)));
