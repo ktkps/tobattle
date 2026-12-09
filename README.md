@@ -1,78 +1,26 @@
 # ToBattle
 
-A collectible card game for Minecraft 1.21.1. Build a deck, fight mobs and players in tactical card battles, and collect new cards from boosters.
+ToBattle is a collectible card game built into Minecraft. Open boosters, build a deck from the cards in your inventory, and face mobs and other players in turn-based card battles.
 
 ## Install and play
 
-Use Minecraft Java Edition **1.21.1**, **NeoForge 21.1.228 or later in the 21.1 series**, and **Java 21**. Put the ToBattle JAR in `mods/`. On a dedicated server, install the same mod version on the server and every client.
+ToBattle 0.1.0 requires **Minecraft Java Edition 1.21.1**, **NeoForge 21.1.228 or later in the 21.1 series**, and **Java 21**. Put the ToBattle JAR in your `mods/` folder. For multiplayer, install the same ToBattle version on the server and all clients.
 
-Start with a starter deck from the ToBattle creative inventory if you are trying the mod in a test world. Keep a valid deck in your hotbar and attack an eligible mob equipped for card battles. A valid deck contains 20–100 cards, including exactly one starting hero.
+1. **Open your starter pack.** You receive it once when you join a world with the standard ToBattle datapack active. Use the pack while holding it to get your starter deck.
+2. **Put the deck in your hotbar.** Attack a mob that supports card battles to start a match. A playable deck contains 20–100 cards and includes exactly one starting hero.
+3. **Play and position your cards.** Drag cards from your hand onto the table, equip items, and position creatures to attack or protect your hero.
+4. **Collect more cards.** Win card battles against mobs carrying boosters. Eligible bosses carry the seven-card Boss Trophy Edition. Try the ToBattle Boosters & Sets tab in Creative mode to preview the available packs.
 
-- [Create a datapack with cards, decks, and boosters (Russian)](docs/datapack-authoring.md)
-- [Release notes](CHANGELOG.md)
+The battle interface and standard card texts are available in English and Russian. Read the [0.1.0 changelog](CHANGELOG.md) for release details.
 
-ToBattle's original mod code and assets are **All Rights Reserved**. The [bundled datapack](src/main/datapack/LICENSE.txt) and the [example datapack](examples/first-datapack/LICENSE.txt) are licensed under MIT. The NeoForge project template has its own [license](TEMPLATE_LICENSE.txt).
+## Create a datapack
 
-## Battle rules
+Add custom cards, decks, and boosters through server datapacks. Card effects can use ToBattle's Lua API. Start with the [step-by-step guide in Russian](docs/datapack-authoring.md) and the [working example pack](examples/first-datapack/). Server operators can run `/tobattle validate` after reloading to check the active content, or use `/tobattle admincollection` to browse the catalog and manage mob collections.
 
-Creatures have attack, health and consumable armor. Health does not regenerate automatically.
-Each attacker has one forward ray: the nearest enemy creature or structure blocks it;
-a nearer enemy hero or an empty ray directs the attack at the enemy hero. Allies do not block.
-Ranged is a classification tag with no built-in attack or retaliation effect.
-Creatures retaliate; heroes do not retaliate by default. A hero's attack uses the equipped
-item's attack and spends one durability. Structures remain movable.
+## Build from source
 
-Cards use **schema 4**, Lua author API **4**. Battle network protocol is **56**;
-clients and server must match. Directional stats have been removed.
+With JDK 21, run `./gradlew build` on Linux/macOS or `.\gradlew.bat build` on Windows. The JAR is written to `build/libs/`. Use the `runClient` Gradle task to start a development client. See the [verification guide](testing/README.md) for targeted checks.
 
-Cards move individually and may overlap freely. There are no attack groups or automatic displacement.
-RMB skips only that card's ordinary attacks in the upcoming attack phase. A flattened chevron
-becomes a grey bar for a skipped attack. White/red rim lighting forecasts damage/lethal damage.
-Sequential attacks use two-card edge contact, survivor recovery and delayed death recoil.
+## License
 
-The Standard catalog and its seven decks include
-physical starting heroes, current item/structure types, datapack localization and new armor.
-Both boosters use authored content. A starting hero is part of the deck's total card count
-and starts on the board instead of entering the draw pile.
-
-See [combat migration and rules](docs/scalar-combat-migration.md),
-[card composition](docs/card-visual-design.md), [battle table](docs/battle-table.md),
-[attack targeting](docs/attack-targeting.md), and [verification guide](testing/README.md).
-
-## Player cards
-
-Cards live in the Minecraft inventory: ordinary stacks hold up to four matching cards;
-legendary cards remain single items. Decks contain card stacks and are edited through
-interactive hover slots. A valid hotbar deck is chosen randomly by the server when a world battle starts.
-See [physical card inventory and migration](docs/card-inventory.md).
-
-## Development
-
-~~~powershell
-.\gradlew.bat runClient
-~~~
-
-In a development run, start a test battle with `/tobattle dev start <opponent> tobattle_catalog:starter`.
-Drag cards to play or move them; the wheel scrolls inspection/history and does not rotate cards. RMB retains building demolition and gesture cancellation. Server rules authorize all actions.
-Both players see shared card motion and permitted target previews. Cards remain at their released positions; ending a turn freezes current server positions for combat.
-
-## Verification without a JAR
-
-~~~powershell
-.\gradlew.bat compileJava scalarCombatAcceptance battleSceneAcceptance platformAcceptance cardDesignAcceptance boosterAcceptance
-~~~
-
-The targeted suites use production rules, Lua and public/client-model contracts.
-They do not open the Minecraft client. In-game visual checks and FPS measurements remain necessary.
-In development runs, use `/tobattle_client render_stats` to inspect face-cache and model-capture counters. Server operators can validate active datapacks with `/tobattle validate` in both development and release builds.
-
-The complete build/check pipeline also runs server GameTests, release-content checks and
-JAR isolation verification. Run it when a release artifact is wanted:
-
-~~~powershell
-.\gradlew.bat build
-~~~
-
-No new collectible finish or drop-rate rules are part of this combat cutover.
-
-Booster definitions may include an optional `description` object with localized back-of-pack text (up to 240 characters per language). When omitted, the wrapper uses a localized description for its pack type.
+ToBattle's original mod code and assets are **All Rights Reserved**. The [bundled datapack](src/main/datapack/LICENSE.txt) and [example datapack](examples/first-datapack/LICENSE.txt) are licensed under **MIT**. The NeoForge project template and embedded LuaJ dependency include their own [template license](TEMPLATE_LICENSE.txt) and [LuaJ license notice](src/main/resources/META-INF/LICENSE-LUAJ.txt).
