@@ -13,7 +13,7 @@
     "catalog:amount": 2,
     "tobattle:appearance": {
       "frame": "rare",
-      "item": "minecraft:mace"
+      "item": "minecraft:blaze_rod"
     },
     "tobattle:subtype": "tobattle:weapon",
     "tobattle:collection": {

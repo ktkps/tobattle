@@ -10,19 +10,25 @@
   "durability": 0,
   "departure": "default",
   "programs": {
-    "play": "tobattle_catalog:weapon_buff"
+    "play": "tobattle_catalog:weapon_buff",
+    "play_targets": "tobattle_catalog:targets"
   },
   "listeners": {},
   "data": {
     "tobattle:appearance": {
       "frame": "rare",
-      "item": "minecraft:anvil"
+      "item": "minecraft:grindstone"
     },
     "catalog:attack": 3,
-    "catalog:durability": 3,
+    "catalog:durability": 1,
     "tobattle:collection": {
       "rarity": "rare"
-    }
+    },
+    "catalog:recipient": "selected",
+    "catalog:target_type": "item",
+    "catalog:side": "ally",
+    "catalog:required_tag": "tobattle:weapon",
+    "tobattle:ai_target": "benefit"
   },
   "tags": [],
   "properties": {

@@ -16,6 +16,8 @@ public final class CollectionPersistence {
     private static final DeferredRegister<AttachmentType<?>> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "tobattle");
     public static final Supplier<AttachmentType<Boolean>> STARTER_BOOSTER_GIVEN = TYPES.register("starter_booster_given", () ->
             AttachmentType.builder(() -> false).serialize(com.mojang.serialization.Codec.BOOL).copyOnDeath().build());
+    public static final Supplier<AttachmentType<String>> ADMIN_MOB = TYPES.register("admin_selected_mob", () ->
+            AttachmentType.builder(() -> "").serialize(com.mojang.serialization.Codec.STRING).copyOnDeath().build());
     public static final Supplier<AttachmentType<CardCollection.Snapshot>> PLAYER = TYPES.register("collection", () ->
             AttachmentType.builder(() -> new CardCollection.Snapshot(0, List.of(), null))
                     .serialize(CompoundTag.CODEC.xmap(CollectionStorage::readSnapshot, CollectionStorage::write)).copyOnDeath().build());

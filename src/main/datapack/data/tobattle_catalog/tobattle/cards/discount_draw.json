@@ -16,7 +16,7 @@
   "data": {
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:paper"
+      "item": "minecraft:green_bed"
     },
     "tobattle:collection": {
       "rarity": "common"

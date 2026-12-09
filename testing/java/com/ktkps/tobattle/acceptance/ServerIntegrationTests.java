@@ -20,6 +20,91 @@ import static com.ktkps.tobattle.acceptance.Checks.*;
 @GameTestHolder("tobattle_acceptance")
 @PrefixGameTestTemplate(false)
 public final class ServerIntegrationTests {
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void surrender_peaceful_hit_and_pvp_have_no_booster_reward(GameTestHelper helper) throws Exception {
+        var level=helper.getLevel();var server=level.getServer();var victim=new ServerPlayer(server,level,new GameProfile(UUID.randomUUID(),"PeacefulLoser"),net.minecraft.server.level.ClientInformation.createDefault());victim.connection=testConnection(server,victim);equipPlayerDeck(helper,victim);
+        var spawnProtection=ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");spawnProtection.setAccessible(true);spawnProtection.setInt(victim,0);victim.setHealth(20);
+        var cow=net.minecraft.world.entity.EntityType.COW.create(level);cow.moveTo(helper.absolutePos(new net.minecraft.core.BlockPos(1,2,1)),0,0);level.addFreshEntity(cow);var previous=equipWorldMob(helper,cow);
+        try{
+            check(com.ktkps.tobattle.server.WorldBattles.intercept(victim,cow),"Peaceful battle did not start");BattleSessions.perform(victim,Action.SURRENDER,0,null);BattleSessions.perform(victim,Action.ACKNOWLEDGE_RESULT,0,null);equal(19f,victim.getHealth());check(!BattleSessions.contains(victim),"Peaceful strike started another match");
+        }finally{if(BattleSessions.contains(victim))BattleSessions.reset(victim);cow.discard();com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.get(server).commit("minecraft:cow",previous);}
+        var winner=new ServerPlayer(server,level,new GameProfile(UUID.randomUUID(),"StrikePvpWinner"),net.minecraft.server.level.ClientInformation.createDefault());winner.connection=testConnection(server,winner);equipPlayerDeck(helper,winner);winner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));victim.setHealth(20);boolean pvp=server.isPvpAllowed();server.setPvpAllowed(true);
+        try{
+            check(com.ktkps.tobattle.server.WorldBattles.intercept(victim,winner),"PvP did not start");BattleSessions.perform(victim,Action.SURRENDER,0,null);var results=com.ktkps.tobattle.server.WorldBattleResults.get(server);equal("",results.get(victim.getUUID()).booster());equal("",results.get(winner.getUUID()).booster());
+            BattleSessions.perform(victim,Action.ACKNOWLEDGE_RESULT,0,null);check(victim.getHealth()<20,"PvP surrender dealt no damage");float after=victim.getHealth();com.ktkps.tobattle.server.WorldBattles.advance(server,System.currentTimeMillis()+61000);equal(after,victim.getHealth());check(!BattleSessions.contains(victim)&&!BattleSessions.contains(winner),"PvP strike reopened the match");
+        }finally{if(BattleSessions.contains(victim))BattleSessions.reset(victim);server.setPvpAllowed(pvp);winner.discard();victim.discard();}helper.succeed();
+    }
+
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void booster_territory_clock_is_lazy_and_nonaccumulating(GameTestHelper helper){
+        long seed=com.ktkps.tobattle.booster.BoosterTerritories.seed(123,"minecraft:overworld",17);long previous=-1;
+        for(int i=0;i<1000;i++){long due=com.ktkps.tobattle.booster.BoosterTerritories.deadline(seed,i);if(previous>=0)check(due-previous>=24000&&due-previous<=72000,"Deadline outside 20–60 minute range");equal((long)i-1,com.ktkps.tobattle.booster.BoosterTerritories.availableSlot(seed,due-1));equal((long)i,com.ktkps.tobattle.booster.BoosterTerritories.availableSlot(seed,due));previous=due;}
+        var phases=new HashSet<Long>();for(int i=0;i<1000;i++)phases.add(com.ktkps.tobattle.booster.BoosterTerritories.deadline(com.ktkps.tobattle.booster.BoosterTerritories.seed(123,"minecraft:overworld",i),0));check(phases.size()>950,"Territories synchronize their deadlines");
+        var data=new com.ktkps.tobattle.server.WorldBoosterRewards.Data();long now=com.ktkps.tobattle.booster.BoosterTerritories.deadline(seed,1000000);check(data.claim(17,seed,now),"No right after a long unloaded interval");for(int i=0;i<100000;i++)check(!data.claim(17,seed,now),"Spawn volume manufactured more rights");
+        var restored=com.ktkps.tobattle.server.WorldBoosterRewards.Data.load(data.save(new net.minecraft.nbt.CompoundTag(),helper.getLevel().registryAccess()),helper.getLevel().registryAccess());check(!restored.claim(17,seed,now),"Reload refunded a consumed right");check(restored.claim(17,seed,com.ktkps.tobattle.booster.BoosterTerritories.deadline(seed,1000001)),"Local right did not recover without travel");helper.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void booster_carriers_obey_origin_and_keep_despawn_behavior(GameTestHelper helper){
+        var level=helper.getLevel();long now=100_000_000;
+        for(var origin:List.of(net.minecraft.world.entity.MobSpawnType.SPAWNER,net.minecraft.world.entity.MobSpawnType.TRIAL_SPAWNER,net.minecraft.world.entity.MobSpawnType.BREEDING,net.minecraft.world.entity.MobSpawnType.SPAWN_EGG,net.minecraft.world.entity.MobSpawnType.COMMAND,net.minecraft.world.entity.MobSpawnType.CONVERSION)){
+            check(!com.ktkps.tobattle.server.WorldBoosterRewards.eligible(origin,false)&&!com.ktkps.tobattle.server.WorldBoosterRewards.eligible(origin,true),"Excluded origin allowed rewards: "+origin);
+            var excluded=net.minecraft.world.entity.EntityType.COW.create(level);com.ktkps.tobattle.server.WorldBoosterRewards.assign(excluded,level,origin,now);check(!excluded.hasData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER),"Excluded mob received booster");
+        }
+        var cow=net.minecraft.world.entity.EntityType.COW.create(level);cow.moveTo(helper.absolutePos(new net.minecraft.core.BlockPos(1,2,1)),0,0);boolean persistent=cow.isPersistenceRequired();com.ktkps.tobattle.server.WorldBoosterRewards.assign(cow,level,net.minecraft.world.entity.MobSpawnType.NATURAL,now);
+        equal("tobattle:standard",cow.getData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER));equal(persistent,cow.isPersistenceRequired());check(!cow.isNoAi(),"Carrier changes vanilla AI");
+        var saved=cow.saveWithoutId(new net.minecraft.nbt.CompoundTag());var loaded=net.minecraft.world.entity.EntityType.COW.create(level);loaded.load(saved);equal("tobattle:standard",loaded.getData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER));com.ktkps.tobattle.server.WorldBoosterRewards.joined(new net.neoforged.neoforge.event.entity.EntityJoinLevelEvent(loaded,level,true));
+        var next=net.minecraft.world.entity.EntityType.COW.create(level);next.moveTo(cow.position());com.ktkps.tobattle.server.WorldBoosterRewards.assign(next,level,net.minecraft.world.entity.MobSpawnType.NATURAL,now);check(!next.hasData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER),"Another spawn reused consumed right");
+        cow.discard();var third=net.minecraft.world.entity.EntityType.COW.create(level);third.moveTo(next.position());com.ktkps.tobattle.server.WorldBoosterRewards.assign(third,level,net.minecraft.world.entity.MobSpawnType.NATURAL,now);check(!third.hasData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER),"Despawn refunded right");
+        var spawnerBoss=net.minecraft.world.entity.EntityType.WITHER.create(level);com.ktkps.tobattle.server.WorldBoosterRewards.position(new net.neoforged.neoforge.event.entity.living.MobSpawnEvent.PositionCheck(spawnerBoss,level,net.minecraft.world.entity.MobSpawnType.SPAWNER,null));com.ktkps.tobattle.server.WorldBoosterRewards.joined(new net.neoforged.neoforge.event.entity.EntityJoinLevelEvent(spawnerBoss,level,false));check(!spawnerBoss.hasData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER),"Spawner boss bypassed provenance without finalizeSpawn");
+        var boss=net.minecraft.world.entity.EntityType.WITHER.create(level);com.ktkps.tobattle.server.WorldBoosterRewards.assign(boss,level,null,now);equal("tobattle:boss",boss.getData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER));helper.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void marked_mob_victory_drops_once_and_ordinary_victory_does_not(GameTestHelper helper){
+        var player=player(helper,"CarrierWinner");equipPlayerDeck(helper,player);var level=helper.getLevel();
+        for(boolean marked:List.of(true,false)){
+            var cow=net.minecraft.world.entity.EntityType.COW.create(level);cow.moveTo(helper.absolutePos(new net.minecraft.core.BlockPos(1,2,1)),0,0);level.addFreshEntity(cow);var previous=equipWorldMob(helper,cow);
+            if(marked)cow.setData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER,"tobattle:standard");
+            try{
+                check(com.ktkps.tobattle.server.WorldBattles.intercept(cow,player),"No card battle");BattleSessions.disconnected(cow);
+                var results=com.ktkps.tobattle.server.WorldBattleResults.get(level.getServer());var pending=results.get(cow.getUUID());equal(marked?"tobattle:standard":"",pending.booster());
+                var loaded=com.ktkps.tobattle.server.WorldBattleResults.load(results.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());equal(pending,loaded.get(cow.getUUID()));
+                equal(Result.APPLIED,BattleSessions.perform(player,Action.ACKNOWLEDGE_RESULT,0,null).result());
+                var drops=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,cow.getBoundingBox().inflate(3)).stream().filter(e->e.getItem().is(com.ktkps.tobattle.booster.BoosterItems.BOOSTER.get())).toList();equal(marked?1:0,drops.size());
+                com.ktkps.tobattle.server.WorldBattles.advance(level.getServer(),pending.due()+1);equal((long)drops.size(),level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,cow.getBoundingBox().inflate(3)).stream().filter(e->e.getItem().is(com.ktkps.tobattle.booster.BoosterItems.BOOSTER.get())).count());drops.forEach(net.minecraft.world.entity.Entity::discard);
+            }finally{if(BattleSessions.contains(player))BattleSessions.reset(player);cow.discard();com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.get(level.getServer()).commit("minecraft:cow",previous);}
+        }helper.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void surrender_strike_reaches_from_distance_without_reopening_battle(GameTestHelper helper) throws Exception {
+        var level=helper.getLevel();var player=new ServerPlayer(level.getServer(),level,new GameProfile(UUID.randomUUID(),"StrikeVictim"),net.minecraft.server.level.ClientInformation.createDefault());player.connection=testConnection(level.getServer(),player);var spawnProtection=ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");spawnProtection.setAccessible(true);spawnProtection.setInt(player,0);equipPlayerDeck(helper,player);player.setHealth(20);
+        var skeleton=net.minecraft.world.entity.EntityType.SKELETON.create(level);skeleton.moveTo(helper.absolutePos(new net.minecraft.core.BlockPos(1,2,1)),0,0);level.addFreshEntity(skeleton);var previous=equipWorldMob(helper,skeleton);
+        try{
+            check(com.ktkps.tobattle.server.WorldBattles.intercept(player,skeleton),"No ranged battle");equal(Result.APPLIED,BattleSessions.perform(player,Action.SURRENDER,0,null).result());var pending=com.ktkps.tobattle.server.WorldBattleResults.get(level.getServer()).get(player.getUUID());skeleton.setPos(player.position().add(80,0,0));
+            equal(Result.APPLIED,BattleSessions.perform(player,Action.ACKNOWLEDGE_RESULT,0,null).result());check(player.getHealth()<20,"Ranged strike missed at distance");float health=player.getHealth();check(!BattleSessions.contains(player),"Strike opened a new battle");com.ktkps.tobattle.server.WorldBattles.advance(level.getServer(),pending.due()+1);equal(health,player.getHealth());
+            check(level.getEntitiesOfClass(net.minecraft.world.entity.projectile.Projectile.class,skeleton.getBoundingBox().inflate(3)).isEmpty(),"A real damaging projectile was spawned");
+        }finally{if(BattleSessions.contains(player))BattleSessions.reset(player);skeleton.discard();com.ktkps.tobattle.server.CollectionPersistence.MobCollectionsData.get(level.getServer()).commit("minecraft:skeleton",previous);player.discard();}helper.succeed();
+    }
+
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=100)
+    public static void statistics_observes_commits_and_finishes_once(GameTestHelper helper){
+        var server=helper.getLevel().getServer();var content=com.ktkps.tobattle.server.ServerContent.current(server).collection();var deck=content.decks().values().iterator().next();
+        var first=net.minecraft.world.entity.EntityType.ZOMBIE.create(helper.getLevel());var second=net.minecraft.world.entity.EntityType.SKELETON.create(helper.getLevel());
+        String simple=content.battle().cards().values().stream().filter(d->d.type()==CardDefinition.Type.CREATURE&&d.cost()==0&&d.programs().isEmpty()&&d.listeners().isEmpty()).map(CardDefinition::id).findFirst().orElseThrow();
+        var simpleDeck=Collections.nCopies(19,simple);
+        var battle=new Battle(content.battle(),new LuaEffectRuntime(),new Battle.Participant(first.getUUID(),deck.hero(),simpleDeck),new Battle.Participant(second.getUUID(),deck.hero(),deck.drawCards()),11);
+        com.ktkps.tobattle.server.BattleAnalytics.start(server,battle,first,second);
+        var opening=battle.expireOpening();com.ktkps.tobattle.server.BattleAnalytics.committed(server,battle,opening.events());
+        long playable=battle.availableActions(first.getUUID()).plays().getFirst();var play=battle.play(first.getUUID(),playable,battle.view(first.getUUID()).revision(),new BoardGeometry.Pose(0,0,0));equal(Battle.Status.APPLIED,play.status());
+        com.ktkps.tobattle.server.BattleAnalytics.committed(server,battle,play.events());
+        var transition=battle.surrender(first.getUUID(),battle.view(first.getUUID()).revision());equal(Battle.Status.APPLIED,transition.status());
+        com.ktkps.tobattle.server.BattleAnalytics.committed(server,battle,transition.events());com.ktkps.tobattle.server.BattleAnalytics.committed(server,battle,transition.events());
+        var records=com.ktkps.tobattle.server.BattleAnalytics.Data.get(server).records().stream().filter(r->r.id().equals(battle.audit().id())).toList();equal(1,records.size());var record=records.getFirst();equal("COMPLETE",record.status());equal(second.getUUID(),record.winner());check(record.sides().stream().allMatch(side->!side.opening().isEmpty()),"Kept opening hand was not observed");
+        check(record.sides().stream().filter(side->side.actor().equals(first.getUUID())).findFirst().orElseThrow().played().contains(simple),"Accepted play was not captured");
+        com.ktkps.tobattle.server.BattleAnalytics.abort(server,battle);equal(record,com.ktkps.tobattle.server.BattleAnalytics.Data.get(server).records().stream().filter(r->r.id().equals(record.id())).findFirst().orElseThrow());
+        var saved=com.ktkps.tobattle.server.BattleAnalytics.Data.get(server).save(new net.minecraft.nbt.CompoundTag(),helper.getLevel().registryAccess());
+        var restored=com.ktkps.tobattle.server.BattleAnalytics.Data.load(saved,helper.getLevel().registryAccess());equal(record,restored.records().stream().filter(r->r.id().equals(record.id())).findFirst().orElseThrow());
+        battle.close();helper.succeed();
+    }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=100)
     public static void mob_session_bookkeeping_released_on_close(GameTestHelper helper) throws Exception {
         var server=helper.getLevel().getServer();
@@ -473,9 +558,43 @@ public final class ServerIntegrationTests {
             collectionCommand(player,session,data.workspace(entity).table(),com.ktkps.tobattle.network.CollectionProtocol.Action.EXPORT,deck.id(),null,"");
             check(data.workspace(entity).table().piles().isEmpty(),"Whole deck export did not remove source");
             var exported=CardItems.pile(player.getInventory().getItem(1));equal(deck.cards().size()-1,exported.cards().size());
+            collectionCommand(player,session,data.workspace(entity).table(),com.ktkps.tobattle.network.CollectionProtocol.Action.CREATE_DECK,null,null,deckId);
+            var destination=data.workspace(entity).table().piles().getFirst();var beforeMerge=data.workspace(entity).table();
+            com.ktkps.tobattle.server.CollectionService.submit(player,new com.ktkps.tobattle.network.CollectionProtocol.Command(session.id(),UUID.randomUUID(),beforeMerge.revision(),com.ktkps.tobattle.network.CollectionProtocol.Action.CREATE_DECK,null,destination.id(),null,new BoardGeometry.Pose(0,0,0),deckId,0));
+            var merged=data.workspace(entity).table();equal(1,merged.piles().size());equal(destination.id(),merged.piles().getFirst().id());equal(definition.cards().size()*2,merged.piles().getFirst().cards().size());equal(destination.cards(),merged.piles().getFirst().cards().subList(definition.cards().size(),definition.cards().size()*2));
+            com.ktkps.tobattle.server.CollectionService.submit(player,new com.ktkps.tobattle.network.CollectionProtocol.Command(session.id(),UUID.randomUUID(),merged.revision(),com.ktkps.tobattle.network.CollectionProtocol.Action.CREATE,null,destination.id(),null,new BoardGeometry.Pose(0,0,0),copy.definition(),3));
+            var withCard=data.workspace(entity).table();equal(1,withCard.piles().size());equal(definition.cards().size()*2+1,withCard.piles().getFirst().cards().size());
+            var reordered=new ArrayList<>(withCard.piles().getFirst().cards());var inserted=reordered.remove(3);equal(copy.definition(),inserted.definition());equal(merged.piles().getFirst().cards(),reordered);
+            com.ktkps.tobattle.server.CollectionService.submit(player,new com.ktkps.tobattle.network.CollectionProtocol.Command(session.id(),UUID.randomUUID(),withCard.revision(),com.ktkps.tobattle.network.CollectionProtocol.Action.CREATE_DECK,null,UUID.randomUUID(),null,new BoardGeometry.Pose(0,0,0),deckId,0));equal(withCard,data.workspace(entity).table());
             collectionCommand(player,session,data.workspace(entity).table(),com.ktkps.tobattle.network.CollectionProtocol.Action.SELECT_MOB,null,null,"");
             check(editors.get(player.getUUID()).entity().isEmpty(),"Return to grid did not clear selection");equal(null,editors.owner(entity));
         } finally {editors.release(player.getUUID());data.commit(entity,previous);}
+        helper.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void admin_mob_catalog_and_remembered_selection(GameTestHelper helper) throws Exception {
+        var server=helper.getLevel().getServer();
+        for(var type:List.of(net.minecraft.world.entity.EntityType.ZOMBIE,net.minecraft.world.entity.EntityType.VILLAGER,net.minecraft.world.entity.EntityType.COW))check(com.ktkps.tobattle.server.MobTypeCatalog.contains(server,type),"Mob excluded: "+type);
+        for(var type:List.of(net.minecraft.world.entity.EntityType.TNT,net.minecraft.world.entity.EntityType.EGG,net.minecraft.world.entity.EntityType.ARMOR_STAND,net.minecraft.world.entity.EntityType.ITEM,net.minecraft.world.entity.EntityType.PLAYER))check(!com.ktkps.tobattle.server.MobTypeCatalog.contains(server,type),"Non-mob included: "+type);
+        var player=new net.neoforged.neoforge.common.util.FakePlayer(helper.getLevel(),new GameProfile(UUID.randomUUID(),"RememberedMob")){
+            @Override public boolean hasPermissions(int level){return true;}
+        };
+        var field=com.ktkps.tobattle.server.CollectionService.class.getDeclaredField("EDITORS");field.setAccessible(true);
+        var editors=(com.ktkps.tobattle.server.CollectionEditors)field.get(null);
+        try{
+            com.ktkps.tobattle.server.CollectionService.openAdmin(player,net.minecraft.world.entity.EntityType.VILLAGER);
+            equal("minecraft:villager",editors.get(player.getUUID()).entity());
+            equal("minecraft:villager",player.getData(com.ktkps.tobattle.server.CollectionPersistence.ADMIN_MOB));
+            var saved=player.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            player.setData(com.ktkps.tobattle.server.CollectionPersistence.ADMIN_MOB,"");player.load(saved);
+            equal("minecraft:villager",player.getData(com.ktkps.tobattle.server.CollectionPersistence.ADMIN_MOB));
+            editors.release(player.getUUID());com.ktkps.tobattle.server.CollectionService.openRememberedAdmin(player);
+            equal("minecraft:villager",editors.get(player.getUUID()).entity());
+            var session=editors.get(player.getUUID());com.ktkps.tobattle.server.CollectionService.openAdmin(player,net.minecraft.world.entity.EntityType.TNT);
+            equal(session,editors.get(player.getUUID()));equal("minecraft:villager",player.getData(com.ktkps.tobattle.server.CollectionPersistence.ADMIN_MOB));
+            editors.release(player.getUUID());player.setData(com.ktkps.tobattle.server.CollectionPersistence.ADMIN_MOB,"minecraft:tnt");
+            com.ktkps.tobattle.server.CollectionService.openRememberedAdmin(player);equal("",editors.get(player.getUUID()).entity());
+        }finally{editors.release(player.getUUID());}
         helper.succeed();
     }
     private static void collectionCommand(ServerPlayer player,com.ktkps.tobattle.server.CollectionEditors.Session session,
@@ -795,7 +914,10 @@ public final class ServerIntegrationTests {
             var reused=new Request(play.battle(),play.request(),0,Action.END_TURN,0,null);
             equal("request_id_reused",BattleSessions.submit(first,reused).reason());equal(playedRevision,battle.revision());
             equal("stale_command",BattleSessions.submit(first,new Request(play.battle(),UUID.randomUUID(),0,Action.END_TURN,0,null)).reason());
-            equal(Result.APPLIED,BattleSessions.submit(second,request(battle,second,Action.SURRENDER,0)).result());
+            var surrender=new Request(battle.view(second.getUUID()).id(),UUID.randomUUID(),0,Action.SURRENDER,0,null);
+            var surrendered=BattleSessions.submit(second,surrender);equal(Result.APPLIED,surrendered.result());long stopped=battle.revision();
+            equal(surrendered,BattleSessions.submit(second,surrender));equal(stopped,battle.revision());
+            equal("battle_stopped",BattleSessions.submit(first,request(battle,first,Action.SURRENDER,0)).reason());equal(stopped,battle.revision());
             equal(Result.APPLIED,BattleSessions.submit(first,request(battle,first,Action.ACKNOWLEDGE_RESULT,0)).result());
             equal(false,BattleSessions.contains(first));equal(true,BattleSessions.contains(second));
             equal(Result.APPLIED,BattleSessions.submit(second,request(battle,second,Action.ACKNOWLEDGE_RESULT,0)).result());equal(false,BattleSessions.contains(second));
@@ -911,6 +1033,25 @@ public final class ServerIntegrationTests {
         helper.succeed();
     }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
+    public static void deck_tooltip_swaps_cursor_with_a_full_deck_slot(GameTestHelper helper){
+        var player=player(helper,"DeckCursorSwap");player.getInventory().clearContent();player.containerMenu=player.inventoryMenu;
+        var rules=com.ktkps.tobattle.server.ServerContent.current(player.server).collection().rules();
+        var ids=content(helper).cards().keySet().stream().filter(id->rules.stackLimit(id)==4).sorted().limit(2).toList();equal(2,ids.size());
+        var copies=new ArrayList<CardCollection.Copy>();for(int i=0;i<DeckRules.MAX_CARDS;i++)copies.add(new CardCollection.Copy(UUID.randomUUID(),ids.getFirst()));
+        var deck=CardItems.deck(new CardCollection.Pile(UUID.randomUUID(),copies,"Full deck",new BoardGeometry.Pose(0,0,0)),rules);player.getInventory().setItem(0,deck);
+        var incoming=CardItems.card(new CardCollection.Copy(UUID.randomUUID(),ids.getLast()),rules);incoming.setCount(4);var previous=CardItems.slots(deck).getFirst().copy();player.containerMenu.setCarried(incoming.copy());
+        var token=UUID.randomUUID();var open=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,player.containerMenu.containerId,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY);
+        check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,open).accepted(),"Full deck tooltip did not open");
+        for(int sequence=1;sequence<=2;sequence++){
+            var swap=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,player.containerMenu.containerId,36,sequence,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY,sequence==1?previous:incoming);
+            check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,swap).accepted(),"Cursor swap rejected");
+            var expectedSlot=sequence==1?incoming:previous;var expectedCursor=sequence==1?previous:incoming;
+            check(net.minecraft.world.item.ItemStack.matches(expectedSlot,CardItems.slots(deck).getFirst()),"Slot did not exchange its card stack");check(net.minecraft.world.item.ItemStack.matches(expectedCursor,player.containerMenu.getCarried()),"Cursor did not receive the replaced stack");
+            equal(DeckRules.MAX_CARDS,CardItems.count(CardItems.slots(deck)));check(!CardItems.deck(CardItems.slots(deck).getFirst()),"Swap created a nested deck");
+        }
+        helper.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)
     public static void native_deck_menu_owns_slots_cursor_and_shift_transfers(GameTestHelper helper){
         var player=player(helper,"NativeDeckSlots");player.getInventory().clearContent();
         var rules=com.ktkps.tobattle.server.ServerContent.current(helper.getLevel().getServer()).collection().rules();
@@ -934,13 +1075,13 @@ public final class ServerIntegrationTests {
         var rules=com.ktkps.tobattle.server.ServerContent.current(helper.getLevel().getServer()).collection().rules();
         var deck=CollectionItems.stack(worldDeck(helper).piles().getFirst(),rules);player.getInventory().setItem(0,deck);
         var parent=player.containerMenu;var token=UUID.randomUUID();var before=inventoryQuantities(player.getInventory().items);
-        var open=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,parent.containerId,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY);
+        var open=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,parent.containerId,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY);
         check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,open).accepted(),"Tooltip open denied");
         check(player.containerMenu==parent,"Hover replaced the inventory menu");
-        var pickup=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,parent.containerId,36,1,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY);
+        var pickup=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,parent.containerId,36,1,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY,CardItems.slots(deck).getFirst().copy());
         check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,pickup).accepted(),"Tooltip pickup denied");
         check(!parent.getCarried().isEmpty(),"Pickup cursor was not synchronized with parent");check(CardItems.slots(deck).getFirst().isEmpty(),"Pickup lost its source hole");
-        var put=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,parent.containerId,36,2,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY);
+        var put=new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,parent.containerId,36,2,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY);
         check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,put).accepted(),"Tooltip return denied");
         check(parent.getCarried().isEmpty(),"Return retained cursor items");equal(before,inventoryQuantities(player.getInventory().items));
         check(!com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,put).accepted(),"Duplicate command executed twice");equal(before,inventoryQuantities(player.getInventory().items));
@@ -954,8 +1095,8 @@ public final class ServerIntegrationTests {
         var copies=List.of(new CardCollection.Copy(UUID.randomUUID(),"tobattle:angry_pig"),new CardCollection.Copy(UUID.randomUUID(),"tobattle:archer"),new CardCollection.Copy(UUID.randomUUID(),"tobattle:basic_energy"));
         var deck=CardItems.deck(new CardCollection.Pile(UUID.randomUUID(),copies,"Creative deck",new BoardGeometry.Pose(0,0,0)),rules);player.getInventory().setItem(0,deck);
         var token=UUID.randomUUID();int id=player.containerMenu.containerId;
-        check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY)).accepted(),"Creative tooltip open denied");
-        var first=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,1,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        check(com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY)).accepted(),"Creative tooltip open denied");
+        var first=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,1,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY,CardItems.slots(deck).getFirst().copy()));
         var buffer=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),player.registryAccess());
         try{
             com.ktkps.tobattle.network.CardInventoryNetwork.Snapshot.CODEC.encode(buffer,first);
@@ -965,11 +1106,11 @@ public final class ServerIntegrationTests {
         }finally{buffer.release();}
         check(first.accepted(),"Creative pickup denied");equal(1,first.cursor().getCount());check(player.containerMenu.getCarried().isEmpty(),"Creative cursor exists on both sides");
         check(CardItems.deck(first.deck()),"Two occupied slots should remain a deck");equal(2,CardItems.count(CardItems.slots(first.deck())));
-        var put=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,2,1,0,0,false,first.cursor()));
+        var put=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,2,1,0,0,false,first.cursor(),net.minecraft.world.item.ItemStack.EMPTY));
         check(put.accepted(),"Creative cursor insertion denied");check(put.cursor().isEmpty(),"Insertion retained a cursor copy");equal(3,CardItems.count(CardItems.slots(put.deck())));
-        var again=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,3,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        var again=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,3,1,0,0,false,net.minecraft.world.item.ItemStack.EMPTY,CardItems.slots(deck).getFirst().copy()));
         player.getInventory().setItem(1,again.cursor().copy());
-        var last=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,4,1,1,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        var last=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,id,36,4,1,1,0,false,net.minecraft.world.item.ItemStack.EMPTY,CardItems.slots(deck).get(1).copy()));
         check(last.accepted(),"Pickup before unwrap denied");check(CardItems.card(last.deck()),"One remaining card did not unwrap");equal(1,last.deck().getCount());
         check(player.getInventory().getItem(0).is(CollectionItems.CARD.get()),"Source slot still contains deck wrapper");
         player.getInventory().setItem(2,last.cursor().copy());equal(quantities(copies),inventoryQuantities(player.getInventory().items));check(player.containerMenu.getCarried().isEmpty(),"Creative server retained cursor after handoff");
@@ -1004,20 +1145,21 @@ public final class ServerIntegrationTests {
         var rules=com.ktkps.tobattle.server.ServerContent.current(helper.getLevel().getServer()).collection().rules();
         var deck=CollectionItems.stack(worldDeck(helper).piles().getFirst(),rules);player.getInventory().setItem(0,deck);
         var parent=player.containerMenu;var token=UUID.randomUUID();int menu=parent.containerId;var before=inventoryQuantities(List.of(deck));
-        var open=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        var open=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,0,0,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY));
         check(open.accepted(),"Live session open failed");var identity=CardItems.identity(deck);check(!identity.isEmpty(),"Deck lacks stable identity");
         parent.clicked(36,1,net.minecraft.world.inventory.ClickType.PICKUP,player);var extracted=parent.getCarried().copy();check(!extracted.isEmpty(),"Direct right-click extracted nothing");
-        var refreshed=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,1,3,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        int hole=CardItems.slots(deck).size()-1;
+        var refreshed=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,1,1,hole,0,false,extracted,extracted));
+        check(CardItems.slots(deck).get(hole).isEmpty(),"Stale click modified the slot");
         check(refreshed.accepted(),"Direct edit invalidated existing tooltip token");equal(identity,CardItems.identity(refreshed.deck()));
         equal(CardItems.count(CardItems.slots(deck)),CardItems.count(CardItems.slots(refreshed.deck())));
-        int hole=CardItems.slots(deck).size()-1;
-        var returned=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,2,1,hole,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        var returned=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,2,1,hole,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY));
         check(returned.accepted(),"Rebased slots cannot accept extracted stack");check(parent.getCarried().isEmpty(),"Rebased insertion left a cursor copy");equal(before,inventoryQuantities(player.getInventory().items));
         var replacement=deck.copy();parent.getSlot(36).set(replacement);
-        var copied=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,3,3,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        var copied=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,3,3,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY));
         check(copied.accepted(),"Same identified deck was rejected after vanilla stack replacement");
         parent.getSlot(36).set(CardItems.emptyDeck());
-        var rejected=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,4,3,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY));
+        var rejected=com.ktkps.tobattle.server.DeckTooltipSessions.execute(player,new com.ktkps.tobattle.network.CardInventoryNetwork.Input(token,menu,36,4,3,-1,0,false,net.minecraft.world.item.ItemStack.EMPTY,net.minecraft.world.item.ItemStack.EMPTY));
         check(!rejected.accepted(),"Pinned session retargeted a different deck");helper.succeed();
     }
     @GameTest(template="empty",templateNamespace="tobattle_acceptance",timeoutTicks=200)

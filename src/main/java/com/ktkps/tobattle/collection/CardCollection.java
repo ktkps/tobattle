@@ -26,8 +26,7 @@ public final class CardCollection {
             if (name.length() > 128) throw new IllegalArgumentException("Pile name too long");
         }
     }
-    public record Snapshot(long revision, List<Pile> piles, UUID active, UUID inspected) {
-        public Snapshot(long revision, List<Pile> piles, UUID active) { this(revision, piles, active, null); }
+    public record Snapshot(long revision, List<Pile> piles, UUID active) {
         public Snapshot { piles = List.copyOf(piles); }
     }
     /** A null copy selects the entire source pile. Selections are ordered bottom-to-top. */
@@ -35,7 +34,6 @@ public final class CardCollection {
     private final LinkedHashMap<UUID, Pile> piles = new LinkedHashMap<>();
     private DeckRules rules;
     private UUID active;
-    private UUID inspected;
     private long revision;
 
     public CardCollection(DeckRules rules) { this.rules = Objects.requireNonNull(rules); }
@@ -47,11 +45,11 @@ public final class CardCollection {
             if (result.piles.putIfAbsent(pile.id(), pile) != null) throw new IllegalArgumentException("Duplicate pile");
             for (Copy card : pile.cards()) if (!copies.add(card.id())) throw new IllegalArgumentException("Duplicate card copy");
         }
-        result.revision = snapshot.revision(); result.active = snapshot.active(); result.inspected = snapshot.inspected();
+        result.revision = snapshot.revision(); result.active = snapshot.active();
         result.reconcileActive();
         return result;
     }
-    public Snapshot snapshot() { return new Snapshot(revision, List.copyOf(piles.values()), active, inspected); }
+    public Snapshot snapshot() { return new Snapshot(revision, List.copyOf(piles.values()), active); }
     public DeckRules.Result eligibility(UUID pile) { return rules.validate(require(pile).cards().stream().map(Copy::definition).toList()); }
     public void updateRules(DeckRules rules) {
         this.rules = Objects.requireNonNull(rules); reconcileActive(); revision++;
@@ -65,10 +63,10 @@ public final class CardCollection {
         piles.put(pile.id(), pile); changed();
     }
     public void move(UUID id, Pose pose) {
-        Pile old = require(id); piles.put(id, new Pile(id, old.cards(), old.name(), pose)); if (id.equals(inspected)) inspected = null; changed();
+        Pile old = require(id); piles.put(id, new Pile(id, old.cards(), old.name(), pose)); changed();
     }
     /** One validated cutover for a complete gesture, including right-click pickups and inspector insertion. */
-    public void place(List<Pick> picks, UUID targetId, int index, Pose pose, boolean inspect) {
+    public void place(List<Pick> picks, UUID targetId, int index, Pose pose) {
         Objects.requireNonNull(targetId); Objects.requireNonNull(pose);
         if (picks.isEmpty() || picks.size() > MAX_GESTURE_PICKS) throw new IllegalArgumentException("Invalid gesture selections");
         List<Copy> moving = new ArrayList<>(); Set<UUID> chosen = new HashSet<>(); Set<UUID> sources = new HashSet<>();
@@ -84,7 +82,6 @@ public final class CardCollection {
         List<Copy> destination = new ArrayList<>(target == null ? List.of() : target.cards().stream().filter(c -> !chosen.contains(c.id())).toList());
         if (index < -1 || index > destination.size()) throw new IllegalArgumentException("Invalid insertion index");
         destination.addAll(index == -1 ? destination.size() : index, moving);
-        if (inspect && destination.size() < 2) throw new IllegalArgumentException("Inspector needs a pile");
         String name = target == null ? "" : target.name();
         if (target == null && picks.size() == 1 && picks.getFirst().copy() == null) name = require(picks.getFirst().pile()).name();
         Pile replacement = new Pile(targetId, destination, name, target == null || sources.contains(targetId) ? pose : target.pose());
@@ -95,15 +92,9 @@ public final class CardCollection {
             else next.put(sourceId, new Pile(sourceId, remaining, source.name(), source.pose()));
         }
         next.put(targetId, replacement);
-        // Replacing the inspector returns its former pile to the felt at the supplied departure position.
-        if (inspect && inspected != null && !inspected.equals(targetId) && next.containsKey(inspected)) {
-            Pile old = next.get(inspected); next.put(inspected, new Pile(old.id(), old.cards(), old.name(), pose));
-        }
         UUID nextActive = active;
         if (active != null && !next.containsKey(active) && sources.contains(active)) nextActive = targetId;
         piles.clear(); piles.putAll(next); active = nextActive;
-        if (inspect) inspected = targetId;
-        else if (targetId.equals(inspected)) inspected = null;
         changed();
     }
     /** Changes presentation of one owned copy without replacing its identity or affecting deck limits. */
@@ -123,6 +114,13 @@ public final class CardCollection {
         piles.put(pileId,new Pile(pileId,remaining,pile.name(),pile.pose()));changed();
         return new Pile(UUID.randomUUID(),List.of(copy),"",pile.pose());
     }
+    /** Explicit tidy command; no ownership or deck-rule changes. */
+    public void arrange(){int count=piles.size(),columns=Math.max(1,(int)Math.ceil(Math.sqrt(count*1.6))),index=0;
+        for(var pile:List.copyOf(piles.values())){int row=index/columns,col=index%columns;index++;
+            var pose=new Pose((col-(columns-1)*.5)*22,(row-(Math.ceil(count/(double)columns)-1)*.5)*30,0);
+            piles.put(pile.id(),new Pile(pile.id(),pile.cards(),pile.name(),com.ktkps.tobattle.scene.SceneMotion.bound(pose,com.ktkps.tobattle.scene.SceneMotion.Shape.CARD,DEFAULT_TABLE_BOUNDS)));
+        }changed();
+    }
     public void rename(UUID id, String name) {
         Pile old = require(id); piles.put(id, new Pile(id, old.cards(), name, old.pose())); changed();
     }
@@ -132,12 +130,12 @@ public final class CardCollection {
     }
     public void merge(UUID sourceId, UUID targetId) {
         if (sourceId.equals(targetId)) throw new IllegalArgumentException("Same pile");
-        place(List.of(new Pick(sourceId, null)), targetId, -1, require(targetId).pose(), targetId.equals(inspected));
+        place(List.of(new Pick(sourceId, null)), targetId, -1, require(targetId).pose());
     }
     public void transfer(UUID sourceId, UUID copyId, UUID targetId, Pose splitPose) {
         if (sourceId.equals(targetId)) throw new IllegalArgumentException("Same pile");
         Pile target = piles.get(targetId);
-        place(List.of(new Pick(sourceId, copyId)), targetId, -1, target == null ? splitPose : target.pose(), targetId.equals(inspected));
+        place(List.of(new Pick(sourceId, copyId)), targetId, -1, target == null ? splitPose : target.pose());
     }
     public void reorder(UUID id, List<UUID> order) {
         Pile pile = require(id);
@@ -156,6 +154,5 @@ public final class CardCollection {
     private void changed() { reconcileActive(); revision++; }
     private void reconcileActive() {
         if (active != null && (!piles.containsKey(active) || !eligibility(active).valid())) active = null;
-        if (inspected != null && (!piles.containsKey(inspected) || piles.get(inspected).cards().size() < 2)) inspected = null;
     }
 }

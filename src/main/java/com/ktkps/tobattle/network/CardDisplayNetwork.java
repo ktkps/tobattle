@@ -64,7 +64,7 @@ public final class CardDisplayNetwork {
         }
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        event.registrar("card-display-10").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN).playToClient(Part.TYPE,Part.CODEC,(part,context)->{
+        event.registrar("card-display-11").executesOn(net.neoforged.neoforge.network.registration.HandlerThread.MAIN).playToClient(Part.TYPE,Part.CODEC,(part,context)->{
             try{ASSEMBLY.accept(part,System.currentTimeMillis()).ifPresent(receiver);}
             catch(RuntimeException error){com.mojang.logging.LogUtils.getLogger().warn("Rejected card display catalog; keeping previous definitions",error);}
         });

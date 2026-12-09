@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "name": {
+    "ru_ru": "Трофейное издание",
+    "en_us": "Boss Trophy Edition"
+  },
+  "description": {
+    "ru_ru": "Особый бустер за победу над боссом в карточном бою.",
+    "en_us": "A special booster earned by defeating a boss in a card battle."
+  },
+  "cards": 7,
+  "holographic_chance": 0.08,
+  "cost": 150,
+  "guarantees": [
+    {
+      "rarity": "mythic",
+      "count": 1
+    },
+    {
+      "rarity": "rare",
+      "count": 2
+    }
+  ],
+  "style": {
+    "background": "#4A192B",
+    "accent": "#E8C87C",
+    "pattern": "tobattle:boss"
+  }
+}

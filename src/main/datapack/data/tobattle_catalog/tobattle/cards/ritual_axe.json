@@ -5,7 +5,7 @@
   "name": "@tobattle_catalog.card.ritual_axe.name",
   "description": "@tobattle_catalog.card.ritual_axe.description",
   "cost": 5,
-  "attack": 4,
+  "attack": 3,
   "durability": 2,
   "max_health": 0,
   "departure": "default",

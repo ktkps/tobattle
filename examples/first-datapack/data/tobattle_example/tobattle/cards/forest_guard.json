@@ -1,0 +1,28 @@
+{
+  "schema": 4,
+  "api": 4,
+  "type": "creature",
+  "name": "@tobattle_example.forest_guard.name",
+  "description": "@tobattle_example.forest_guard.description",
+  "cost": 2,
+  "attack": 1,
+  "max_health": 3,
+  "durability": 0,
+  "departure": "default",
+  "programs": {
+    "play": "tobattle_example:gain_armor"
+  },
+  "data": {
+    "tobattle:appearance": {
+      "frame": "common",
+      "entity": "minecraft:wolf"
+    },
+    "tobattle:collection": {
+      "rarity": "common"
+    },
+    "tobattle_example:armor": 2
+  },
+  "tags": [
+    "tobattle:melee"
+  ]
+}

@@ -30,7 +30,6 @@ public final class DevelopmentCommands {
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("tobattle")
                 .then(Commands.literal("dev").requires(source -> source.hasPermission(2))
-                        .then(Commands.literal("validate").executes(DevelopmentCommands::validate))
                         .then(Commands.literal("start").then(Commands.argument("opponent", EntityArgument.player())
                                 .executes(context -> start(context, ResourceLocation.fromNamespaceAndPath("tobattle", "development"),false))
                                 .then(Commands.literal("holographic").executes(context -> start(context,ResourceLocation.fromNamespaceAndPath("tobattle","development"),true)))
@@ -71,18 +70,6 @@ public final class DevelopmentCommands {
                 .mapToObj(index -> new Battle.CardPrint(deck.drawCards().get(index),holographic && (index+offset)%2==0
                         ?finishes.get((index/2+offset*3+1)%finishes.size()).id():CardFinish.STANDARD.id(),31*player.hashCode()+index/2+1)).toList();
         return new Battle.Participant(player,hero,prints,null,name);
-    }
-    private static int validate(CommandContext<CommandSourceStack> context) {
-        var source = context.getSource();
-        try {
-            var content = MinecraftBattleContent.load(source.getServer().getResourceManager());
-            new LuaEffectRuntime().validate(content);
-            var decks = MinecraftBattleDecks.loadAll(source.getServer().getResourceManager(), content);
-            source.sendSuccess(() -> Component.literal("Ресурсы допустимы: cards=" + content.cards().size()
-                    + ", programs=" + content.programs().size() + ", decks=" + decks.size()
-                    + ". Тела эффектов не исполнялись; это не игровая приёмка."), false);
-            return 1;
-        } catch (IOException | RuntimeException failure) { return fail(source, "Ошибка ресурсов: " + failure.getMessage()); }
     }
     private static int state(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource(); Battle.View view = BattleSessions.view(source.getPlayerOrException());

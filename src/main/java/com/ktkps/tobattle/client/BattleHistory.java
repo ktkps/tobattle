@@ -41,6 +41,7 @@ public final class BattleHistory {
         return record;
     }
     public void accept(BattleChange change) {
+        if(change.cause().equals("EQUIPMENT_UPDATED"))return;
         if(change.cause().equals("ITEM_EQUIPPED")||change.cause().equals("ITEM_UNEQUIPPED")){
             if(change.root()>0){equipmentRoots.add(change.root());if(equipmentRoots.size()>128)equipmentRoots.remove(equipmentRoots.iterator().next());}return;
         }
@@ -104,7 +105,7 @@ public final class BattleHistory {
     private static boolean sameStats(Battle.Stats a, Battle.Stats b) {
         return a == null ? b == null : b != null && a.type() == b.type() && a.attack()==b.attack()
                 && a.health() == b.health() && a.maximumHealth() == b.maximumHealth() && a.durability()==b.durability()&&a.maximumDurability()==b.maximumDurability()
-                && a.attackAllowed() == b.attackAllowed() && a.entryAttackAllowed() == b.entryAttackAllowed() && a.targetPriority() == b.targetPriority()
+                && a.armor()==b.armor() && a.targetPriority() == b.targetPriority()
                 && a.level()==b.level() && a.tags().equals(b.tags());
     }
 }

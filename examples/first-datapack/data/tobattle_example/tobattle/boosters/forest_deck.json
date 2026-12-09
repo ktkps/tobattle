@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "cost": 100,
+  "style": {
+    "background": "#243E32",
+    "accent": "#DFD29E",
+    "pattern": "tobattle_example:forest"
+  },
+  "name": {
+    "en_us": "Forest Patrol Deck",
+    "ru_ru": "Колода лесного дозора"
+  },
+  "deck": "tobattle_example:forest_patrol"
+}

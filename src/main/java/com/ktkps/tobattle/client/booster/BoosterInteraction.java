@@ -1,5 +1,7 @@
 package com.ktkps.tobattle.client.booster;
 
+import com.ktkps.tobattle.client.cards.CardFanScene;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -33,7 +35,7 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
         if(reveal!=null){if(inspector!=null)inspector.close(closingAt);reveal.collect(closingAt+(inspector==null?0:220_000_000L));}
         if(!opened&&lastWrapper!=null)returningFrom=new org.joml.Matrix4f(lastWrapper);
     }}
-    public boolean finished(long now){return closingAt!=0&&(reveal!=null?reveal.scene().collected(now):now-closingAt>=380_000_000L);}
+    public boolean finished(long now){return closingAt!=0&&(reveal!=null?reveal.collected(now):now-closingAt>=380_000_000L);}
     public void complete(){
         if(heldDeckIdentity!=null)return;
         var connection=minecraft.getConnection();
@@ -62,10 +64,9 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
         if(closeRequested)onClose();
     }
     private void request(long now){requestedAt=now;requests++;net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.ktkps.tobattle.network.BoosterOpeningNetwork.Commit(token));}
-    private float scale(){return Math.min(width*BoosterOpeningScene.PACK_SCALE,height*BoosterOpeningScene.PACK_SCALE);}
+    private float scale(){return Math.min(width*.82f,height*.82f);}
     private org.joml.Quaternionf wrapperRotation(long now){
-        var scene=reveal==null?null:reveal.scene();
-        return inspection.rotation().slerp(new org.joml.Quaternionf(),scene==null?0:scene.align(now));
+        return inspection.rotation().slerp(new org.joml.Quaternionf(),reveal==null?0:reveal.align(now));
     }
     private org.joml.Vector2f tearScreen(float u){return inspection.tear(u,progress,width,height,scale());}
 
@@ -111,7 +112,7 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
             if(minecraft.level.effects().constantAmbientLight())com.mojang.blaze3d.platform.Lighting.setupNetherLevel();else com.mojang.blaze3d.platform.Lighting.setupLevel();
             var worldLight0=new org.joml.Vector3f(com.mojang.blaze3d.systems.RenderSystem.shaderLightDirections[0]);
             var worldLight1=new org.joml.Vector3f(com.mojang.blaze3d.systems.RenderSystem.shaderLightDirections[1]);
-            if(heldDeckIdentity==null&&(reveal==null||reveal.scene().wrapperVisible(now))){
+            if(heldDeckIdentity==null&&(reveal==null||reveal.wrapperVisible(now))){
                 pose.pushPose();
                 var model=new org.joml.Matrix4f(worldView.pose()).scale(scale()*unit).rotate(wrapperRotation(now));
                 float returnProgress=closingAt==0?0:ease((now-closingAt)/380_000_000f);
@@ -133,12 +134,14 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
                         BoosterTearGuide.render(pose,buffers,guide);
                     }
                 }
-                else BoosterPixelRenderer.render(pose,buffers,true,false,()->{for(boolean rear:new boolean[]{true,false})BoosterModel.renderOpening(pose,buffers,light,OverlayTexture.NO_OVERLAY,progress,reveal.scene().stripFlight(now),2*reveal.scene().wrapperDrop(now),definition,rear);});
+                else BoosterPixelRenderer.render(pose,buffers,true,false,()->{for(boolean rear:new boolean[]{true,false})BoosterModel.renderOpening(pose,buffers,light,OverlayTexture.NO_OVERLAY,progress,reveal.stripFlight(now),2*reveal.wrapperDrop(now),definition,rear);});
                 buffers.endBatch();pose.popPose();
             }
             com.mojang.blaze3d.systems.RenderSystem.setShaderLights(worldLight0,worldLight1);
             if(reveal!=null){
-                reveal.world(pose,buffers,unit,width,height,lightAt,closingAt==0?now:closingAt,inspector==null?null:inspector.copy());
+                var destination=new net.minecraft.world.item.ItemStack(reveal.scene().cards().size()>1?com.ktkps.tobattle.collection.CollectionItems.DECK.get():com.ktkps.tobattle.collection.CollectionItems.CARD.get());
+                var held=com.ktkps.tobattle.client.inspection.WorldInteraction.handModel(event.getProjectionMatrix(),hand,destination);
+                reveal.world(pose,buffers,unit,width,height,lightAt,now,inspector==null?null:inspector.copy(),held,camera.rotation());
                 if(inspector!=null){
                     var card=reveal.scene().cards().stream().filter(c->c.id().equals(inspector.copy())).findFirst().orElseThrow();
                     var source=BoosterReveal.cardModel(worldView.pose(),card,unit,width,height,reveal.scene().depth(card));
@@ -164,9 +167,9 @@ public final class BoosterInteraction implements com.ktkps.tobattle.client.inspe
             if(button==0&&reveal!=null){
                 var point=point(x,y);var card=reveal.scene().cardAt(point.x,point.y);
                 var result=reveal.click(point.x,point.y,now);
-                if(result==BoosterOpeningScene.Click.INSPECT&&card!=null){
+                if(result==CardFanScene.Click.INSPECT&&card!=null){
                     reveal.scene().interactive(false);
-                    inspector=new com.ktkps.tobattle.client.inspection.WorldCardInspector(card.id(),card.received().face(),card.received().stats(),now);
+                    inspector=new com.ktkps.tobattle.client.inspection.WorldCardInspector(card.id(),card.face(),card.stats(),now);
                 }else if(card==null&&reveal.scene().ready(now))onClose();
             }return true;
         }

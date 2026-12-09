@@ -151,20 +151,13 @@ return {
                     end)
                 end, finish)
             end)
-        elseif kind == "break_weapon" then
+        elseif kind == "destroy_items" then
             return api.perform("query_cards", {participant = c.opponent_ref, zones = {"play_area"}, access = "rules"}, function(query)
-                local pool, equipped = {}, nil
+                local targets = {}
                 for _, card in ipairs(query.cards) do
-                    if card.type == "hero" then equipped = card.equipped_item end
-                    if card.type == "item" then pool[#pool + 1] = card.ref end
+                    if card.type == "item" then targets[#targets + 1] = card.ref end
                 end
-                local function destroy(target)
-                    if not target then return finish() end
-                    return api.perform("destroy_group", {targets = {target}, departure = "default"}, finish)
-                end
-                if equipped then return destroy(equipped) end
-                if #pool == 0 then return finish() end
-                return api.perform("random", {choices = pool}, function(result) return destroy(result.selected[1]) end)
+                return api.perform("destroy_group", {targets = targets, departure = "default"}, finish)
             end)
         elseif kind == "attack_draw" then
             return api.perform("attack", {attacker = c.hero}, function(attack)

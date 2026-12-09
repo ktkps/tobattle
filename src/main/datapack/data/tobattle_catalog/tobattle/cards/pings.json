@@ -21,7 +21,7 @@
   "data": {
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:fire_charge"
+      "item": "minecraft:prismarine_crystals"
     },
     "tobattle:collection": {
       "rarity": "common"

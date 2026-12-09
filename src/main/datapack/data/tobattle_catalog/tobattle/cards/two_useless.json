@@ -18,7 +18,7 @@
     "catalog:amount": 2,
     "tobattle:appearance": {
       "frame": "rare",
-      "item": "minecraft:chicken"
+      "item": "minecraft:sniffer_egg"
     },
     "tobattle:collection": {
       "rarity": "rare"

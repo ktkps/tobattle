@@ -5,7 +5,7 @@
   "name": "@tobattle_catalog.card.hoglin.name",
   "description": "@tobattle_catalog.card.hoglin.description",
   "cost": 5,
-  "attack": 5,
+  "attack": 3,
   "durability": 0,
   "max_health": 5,
   "departure": "default",
@@ -22,8 +22,7 @@
       "rarity": "common"
     },
     "catalog:growth": "death",
-    "catalog:attack_growth": 1,
-    "catalog:health_growth": 1
+    "catalog:attack_growth": 2
   },
   "tags": [
     "tobattle:base",

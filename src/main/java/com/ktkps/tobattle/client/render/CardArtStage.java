@@ -25,6 +25,33 @@ public record CardArtStage(Portrait portrait, Item item, Scene scene, boolean co
 
     public record Frame(float x, float y, float scale, float top, float spanX, float spanY) {}
 
+    record CreatureFraming(float focusY, float bottom, float itemSize) {}
+
+    static Frame creatureFrame(Portrait stage, float width, CreatureFraming framing,
+                               float bodyWidth, float bodyHeight, float eyeHeight,
+                               float facing, float rollDegrees, float breath) {
+        // Project the entity footprint instead of reserving extra depth for every creature.
+        float footprint = Math.max(.2f, bodyWidth);
+        double yaw = Math.toRadians(facing), tilt = Math.toRadians(stage.tilt()), roll = Math.toRadians(rollDegrees);
+        float spanX = (float)((Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw))) * footprint);
+        float spanY = (float)(Math.cos(tilt) * bodyHeight + Math.abs(Math.sin(tilt)) * spanX);
+        float rolledX = (float)(Math.cos(roll) * spanX + Math.abs(Math.sin(roll)) * spanY);
+        float rolledY = (float)((Math.cos(roll) * spanY + Math.abs(Math.sin(roll)) * spanX) * breath);
+        float top = 4, bottom = framing.bottom() - 4;
+        float targetHeight = Math.min(bottom - top, framing.itemSize() * 1.15f);
+        float scale = Math.min(width * .86f / rolledX, targetHeight / rolledY);
+        float eyeOffset = (float)((Math.clamp(eyeHeight, 0, bodyHeight) - bodyHeight / 2)
+                * Math.cos(tilt) * Math.cos(roll) * breath);
+        // Allow a small shift around the item line before shrinking a tall silhouette.
+        float focusSlack = 8;
+        float aboveEye = rolledY / 2 - eyeOffset, belowEye = rolledY / 2 + eyeOffset;
+        if (aboveEye > 0) scale = Math.min(scale, (framing.focusY() - top + focusSlack) / aboveEye);
+        if (belowEye > 0) scale = Math.min(scale, (bottom - framing.focusY() + focusSlack) / belowEye);
+        float halfHeight = rolledY * scale / 2;
+        float y = Math.clamp(framing.focusY() + eyeOffset * scale, top + halfHeight, Math.max(top + halfHeight, bottom - halfHeight));
+        return new Frame(width * stage.anchorX(), y, scale, y - halfHeight, rolledX, rolledY);
+    }
+
     private static final Lights STUDIO = new Lights(-.65f, -.85f, 1, .65f, -.15f, .35f);
     public static final Portrait INVENTORY_PORTRAIT = new Portrait(.5f, .5f, .88f, 1, 0, -15, 0, 0, 0, null);
     private static final Scene ORDINARY_SCENE = new Scene(.5f, .32f, .40f, .37f, 0, 0, 0, .56f);

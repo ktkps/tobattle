@@ -44,5 +44,17 @@
   {
     "title": "@tobattle.consume",
     "description": "@tobattle.consume.description"
+  },
+  {
+    "title": "@tobattle.armor",
+    "description": "@tobattle.armor.description"
+  },
+  {
+    "title": "@tobattle_catalog.effect.consume.you",
+    "description": "@tobattle_catalog.effect.consume.description"
+  },
+  {
+    "title": "@tobattle_catalog.effect.purification.verb",
+    "description": "@tobattle_catalog.effect.purification.description"
   }
 ]

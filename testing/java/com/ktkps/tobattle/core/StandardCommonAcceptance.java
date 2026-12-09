@@ -51,12 +51,12 @@ final class StandardCommonAcceptance {
         });
         checks.run("base armor and growth: death grant is one; only creature deaths feed the boar",()->{
             var f=new CardDesignAcceptance(content);var boar=f.card("hoglin",A,Battle.Zone.PLAY_AREA);var armor=f.card("shield_wolf",A,Battle.Zone.PLAY_AREA);
-            f.e.destroy(armor.id);f.e.drain();equal(1,f.e.card(f.e.state.players.get(A).hero).armor);equal(6,boar.attack);equal(6,boar.health);
-            var weapon=f.equipped("training_blade",A);f.e.destroy(weapon.id);f.e.drain();equal(6,boar.attack);equal(6,boar.health);
+            f.e.destroy(armor.id);f.e.drain();equal(1,f.e.card(f.e.state.players.get(A).hero).armor);equal(5,boar.attack);equal(5,boar.health);
+            var weapon=f.equipped("training_blade",A);f.e.destroy(weapon.id);f.e.drain();equal(5,boar.attack);equal(5,boar.health);
         });
         checks.run("base Bob: self and allied ranged weapon gain attack, enemy and melee weapon do not",()->{
             var f=new CardDesignAcceptance(content);var bob=f.card("bob",A,Battle.Zone.PLAY_AREA);var bow=f.card("shooter_weapon",A,Battle.Zone.PLAY_AREA);var sword=f.card("training_blade",A,Battle.Zone.PLAY_AREA);var enemy=f.card("llama",B,Battle.Zone.PLAY_AREA);
-            equal(4,bob.attack);equal(6,bow.attack);equal(3,sword.attack);equal(5,enemy.attack);
+            equal(3,bob.attack);equal(6,bow.attack);equal(3,sword.attack);equal(5,enemy.attack);
             f.e.destroy(bob.id);f.e.drain();equal(4,bow.attack);
         });
         checks.run("base repair: selected enemy item fully repairs, allied structure repairs by three",()->{
@@ -82,7 +82,7 @@ final class StandardCommonAcceptance {
         checks.run("base purification: removes acquired effects and source aura, refuses new modifiers",()->{
             var f=new CardDesignAcceptance(content);var bob=f.card("bob",B,Battle.Zone.PLAY_AREA);
             f.e.modifiers.add(bob.id,bob.id,EffectRuntime.Property.ATTACK,EffectRuntime.Operation.ADD,5,EffectRuntime.Term.permanent(),false);f.e.modifiers.refresh();
-            var spell=f.card("purification",A,Battle.Zone.PLAY_AREA);f.run(spell,"tobattle_catalog:purify",bob.id);equal(2,bob.attack);check(!bob.effectsEnabled&&!bob.modifiersAllowed,"Policy absent");
+            var spell=f.card("purification",A,Battle.Zone.PLAY_AREA);f.run(spell,"tobattle_catalog:purify",bob.id);equal(1,bob.attack);check(!bob.effectsEnabled&&!bob.modifiersAllowed,"Policy absent");
             equal(EffectRuntime.Outcome.SKIPPED,f.e.modifiers.add(spell.id,bob.id,EffectRuntime.Property.ATTACK,EffectRuntime.Operation.ADD,1,EffectRuntime.Term.permanent(),false).outcome());
         });
         checks.run("base rebirth: same identity returns once at one health, keeping attack and maximum",()->{

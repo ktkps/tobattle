@@ -4,6 +4,12 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.IllagerModel;
+import net.minecraft.client.model.IronGolemModel;
+import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -12,15 +18,29 @@ public final class CreaturePortraitRenderer {
     private static final ArtSurface SURFACE=new ArtSurface(576,800);
     private CreaturePortraitRenderer(){}
     public static void clear(){SURFACE.clear();}
+
+    private static boolean humanoid(EntityRenderer<?> renderer) {
+        if (!(renderer instanceof LivingEntityRenderer<?, ?> living)) return false;
+        var model = living.getModel();
+        return model instanceof HumanoidModel || model instanceof VillagerModel
+                || model instanceof IllagerModel || model instanceof IronGolemModel;
+    }
     public static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius){
         render(output,entity,x,y,w,h,radius,.5f,225,CardArtStage.INVENTORY_PORTRAIT,null);
     }
     /** All temporary pose fields are restored even if the native entity renderer throws. */
     public static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius,float centerY,
                               float facing,CardArtStage.Portrait stage,CardArtAnimation.Pose motion){
+        render(output,entity,x,y,w,h,radius,centerY,facing,stage,motion,null);
+    }
+
+    static void render(GuiGraphics output,LivingEntity entity,int x,int y,int w,int h,float radius,float centerY,
+                       float facing,CardArtStage.Portrait stage,CardArtAnimation.Pose motion,CardArtStage.CreatureFraming framing){
         if(entity==null || w<=0 || h<=0)return;
         CardRenderMetrics.model();
         var mc=Minecraft.getInstance();var dispatcher=mc.getEntityRenderDispatcher();
+        var renderer=dispatcher.getRenderer(entity);
+        boolean creatureFraming=framing!=null && !humanoid(renderer);
         float body=entity.yBodyRot,oldBody=entity.yBodyRotO,head=entity.yHeadRot,oldHead=entity.yHeadRotO;
         float oldYaw=entity.yRotO,oldPitch=entity.xRotO,yaw=entity.getYRot(),pitch=entity.getXRot();
         int oldTicks=entity.tickCount;
@@ -43,7 +63,9 @@ public final class CreaturePortraitRenderer {
                         entity.xRotO=stage.headPitch()+motion.nod();entity.setXRot(entity.xRotO);
                     }
                     float bh=Math.max(.2f,entity.getBbHeight());
-                    var frame=CardArtStage.frame(stage,w,h,centerY,entity.getBbWidth(),bh,angle,roll,breath);
+                    var frame=creatureFraming
+                            ? CardArtStage.creatureFrame(stage,w,framing,entity.getBbWidth(),bh,entity.getEyeHeight(),angle,roll,breath)
+                            : CardArtStage.frame(stage,w,h,centerY,entity.getBbWidth(),bh,angle,roll,breath);
                     float scale=frame.scale();
                     double t=Math.toRadians(tilt);
                     float half=frame.spanX()*scale/2;
@@ -52,7 +74,6 @@ public final class CreaturePortraitRenderer {
                     art.pose().mulPose(new org.joml.Quaternionf().rotateZ((float)Math.toRadians(roll)).rotateX((float)t));art.pose().translate(0,-bh*.5f,0);
                     Lighting.setupForEntityInInventory();
                     if(stage.lights()!=null)RenderSystem.setShaderLights(stage.lights().key(),stage.lights().fill());
-                    var renderer=dispatcher.getRenderer(entity);
                     float framePartial=partial;
                     RenderSystem.runAsFancy(() -> renderer.render(entity,angle,framePartial,art.pose(),art.bufferSource(),15728880));
                 });

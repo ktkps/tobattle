@@ -30,7 +30,11 @@ public final class Battle {
             this(id,new CardPrint(hero,CardFinish.STANDARD.id()),deck.stream().map(card -> new CardPrint(card,CardFinish.STANDARD.id())).toList());
         }
     }
-    public record Event(long sequence, BattleChange.Kind kind, Map<UUID, BattleChange> projections, String diagnostic) {
+    public record Observation(long card,UUID owner,UUID controller,String definition,Zone zone,boolean created,UUID actor,String played,boolean playedCreated) {}
+    public record AuditCard(long id,UUID owner,String definition,Zone zone,boolean created) {}
+    public record Audit(UUID id,List<Participant> participants,List<AuditCard> cards,Stage stage,UUID winner,boolean draw,long turn,UUID active,String reason) {}
+    public record Event(long sequence, BattleChange.Kind kind, Map<UUID, BattleChange> projections, String diagnostic,Observation observation) {
+        public Event(long sequence,BattleChange.Kind kind,Map<UUID,BattleChange> projections,String diagnostic){this(sequence,kind,projections,diagnostic,null);}
         public Event { Objects.requireNonNull(kind); projections = Map.copyOf(projections); }
         public Set<UUID> viewers() { return projections.keySet(); }
     }
@@ -58,10 +62,12 @@ public final class Battle {
         public CardView{attacks=attacks==null?List.of():List.copyOf(attacks);}
     }
     /** Allowlisted visual data only. Definition data and executable programs never enter the face. */
-    public record EntityVisual(String profession,Map<String,String> equipment,int yaw) {
+    public record EntityVisual(String profession,Map<String,String> equipment,int yaw,boolean saddled,String pose,String armPose) {
+        public EntityVisual(String profession,Map<String,String> equipment,int yaw){this(profession,equipment,yaw,false,"","");}
         public EntityVisual(String profession,Map<String,String> equipment){this(profession,equipment,225);}
         public static final EntityVisual EMPTY=new EntityVisual("",Map.of());
         public EntityVisual {
+            for(String value:List.of(pose,armPose))if(value.length()>64||!value.isEmpty()&&!value.matches("[a-z][a-z0-9_]*"))throw new IllegalArgumentException("Invalid entity visual pose name");
             if(yaw<0||yaw>360)throw new IllegalArgumentException("Invalid entity visual yaw");
             profession=profession==null?"":profession;
             if(!profession.isEmpty())CardDefinition.requireId(profession);
@@ -73,13 +79,16 @@ public final class Battle {
         }
         static EntityVisual parse(Object raw) {
             if(raw==null)return EMPTY;
-            if(!(raw instanceof Map<?,?> fields)||!Set.of("profession","equipment","yaw").containsAll(fields.keySet()))throw new IllegalArgumentException("Invalid entity visual");
+            if(!(raw instanceof Map<?,?> fields)||!Set.of("profession","equipment","yaw","saddled","pose","arm_pose").containsAll(fields.keySet()))throw new IllegalArgumentException("Invalid entity visual");
+            if(fields.containsKey("saddled")&&!(fields.get("saddled") instanceof Boolean))throw new IllegalArgumentException("Visual saddle must be boolean");
             String profession=fields.get("profession")==null?"":(String)fields.get("profession");var equipment=new java.util.HashMap<String,String>();
             if(fields.get("equipment")!=null) {
                 if(!(fields.get("equipment") instanceof Map<?,?> items))throw new IllegalArgumentException("Invalid visual equipment");
                 items.forEach((slot,item)->equipment.put((String)slot,(String)item));
             }
-            return new EntityVisual(profession,equipment,fields.containsKey("yaw")?(Integer)fields.get("yaw"):225);
+            return new EntityVisual(profession,equipment,fields.containsKey("yaw")?(Integer)fields.get("yaw"):225,
+                    Boolean.TRUE.equals(fields.get("saddled")),fields.containsKey("pose")?(String)fields.get("pose"):"",
+                    fields.containsKey("arm_pose")?(String)fields.get("arm_pose"):"");
         }
     }
     public record Art(String item, String entity, String frame, long seed, String finish, int foilSeed, UUID participant,EntityVisual entityVisual) {
@@ -162,7 +171,11 @@ public final class Battle {
     }
     private final UUID id = UUID.randomUUID();
     private final Thread owner = Thread.currentThread();
+    /** Server-only analytical snapshot; never a network view or an input to game rules. */
+    public Audit audit(){checkThread();return new Audit(id,participants,state.cards.values().stream().map(c->new AuditCard(c.id,c.owner,c.definition.id(),c.zone,c.created)).toList(),state.stage,state.winner,state.draw,state.turn,state.active,endingReason());}
+    public BattleContent contentSnapshot(){checkThread();return content;}
     private final BattleContent content;
+    private final List<Participant> participants;
     private final EffectRuntime effects;
     private BattleState state = new BattleState();
 
@@ -170,6 +183,7 @@ public final class Battle {
         this(content, effects, first, second, UUID.randomUUID().getMostSignificantBits());
     }
     public Battle(BattleContent content, EffectRuntime effects, Participant first, Participant second, long randomSeed) {
+        this.participants=List.of(first,second);
         this.content = Objects.requireNonNull(content); this.effects = Objects.requireNonNull(effects);
         if (first.id.equals(second.id)) throw new IllegalArgumentException("Battle needs two distinct participants");
         state.active = first.id; state.turn = 1; state.randomSeed = state.randomState = randomSeed;

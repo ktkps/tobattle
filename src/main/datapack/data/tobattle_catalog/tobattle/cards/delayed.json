@@ -18,7 +18,7 @@
     "catalog:target_type": "creature",
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:target"
+      "item": "minecraft:chorus_fruit"
     },
     "tobattle:description_values": {
       "value_1": {

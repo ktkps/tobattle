@@ -105,7 +105,7 @@ BoosterWorldView строит одну матрицу физической пл�
 У шейдера обёртки отражение работает в координатах вида: его направления света
 переводятся в ту же систему отдельно, не меняя освещение карточек.
 
-После квитанции действует только BoosterOpeningScene: каждый Card создаётся
+После квитанции действует только CardFanScene: каждый Card создаётся
 один раз из конкретного copy UUID. Карты вылетают из верхней части упаковки,
 расходятся на пружинах и парят рубашками к игроку. Наведение и pinch-переворот
 сохраняются, лицо открывается в середине 0,38-секундного движения.
@@ -207,7 +207,7 @@ The wrapper uses about 100 cells per model unit, independent of camera distance 
 
 ## Shared expanded deck fan
 
-Deck receipts and held-deck right-click inspection use BoosterInteraction/BoosterReveal with the same BoosterOpeningScene. The held mode never tears a wrapper or sends Commit/Finish and validates the held source identity. Held inspection uses a page sound rather than a wrapper tear. While a single-card inspector exists, including its return animation, the background fan accepts no hover, click or browse input. Clicking outside the inspected card returns only that card.
+Deck receipts and held-deck right-click inspection use BoosterInteraction/BoosterReveal with the same CardFanScene. The held mode never tears a wrapper or sends Commit/Finish and validates the held source identity. Held inspection uses a page sound rather than a wrapper tear. While a single-card inspector exists, including its return animation, the background fan accepts no hover, click or browse input. Clicking outside the inspected card returns only that card.
 
 
 ## Continuous deck conveyor
@@ -220,3 +220,7 @@ The authoritative presentation state is the receipt's stable Card list and conti
 Folded cards flatten and settle into small staggered layers behind the accessible fan. Depth follows the actual spring position rather than jumping to the wheel target. Only expanded fan cards accept hover/click input. At collection start the visible stock surfaces join the same card collection motion rather than disappearing. The renderer consumes this projection and uses the normal single-card material for every surface. Acceptance checks cover identity, bounded rendering, preserved faces, stock hit exclusion and geometric depth separation, in addition to conveyor navigation through 200-card decks.
 
 Hover depth is resolved from the rotated card volumes at the actual world projection scale. Overlapping card bounds are separated back to front; the hovered card is placed with its entire back surface ahead of the other visible cards. The scene supplies this resolved depth to rendering, hit ordering and the inspector source transform. Corner-based acceptance checks cover hover entry and cursor tilt at 50/70/110 degree FOV and several viewport sizes.
+
+### Связь веера с рукой — 26 ноября 2026
+
+Возврат после осмотра колоды и сбора открытого бустера использует захваченную матрицу первого лица. Карты сначала собираются в центре, затем тот же физический рендер предмета перемещается к руке с сохранением ориентации, масштаба и FOV. Экранный уход стопки вниз удалён. WorldInteraction хранит трансформацию исходной модели и при переходе от бустера к карте/колоде заменяет только эту часть преобразования; положение руки сохраняется. Осмотр колоды начинается с вылета предмета из руки; ранняя отмена возвращает его из последней показанной позы. Клиентская анимация не меняет серверную выдачу карт или инвентарь.

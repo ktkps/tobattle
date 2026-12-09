@@ -25,6 +25,15 @@ public final class CardBurnRenderer {
         }
         g.flush();
     }
+    /** Destination decorations share the card-local burn edge with paper and lettering. */
+    static void fill(GuiGraphics g,int left,int top,int right,int bottom,int color,long seed,float burn){
+        if(burn>=1)return;
+        if(burn<=0){g.fill(left,top,right,bottom,color);return;}
+        for(int x=left;x<right;x+=2){
+            int edge=(int)Math.floor(BurnTrail.edge(seed,burn,x+1));
+            int clipped=Math.min(bottom,edge);if(clipped>top)g.fill(x,top,Math.min(x+2,right),clipped,color);
+        }
+    }
     static void shadow(GuiGraphics g,int texture,long seed,float progress) {cut(g,texture,seed,progress,true);}
     private static void cut(GuiGraphics g,int texture,long seed,float progress,boolean shadow) {
         if(progress>=1)return;

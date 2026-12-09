@@ -2,288 +2,248 @@ package com.ktkps.tobattle.client.collection;
 
 import com.ktkps.tobattle.collection.*;
 import com.ktkps.tobattle.network.CollectionProtocol;
+import com.ktkps.tobattle.client.cards.CardFanScene;
 import com.ktkps.tobattle.client.render.*;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
 import org.joml.Quaternionf;
 import java.util.*;
+import static com.ktkps.tobattle.client.collection.WorkspaceWindow.*;
 
-/** Legacy felt, layered piles, ribbon and cascade. Ownership and gestures live outside the screen. */
+/** Free table, local inspection and desktop input routing over one confirmed collection. */
 public final class TabletopScreen extends Screen {
-    private record MenuRow(String title, CollectionProtocol.Action action, boolean enabled) {}
     private final ClientCollection model;
     private final TabletopInteraction input;
-    private final com.ktkps.tobattle.client.InspectionGesture<UUID> inspection=new com.ktkps.tobattle.client.InspectionGesture<>();
-    private final CardInspectionRenderer inspectionRenderer=new CardInspectionRenderer();
-    private UUID menuPile, menuCopy, editing;
-    private boolean menuOpen, submenuOpen;
-    private static final List<MenuRow> CREATE_MENU=List.of(
-            new MenuRow("Колоды",CollectionProtocol.Action.CREATE_DECK,true),
-            new MenuRow("Карты",CollectionProtocol.Action.CREATE,true));
-    private int menuWidth=180;
-    private final MobPortraits portraits=new MobPortraits();
-    private CollectionProtocol.Action paletteAction;
-    private com.ktkps.tobattle.core.BoardGeometry.Pose creationPose;
-    private int menuX, menuY, paletteScroll;
-    private List<MenuRow> menu = List.of();
-    private EditBox title, search;
-    private final UUID session;
-    private boolean palette;
-    private long frame;
-    private final StarfieldBackdrop backdrop=new StarfieldBackdrop();
-    public StarfieldBackdrop backdrop(){return backdrop;}
-    private String feedback = "";
-    private UUID expanded;
-    private float expansion;
-    public TabletopScreen(ClientCollection model) { super(Component.literal("Коллекция")); this.model = model; this.session=model.update().session();input = new TabletopInteraction(model); }
-    @Override protected void init() {
-        input.resize(width,height);
-        title = new EditBox(font,0,0,80,18,Component.literal("Название колоды"));title.setMaxLength(128);title.setVisible(false);addRenderableWidget(title);
-        search = new EditBox(font,Math.max(12,width/2-150),42,Math.min(300,width-32),18,Component.literal("Поиск"));search.setMaxLength(128);search.setHint(Component.literal("Имя или ID"));search.setVisible(false);addRenderableWidget(search);
-        search.setResponder(value->paletteScroll=0);
+    private final WorkspaceWindows windows;
+    private final WorkspaceScale ui;
+    private final WorkspaceZoom zoom=new WorkspaceZoom();
+    private int guiWidth,guiHeight;
+    private final WorkspaceBackdrop backdrop=new WorkspaceBackdrop();
+    private final CardInspectionRenderer inspector=new CardInspectionRenderer();
+    private CardFanScene fan;
+    private UUID fanPile,fanPressed,inspectedCopy;
+    private CollectionProtocol.Display inspected;
+    private boolean fanClosing;
+    private long fanStarted,fanClosed,frame;
+    private Object fanPublication;
+    private String catalogDrag;
+    private boolean draggingDeck;
+    private double dragX,dragY;
+    private WorkspaceMenu menu;
+    private WorkspaceToolbar toolbar;
+    private UUID contextPile,contextCopy;
+    private EditBox name;
+    private UUID renaming;
+    private String feedback="";
+    private Object noticePublication;
+    private String notice="",seenFeedback="";
+    private long noticeAt;
+    public TabletopScreen(ClientCollection model){
+        super(text("title"));this.model=model;input=new TabletopInteraction(model);
+        var statistics=new StatisticsWindow(this);
+        windows=new WorkspaceWindows(new CatalogWindow(model,this,false),new CatalogWindow(model,this,true),new MobSelectionWindow(model),statistics,statistics.picker(0),statistics.picker(1),statistics.picker(2),statistics.picker(3),statistics.cardWindow(),statistics.matchupWindow());
+        ui=new WorkspaceScale(windows.scale());
+        if(model.update().entityType().isEmpty())windows.show("mobs");else windows.hide("mobs");
     }
-    private boolean admin() { return model.update().administrator(); }
-    private CardCollection.Pile pile(UUID id) { return input.pile(id); }
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { /* Painted before contents; never call vanilla blur over the felt. */ }
-    private void label(GuiGraphics g,String value,int x,int y,int color) { g.drawString(font,value,x,y,color,false); }
-    private void sound(float pitch) { minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.BOOK_PAGE_TURN,pitch,.5f)); }
-    @Override public void render(GuiGraphics g,int mx,int my,float partial) {
+    public void sessionChanged(){input.cancel();input.hidePile(null);fan=null;fanPile=null;inspected=null;inspectedCopy=null;clearMenu();catalogDrag=null;renaming=null;if(model.update().entityType().isEmpty())windows.show("mobs");else windows.hide("mobs");}
+    void showWindow(String id){windows.show(id);}
+    void hideWindow(String id){windows.hide(id);}
+    List<String> definitionIds(){return model.update().definitions().keySet().stream().sorted().toList();}
+    List<CollectionProtocol.MobType> mobTypes(){return model.update().mobs();}
+    public String cardName(String id){var d=display(id);return d==null?id:com.ktkps.tobattle.client.ClientCardTexts.name(d.face());}
+    public String entityName(String id){if(id.equals("player"))return label("stats.owner.1");var mob=model.update().mobs().stream().filter(m->m.id().equals(id)).findFirst().orElse(null);return mob==null?id:Component.translatable(mob.translationKey()).getString();}
+    public void inspectComposition(String hero,Map<String,Integer> deck){
+        var prints=new ArrayList<CardFanScene.Print>();var definitions=new ArrayList<String>();definitions.add(hero);new TreeMap<>(deck).forEach((id,count)->{for(int i=0;i<count;i++)definitions.add(id);});
+        for(int i=0;i<definitions.size();i++){var d=display(definitions.get(i));if(d!=null)prints.add(new CardFanScene.Print(UUID.nameUUIDFromBytes((definitions.toString()+"/"+i).getBytes(java.nio.charset.StandardCharsets.UTF_8)),d.face(),d.stats()));}
+        if(prints.isEmpty()){feedback="stats.no_data";return;}fan=new CardFanScene(prints,true,System.nanoTime());fanPile=null;input.hidePile(null);fanStarted=System.nanoTime();fanClosing=false;fanPublication=model.update();
+    }
+    public CollectionProtocol.Display display(String id){return model.update().definitions().get(id);}
+    @Override protected void init(){
+        guiWidth=width;guiHeight=height;ui.resize(guiWidth,guiHeight);zoom.resize(guiWidth,guiHeight);layoutWorkspace();
+        String entered=name==null?"":name.getValue();name=new EditBox(font,width/2-90,height/2-9,180,18,text("rename"));name.setMaxLength(128);name.setBordered(false);name.setTextColor(WorkspaceSkin.INK);if(renaming!=null){name.setValue(entered);name.setFocused(true);}
+    }
+    private void layoutWorkspace(){
+        width=ui.width();height=ui.height();input.resize(width,height);windows.resize(width,height);
+        if(menu==null)menu=new WorkspaceMenu(font);else menu.close();if(toolbar==null)toolbar=new WorkspaceToolbar(font);toolbar.resize(width);
+    }
+    private void scale(float value){
+        float before=ui.value();ui.value(value);if(before==ui.value())return;
+        if(input.gesturing()&&!input.awaiting())input.cancel();windows.cancelPointer();catalogDrag=null;
+        windows.scale(ui.value());layoutWorkspace();
+    }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
+    private CardCollection.Pile pile(UUID id){return input.pile(id);}
+    private CardFanScene.Print print(CardCollection.Copy copy){var d=model.update().definitions().get(copy.definition());return new CardFanScene.Print(copy.id(),d.face().withFinish(copy.finish(),copy.foilSeed()),d.stats());}
+    private void openFan(UUID id){var p=pile(id);if(p==null||p.cards().isEmpty())return;fanPile=id;input.hidePile(id);fanPublication=model.update();fan=new CardFanScene(p.cards().stream().map(this::print).toList(),true,System.nanoTime());fanStarted=System.nanoTime();fanClosing=false;}
+    private void closeFan(){if(fan==null||fanClosing)return;fanClosing=true;fanClosed=System.nanoTime();input.cancel();}
+    private void syncFan(){
+        if(fan==null||fanPile==null)return;var p=pile(fanPile);if(p==null){fan=null;fanPile=null;input.hidePile(null);return;}
+        if(fanPublication!=model.update()){fan.reconcile(p.cards().stream().map(this::print).toList());fanPublication=model.update();}
+    }
+    private boolean obscured(double x,double y){return menuOpen()||windows.at(x,y)!=null||inspected!=null||renaming!=null;}
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(model.update()==null)return;
-        try(var cardPass=CardRenderPass.begin(g)){
-            long now=System.nanoTime();double dt=frame==0?0:Math.min(.1,(now-frame)/1e9);frame=now;
-            if(backdrop.entering(now)){mx=-10000;my=-10000;}
-            model.tick(dt);
-            if(!inspection.active())input.tick(now,mx,my);else input.tick(now);
-            var candidate=input.hovered(mx,my);
-            inspection.update(!menuOpen&&editing==null&&!palette,this::readableInspection);
-            backdrop.render(g,width,height,now);
-            if(backdrop.contentOpacity(now)<=0)return;
+        long now=System.nanoTime();
+        try(var pose=GuiRenderScope.pose(g)){
+            g.pose().scale(ui.value(),ui.value(),1);backdrop.render(g,width,height,now);
             try(var entrance=backdrop.content(g,width,height,now)){
-            var hovered=input.dragging() || input.awaiting() || menuOpen?null:input.hit(mx,my);
-            int layer=50;
+                boolean entering=backdrop.entering(now);renderWorkspace(g,entering?-10000:(int)Math.floor(ui.local(mx)),entering?-10000:(int)Math.floor(ui.local(my)),partial);
+                try(var nativeUi=GuiRenderScope.pose(g)){g.pose().scale(1/ui.value(),1/ui.value(),1);zoom.render(g,font,ui.value(),com.ktkps.tobattle.client.ClientCardTexts.language(),mx,my);}
+            }
+            if(inspected!=null)inspector.render(g,font,inspected.face(),inspected.stats(),inspectedCopy,width,height,
+                    ui.local(mx),ui.local(my),partial);
+        }
+    }
+    private void renderWorkspace(GuiGraphics g,int mx,int my,float partial){
+        if(model.update()==null)return;
+        long now=System.nanoTime();double dt=frame==0?0:Math.min(.1,(now-frame)/1e9);frame=now;
+        model.tick(dt);windows.move(mx,my);boolean blocked=obscured(mx,my);if(input.gesturing())input.tick(now,mx,my);else input.tick(now);
+        syncFan();
+        try(var pass=CardRenderPass.begin(g)){
             for(var p:input.piles()){
-                if(p.id().equals(model.update().collection().inspected()))continue;
-                var cards=input.visible(p);if(cards.isEmpty())continue;
-                var pose=model.body(cards.getLast()).pose();
-                drawPile(g,p,cards,(float)input.x(pose),(float)input.y(pose),(float)pose.angle(),1,layer,p==hovered);layer+=20;
+                if(fan!=null&&p.id().equals(fanPile))continue;var cards=input.visible(p);if(cards.isEmpty())continue;
+                var pose=model.body(cards.getLast()).pose();var prints=cards.stream().map(c->{var d=print(c);return new CollectionPileRenderer.Card(d.face(),d.stats());}).toList();
+                CollectionPileRenderer.render(g,font,prints,p.name().isBlank()?label("deck"):p.name(),Objects.equals(p.id(),model.update().collection().active()),(float)input.x(pose),(float)input.y(pose),(float)pose.angle(),1f,50,!blocked&&!input.dragging()&&(fan==null||fan.cardAt(mx,my)==null)&&input.hit(mx,my)==p);
+                var result=model.update().eligibility().get(p.id());if(cards.size()>1&&result!=null&&!result.valid())g.drawString(font,"!",(int)input.x(pose)+27,(int)input.y(pose)-43,0xFFE3B571,false);
             }
-            renderInspector(g,mx,my,dt);
-            if(input.dragging() && !input.held().isEmpty()){
-                var cards=input.held();var pose=model.body(cards.getLast()).pose();
-                drawPile(g,pile(input.selected()),cards,(float)input.x(pose),(float)input.y(pose),(float)pose.angle(),1.03f,800,false);
+            if(fan!=null)renderFan(g,mx,my,now,blocked);
+            if(input.dragging()&&!input.held().isEmpty()){
+                var held=input.held();var pose=model.body(held.getLast()).pose();var source=pile(input.selected());
+                var prints=held.stream().map(c->{var d=print(c);return new CollectionPileRenderer.Card(d.face(),d.stats());}).toList();
+                CollectionPileRenderer.render(g,font,prints,source==null||source.name().isBlank()?label("deck"):source.name(),source!=null&&source.id().equals(model.update().collection().active()),(float)input.x(pose),(float)input.y(pose),(float)pose.angle(),1f,2400,false);
             }
-
-            if(admin()){
-                try(var scope=GuiRenderScope.pose(g)){
-                g.pose().translate(0,0,1100);
-                int x=width-84;g.fill(x,4,width-4,78,0xB0141C2B);
-                portraits.render(g,model.update().entityType(),x+3,6,74,59,mx,my);
-                var mob=model.update().mobs().stream().filter(m->m.id().equals(model.update().entityType())).findFirst().orElse(null);
-                label(g,font.plainSubstrByWidth(mob==null?model.update().entityType():Component.translatable(mob.translationKey()).getString(),74),x+3,66,0xFFE4E8F0);
-                }
-            }
-            String message=!feedback.isBlank()?feedback:model.update().message();
-            if(!message.isBlank())label(g,font.plainSubstrByWidth(message,Math.max(40,width-20)),10,10,0xFFE3B67E);
-            if(palette)renderSupply(g);
-            if(menuOpen)renderMenu(g,mx,my);
-            search.setVisible(palette);
-            try(var pose=GuiRenderScope.pose(g)){g.pose().translate(0,0,2000);super.render(g,mx,my,partial);}
-            var inspectedCopy=model.copy(inspection.selected());
-            if(inspectedCopy!=null){var display=model.update().definitions().get(inspectedCopy.definition());
-                if(display!=null)inspectionRenderer.render(g,font,display.face().withFinish(inspectedCopy.finish(),inspectedCopy.foilSeed()),display.stats(),inspectedCopy.id(),width,height,mx,my,partial);
-            }
-            }
+            renderBar(g,mx,my);windows.render(g,menuOpen()||renaming!=null||inspected!=null?-10000:mx,menuOpen()||renaming!=null||inspected!=null?-10000:my);renderMenu(g,mx,my);renderNotice(g,now);
+            if(catalogDrag!=null){var d=model.update().definitions().get(catalogDrag);if(d!=null)BattleCardRenderer.print(g,font,d.face(),d.stats(),(float)dragX,(float)dragY,72,100,0,8000,true,false);else g.drawString(font,text("drag.deck"),(int)dragX,(int)dragY,0xFFFFFFFF,false);}
+            if(renaming!=null)renderRename(g,mx,my,partial);
         }
     }
-    private void drawCard(GuiGraphics g,CardCollection.Copy copy,float x,float y,float angle,float size,float layer,boolean face,boolean shadow){
-        var display=model.update().definitions().get(copy.definition());
-        BattleCardRenderer.print(g,font,display==null?null:display.face().withFinish(copy.finish(),copy.foilSeed()),display==null?null:display.stats(),x,y,72*size,100*size,angle,layer,face,shadow);
-    }
-    private void drawPile(GuiGraphics g,CardCollection.Pile p,List<CardCollection.Copy> cards,float x,float y,float angle,float size,int layer,boolean hovered){
-        var printed=cards.stream().map(copy->{var display=model.update().definitions().get(copy.definition());return new CollectionPileRenderer.Card(display==null?null:display.face().withFinish(copy.finish(),copy.foilSeed()),display==null?null:display.stats());}).toList();
-        CollectionPileRenderer.render(g,font,printed,p==null||p.name().isBlank()?"Колода":p.name(),p!=null&&p.id().equals(model.update().collection().active()),x,y,angle,size,layer,hovered);
-    }
-    private void renderInspector(GuiGraphics g,int mx,int my,double dt){
-        var tray=input.inspector();var p=input.inspected();var cards=p==null?List.<CardCollection.Copy>of():input.visible(p);
-        if(p==null || cards.isEmpty()){
-            g.fill((int)tray.x(),(int)tray.y(),(int)(tray.x()+tray.width()),(int)tray.bottom(),0x110B0E1B);
-            g.renderOutline((int)tray.x(),(int)tray.y(),(int)tray.width(),(int)(tray.bottom()-tray.y()),input.dragging()&&tray.contains(mx,my)?0x7760A5FA:0x223B4861);return;
-        }
-        if(!p.id().equals(expanded)){expanded=p.id();expansion=0;}
-        expansion=Math.min(1,expansion+(float)dt*2.8f);float ease=1-(float)Math.pow(1-expansion,3);
-        g.fill((int)tray.x(),(int)tray.y(),(int)(tray.x()+tray.width()),(int)tray.bottom(),0xDD0B0E1B);
-        boolean active=p.id().equals(model.update().collection().active());
-        g.fill((int)tray.ribbonX(),(int)tray.ribbonY(),(int)(tray.ribbonX()+tray.ribbonWidth()),(int)(tray.ribbonY()+20),active?0xFF144D29:0xFF181C26);
-        g.renderOutline((int)tray.ribbonX(),(int)tray.ribbonY(),(int)tray.ribbonWidth(),20,tray.ribbon(mx,my)?0xFF60A5FA:active?0xFF4ADE80:0xFF3B4861);
-        if(editing==null)label(g,font.plainSubstrByWidth((p.name().isBlank()?"Колода":p.name())+" ("+cards.size()+")",(int)tray.ribbonWidth()-6),(int)tray.ribbonX()+3,(int)tray.ribbonY()+6,0xFFFFFFFF);
-        int hovered=input.dragging() || input.awaiting() || menuOpen || expansion<1?-1:tray.cardAt(mx,my);
-        for(int i=0;i<cards.size();i++)if(i!=hovered){
-            float top=tray.cardsTop()+i*tray.step()*ease;
-            float exposed=tray.exposedHeight(i,ease,hovered);
-            if(exposed<=0||top>height+4||top+100< -4)continue;
-            try(var clip=GuiRenderScope.clipLocal(g,(int)Math.floor(tray.cardX())-2,(int)Math.floor(top)-2,76,(int)Math.ceil(exposed)+4)){
-                drawCard(g,cards.get(i),tray.cardX()+36,top+50,0,1,100+i*5,true,false);
-            }
-        }
-        if(hovered>=0 && hovered<cards.size()){
-            float y=tray.cardY(hovered);drawCard(g,cards.get(hovered),tray.cardX()+36,y+50,0,1,850,true,false);
-
-        }
-    }
-    private List<String> supply(){
-        String q=search.getValue().toLowerCase(Locale.ROOT);
-        if(paletteAction==CollectionProtocol.Action.CREATE_DECK)return model.update().decks().keySet().stream().sorted().filter(id->id.contains(q)).toList();
-        return model.update().definitions().keySet().stream().sorted().filter(id->id.contains(q)||com.ktkps.tobattle.client.ClientCardTexts.name(model.update().definitions().get(id).face()).toLowerCase(Locale.ROOT).contains(q)).toList();
-    }
-    private int pickerLeft(){return Math.max(8,width/2-158);}
-    private int pickerWidth(){return Math.min(316,width-16);}
-    private void renderSupply(GuiGraphics g){
+    private int renameWidth(){return Math.min(300,width-24);}
+    private int renameX(){return (width-renameWidth())/2;}
+    private int renameY(){return (height-108)/2;}
+    private void cancelRename(){renaming=null;name.setFocused(false);}
+    private void renderRename(GuiGraphics g,int mx,int my,float partial){
         try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(0,0,1500);g.fill(0,0,width,height,0x99000000);
-            int left=pickerLeft(),right=left+pickerWidth();g.fill(left,20,right,height-20,0xFF101726);
-            label(g,paletteAction==CollectionProtocol.Action.CREATE_DECK?"Создать колоду":"Создать карту",left+8,26,0xFFE4E8F0);
-            var ids=supply();
-            for(int i=paletteScroll;i<ids.size()&&68+(i-paletteScroll)*28<height-42;i++){
-                String id=ids.get(i);int y=68+(i-paletteScroll)*28;
-                String name=paletteAction==CollectionProtocol.Action.CREATE_DECK?id:com.ktkps.tobattle.client.ClientCardTexts.name(model.update().definitions().get(id).face());
-                label(g,font.plainSubstrByWidth(name,pickerWidth()-16),left+8,y,0xFFE4E8F0);
-                label(g,font.plainSubstrByWidth(paletteAction==CollectionProtocol.Action.CREATE_DECK?model.update().decks().get(id)+" карт":id,pickerWidth()-16),left+8,y+11,0xFF8494AF);
-            }
-            if(ids.isEmpty())label(g,"Ничего не найдено",left+8,68,0xFF8494AF);
+            g.pose().translate(0,0,8500);g.fill(0,0,width,height,0xA0000000);int x=renameX(),y=renameY(),w=renameWidth();
+            WorkspaceSkin.shadow(g,x,y,w,108);WorkspaceSkin.box(g,x,y,w,108,WorkspaceSkin.PANEL,WorkspaceSkin.BORDER);
+            WorkspaceSkin.icon(g,WorkspaceSkin.Icon.RENAME,x+13,y+13,WorkspaceSkin.ACCENT);g.drawString(font,text("rename"),x+31,y+13,WorkspaceSkin.INK,false);
+            g.drawString(font,text("workspace.rename_help"),x+13,y+29,WorkspaceSkin.MUTED,false);
+            WorkspaceSkin.box(g,x+12,y+44,w-24,24,WorkspaceSkin.BACK,name.isFocused()?WorkspaceSkin.ACCENT:WorkspaceSkin.BORDER);
+            name.setX(x+20);name.setY(y+52);name.setWidth(w-40);name.render(g,mx,my,partial);
+            WorkspaceSkin.button(g,font,x+12,y+78,82,20,text("workspace.cancel"),at(mx,my,x+12,y+78,82,20),false);
+            WorkspaceSkin.button(g,font,x+w-106,y+78,94,20,text("workspace.save"),at(mx,my,x+w-106,y+78,94,20),true);
         }
     }
-    private void openSupply(CollectionProtocol.Action action){
-        paletteAction=action;palette=true;paletteScroll=0;menuOpen=false;
-        search.setValue("");search.setVisible(true);setFocused(search);search.setFocused(true);
+    private void renderNotice(GuiGraphics g,long now){
+        if(noticePublication!=model.update()){noticePublication=model.update();if(!model.update().message().isEmpty()){notice=model.update().message();noticeAt=now;}}
+        if(!feedback.equals(seenFeedback)){seenFeedback=feedback;if(!feedback.isEmpty()){notice=feedback;noticeAt=now;}}
+        if(notice.isEmpty()||now-noticeAt>4_000_000_000L)return;
+        var message=notice.startsWith("admin.tobattle.")?Component.translatable(notice):text(notice);var lines=font.split(message,Math.max(70,Math.min(300,width-24)));int w=lines.stream().mapToInt(font::width).max().orElse(0)+20,h=lines.size()*11+12;
+        try(var pose=GuiRenderScope.pose(g)){g.pose().translate(0,0,7800);WorkspaceSkin.box(g,(width-w)/2,WorkspaceSkin.BAR+8,w,h,WorkspaceSkin.PANEL,WorkspaceSkin.ACCENT);for(int i=0;i<lines.size();i++)g.drawString(font,lines.get(i),(width-w)/2+10,WorkspaceSkin.BAR+14+i*11,WorkspaceSkin.INK,false);}
     }
-    private boolean eligible(UUID id){var result=model.update().eligibility().get(id);return result!=null&&result.valid();}
-    private void toggle(UUID id){if(id.equals(model.update().collection().active()))send(CollectionProtocol.Action.ACTIVATE,null,"");else if(eligible(id))send(CollectionProtocol.Action.ACTIVATE,id,"");else feedback=reason(id);}
-    private String reason(UUID id){var result=model.update().eligibility().get(id);if(result==null)return "Колода изменилась.";return result.violations().stream().map(v->switch(v.problem()){
-        case MISSING_STARTING_HERO->"Нужен начальный герой";case TOO_MANY_STARTING_HEROES->"Допускается один начальный герой";case TOO_SMALL->"Нужно минимум 20 карт";case TOO_LARGE->"Максимум 100 карт";case TOO_MANY_COPIES->"Больше 4 копий: "+v.definition();case TOO_MANY_LEGENDARIES->"Больше 1 легендарной: "+v.definition();case NON_COLLECTIBLE->net.minecraft.network.chat.Component.translatable("collection.tobattle.non_collectible",v.definition()).getString();case UNKNOWN_CARD->"Неизвестная карта: "+v.definition();
-    }).collect(java.util.stream.Collectors.joining("; "));}
-    private void setMenu(List<MenuRow> rows,double x,double y){
-        menu=List.copyOf(rows);menuOpen=true;submenuOpen=false;
-        menuWidth=Math.min(width-8,Math.max(154,rows.stream().mapToInt(r->font.width(r.title())+14).max().orElse(154)));
-        menuX=Math.clamp((int)x,4,Math.max(4,width-menuWidth-4));menuY=Math.clamp((int)y,4,Math.max(4,height-rows.size()*20-8));sound(1.15f);
-    }
-    private void openMenu(UUID id,UUID copy,double x,double y){
-        var p=pile(id);if(p==null)return;menuPile=id;menuCopy=copy;List<MenuRow> rows=new ArrayList<>();
-        if(copy==null&&p.cards().size()>1)rows.add(new MenuRow(id.equals(model.update().collection().active())?"Сделать неактивной":"Сделать активной",CollectionProtocol.Action.ACTIVATE,id.equals(model.update().collection().active())||eligible(id)));
-        if(admin()){
-            if(copy!=null){var selected=p.cards().stream().filter(c->c.id().equals(copy)).findFirst().orElseThrow();
-                rows.add(new MenuRow(com.ktkps.tobattle.core.CardFinish.fromId(selected.finish()).holographic()?"Сделать обычной":"Сделать голографической",CollectionProtocol.Action.SET_FINISH,true));
-            }
-            rows.add(new MenuRow("Создать копию",CollectionProtocol.Action.DUPLICATE,true));rows.add(new MenuRow("Удалить",CollectionProtocol.Action.DELETE,true));
+    private void renderFan(GuiGraphics g,int mx,int my,long now,boolean blocked){
+        fan.interactive(!blocked&&!fanClosing&&!input.dragging());fan.update(width,height,blocked?-10000:mx,blocked?-10000:my,now);fan.resolveDepths(1f/height);fan.takeEvents();
+        float t=fanClosing?1-Math.clamp((now-fanClosed)/220_000_000f,0,1):Math.clamp((now-fanStarted)/260_000_000f,0,1);t=t*t*(3-2*t);
+        var p=pile(fanPile);float sx=p==null?width*.5f:(float)input.x(p.pose()),sy=p==null?height*.5f:(float)input.y(p.pose());
+        g.fill(0,WorkspaceSkin.BAR,width,height,0x44000000);
+        Set<UUID> held=input.held().stream().map(CardCollection.Copy::id).collect(java.util.stream.Collectors.toSet());
+        int layer=0;for(var c:fan.drawable())if(!held.contains(c.id())&&!c.id().equals(inspectedCopy)){
+            var pose=c.pose();float x=sx+(pose.x()-sx)*t,y=sy+(pose.y()-sy)*t,w=72+(pose.width()-72)*t;
+            try(var scope=GuiRenderScope.pose(g)){g.pose().translate(x,y,800+layer++*5);g.pose().mulPose(new Quaternionf().rotateZ((float)Math.toRadians(pose.angle()*t)).rotateX((float)Math.toRadians(pose.tiltX()*t)).rotateY((float)Math.toRadians(pose.tiltY()*t)));BattleCardRenderer.print(g,font,c.face(),c.stats(),0,0,w,w*200/144,0,0,true,false);}
         }
-        rows.add(new MenuRow("Переместить в инвентарь",CollectionProtocol.Action.EXPORT,minecraft.player.getInventory().getFreeSlot()!=-1));
-        setMenu(rows,x,y);
+        if(fanClosing&&t<=0){fan=null;fanPile=null;input.hidePile(null);}
     }
-    private void openEmptyMenu(double x,double y){
-        menuPile=menuCopy=null;creationPose=input.bound(input.point(x,y));
-        setMenu(List.of(new MenuRow("Создать ›",null,true)),x,y);
-    }
-    private int submenuWidth(){return Math.max(90,font.width("Колоды")+20);}
-    private int submenuX(){return menuX+menuWidth+submenuWidth()<=width-4?menuX+menuWidth-1:menuX-submenuWidth()+1;}
-    private int submenuY(){return Math.clamp(menuY,4,Math.max(4,height-CREATE_MENU.size()*20-8));}
-    private int menuRowAt(double x,double y,int left,int top,int panelWidth,List<MenuRow> rows){
-        if(x<left||x>=left+panelWidth||y<top+4||y>=top+4+rows.size()*20)return -1;
-        return (int)(y-top-4)/20;
-    }
-    private void updateSubmenu(double x,double y){
-        int parent=menuRowAt(x,y,menuX,menuY,menuWidth,menu);
-        if(parent>=0){submenuOpen=menu.get(parent).action()==null;return;}
-        if(submenuOpen&&menuRowAt(x,y,submenuX(),submenuY(),submenuWidth(),CREATE_MENU)<0){
-            // Keep the narrow panel borders traversable between the two menus.
-            boolean insideChild=x>=submenuX()&&x<submenuX()+submenuWidth()&&y>=submenuY()&&y<submenuY()+CREATE_MENU.size()*20+4;
-            boolean insideParent=x>=menuX&&x<menuX+menuWidth&&y>=menuY&&y<menuY+menu.size()*20+4;
-            if(!insideChild&&!insideParent)submenuOpen=false;
+    private List<WorkspaceMenu.Item> groups(int group){
+        var selected=pile(target());boolean valid=selected!=null&&!model.busy();
+        if(group==0)return List.of(
+            WorkspaceMenu.Item.action("window.catalog",WorkspaceSkin.Icon.CARDS,()->windows.show("catalog"),true).detail("workspace.catalog_detail"),
+            WorkspaceMenu.Item.action("window.decks",WorkspaceSkin.Icon.DECK,()->windows.show("decks"),true).detail("workspace.templates_detail"));
+        if(group==1){
+            boolean active=selected!=null&&selected.id().equals(model.update().collection().active());
+            var eligibility=selected==null?null:model.update().eligibility().get(selected.id());
+            return List.of(
+                WorkspaceMenu.Item.action("workspace.inspect",WorkspaceSkin.Icon.SEARCH,()->{if(contextCopy!=null)inspectCopy(contextCopy);else openFan(target());},valid),
+                WorkspaceMenu.Item.action("rename",WorkspaceSkin.Icon.RENAME,this::rename,valid&&selected.cards().size()>1),
+                WorkspaceMenu.Item.separator(),
+                WorkspaceMenu.Item.action("duplicate",WorkspaceSkin.Icon.COPY,()->action(CollectionProtocol.Action.DUPLICATE),valid),
+                WorkspaceMenu.Item.action("finish",WorkspaceSkin.Icon.CARDS,()->action(CollectionProtocol.Action.SET_FINISH),valid&&contextCopy!=null),
+                WorkspaceMenu.Item.action(active?"workspace.deactivate":"workspace.activate",WorkspaceSkin.Icon.CHECK,()->action(CollectionProtocol.Action.ACTIVATE),valid&&(active||eligibility!=null&&eligibility.valid())),
+                WorkspaceMenu.Item.action("export",WorkspaceSkin.Icon.EXPORT,()->action(CollectionProtocol.Action.EXPORT),valid&&minecraft.player.getInventory().getFreeSlot()!=-1),
+                WorkspaceMenu.Item.separator(),
+                WorkspaceMenu.Item.action("delete",WorkspaceSkin.Icon.DELETE,()->action(CollectionProtocol.Action.DELETE),valid).destructive());
         }
+        return List.of();
     }
-    private void renderMenuPanel(GuiGraphics g,int mx,int my,int left,int top,int panelWidth,List<MenuRow> rows,boolean parent){
-        g.fill(left,top,left+panelWidth,top+rows.size()*20+4,0xF00B1020);
-        for(int i=0;i<rows.size();i++){
-            var row=rows.get(i);int y=top+4+i*20;
-            boolean hover=menuRowAt(mx,my,left,top,panelWidth,rows)==i;
-            if(hover||parent&&submenuOpen&&row.action()==null)g.fill(left+2,y-2,left+panelWidth-2,y+17,0x553B4861);
-            label(g,row.title(),left+5,y+3,row.enabled()?0xFFE5E7EF:0xFF667085);
-            if(hover&&!row.enabled()&&row.action()==CollectionProtocol.Action.ACTIVATE)g.renderTooltip(font,Component.literal(reason(menuPile)),mx,my);
-        }
-    }
-    private void renderMenu(GuiGraphics g,int mx,int my){
-        if(menuPile!=null&&pile(menuPile)==null){menuOpen=false;return;}
-        updateSubmenu(mx,my);
-        try(var pose=GuiRenderScope.pose(g)){
-            g.pose().translate(0,0,1900);
-            renderMenuPanel(g,mx,my,menuX,menuY,menuWidth,menu,true);
-            if(submenuOpen){g.pose().translate(0,0,1);renderMenuPanel(g,mx,my,submenuX(),submenuY(),submenuWidth(),CREATE_MENU,false);}
-        }
-    }
-    private void beginTitle(){var p=input.inspected();if(p==null)return;editing=p.id();var tray=input.inspector();title.setX((int)tray.ribbonX()+2);title.setY((int)tray.ribbonY()+1);title.setWidth((int)tray.ribbonWidth()-4);title.setValue(p.name());title.setVisible(true);setFocused(title);title.setFocused(true);}
-    private void commitTitle(){if(editing==null)return;String name=title.getValue().trim();send(CollectionProtocol.Action.RENAME,editing,name.isEmpty()?"Колода":name);editing=null;title.setVisible(false);setFocused(null);}
-    private void send(CollectionProtocol.Action action,UUID id,String text){model.send(action,id,null,null,null,text,0);}
+    private void renderBar(GuiGraphics g,int mx,int my){try(var scope=GuiRenderScope.pose(g)){
+        g.pose().translate(0,0,2000);var mob=model.update().mobs().stream().filter(m->m.id().equals(model.update().entityType())).findFirst().orElse(null);
+        toolbar.render(g,width,height,renaming!=null||inspected!=null?-10000:mx,renaming!=null||inspected!=null?-10000:my,mob);
+    }}
+    private boolean menuOpen(){return menu!=null&&menu.open();}
+    private void openMenu(List<WorkspaceMenu.Item> items,int x,int y){menu.show(items,x,y,width,height);}
+    private void clearMenu(){if(menu!=null)menu.close();}
+    private void renderMenu(GuiGraphics g,int mx,int my){if(!menuOpen())return;try(var pose=GuiRenderScope.pose(g)){g.pose().translate(0,0,7500);menu.render(g,mx,my);}}
+    private UUID target(){return contextPile!=null?contextPile:fanPile!=null?fanPile:input.selected();}
+    private void action(CollectionProtocol.Action action){UUID id=target();if(action!=CollectionProtocol.Action.ARRANGE&&(id==null||pile(id)==null)){feedback="choose_deck";return;}UUID copy=contextCopy;if(action==CollectionProtocol.Action.SET_FINISH&&copy==null){feedback="choose_card";return;}if(action==CollectionProtocol.Action.ACTIVATE&&Objects.equals(id,model.update().collection().active()))id=null;model.send(action,id,null,copy,null,"",0);}
+    private void rename(){UUID id=target();var p=pile(id);if(p==null){feedback="choose_deck";return;}renaming=id;name.setValue(p.name());name.setFocused(true);}
+    private void commitName(){if(renaming!=null)model.send(CollectionProtocol.Action.RENAME,renaming,null,null,null,name.getValue().trim(),0);renaming=null;name.setFocused(false);}
+    void catalogDrag(String id,boolean deck,double x,double y){catalogDrag=id;draggingDeck=deck;dragX=x;dragY=y;}
+    boolean catalogDragging(){return catalogDrag!=null;}
+    private boolean fanTarget(double x,double y){return fan!=null&&fanPile!=null&&!fanClosing&&fan.containsSurface(x,y);}
+    void catalogDrop(double x,double y){if(catalogDrag==null)return;if(windows.at(x,y)==null&&y>=WorkspaceSkin.BAR&&!model.update().entityType().isEmpty()){
+        UUID destination=fanTarget(x,y)?fanPile:Optional.ofNullable(input.hit(x,y)).map(CardCollection.Pile::id).orElse(null);
+        model.send(draggingDeck?CollectionProtocol.Action.CREATE_DECK:CollectionProtocol.Action.CREATE,null,destination,null,input.bound(input.point(x,y)),catalogDrag,fanTarget(x,y)?fan.insertionIndex(x,y,Set.of()):-1);
+    }catalogDrag=null;}
+    public void inspectDefinition(String id){var d=model.update().definitions().get(id);if(d==null)return;inspected=d;inspectedCopy=UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+    private void inspectCopy(UUID id){var copy=model.copy(id);if(copy==null)return;var d=print(copy);inspected=new CollectionProtocol.Display(d.face(),d.stats());inspectedCopy=id;}
     @Override public boolean mouseClicked(double x,double y,int button){
         if(backdrop.entering(System.nanoTime()))return true;
-        if(inspection.active()){if(button==0&&!CardInspectionLayout.card(width,height).contains(x,y))inspection.dismiss();return true;}
-        if(editing!=null&&!title.isMouseOver(x,y))commitTitle();
-        if(super.mouseClicked(x,y,button))return true;
-        if(model.busy())return true;feedback="";
-        if(menuOpen){
-            updateSubmenu(x,y);
-            if(submenuOpen){
-                int child=menuRowAt(x,y,submenuX(),submenuY(),submenuWidth(),CREATE_MENU);
-                if(button==0&&child>=0){openSupply(CREATE_MENU.get(child).action());return true;}
-            }
-            int at=menuRowAt(x,y,menuX,menuY,menuWidth,menu);
-            if(button==0&&at>=0){
-                var row=menu.get(at);if(!row.enabled())return true;
-                if(row.action()==null){submenuOpen=true;return true;}
-                menuOpen=false;
-                if(row.action()==CollectionProtocol.Action.ACTIVATE)toggle(menuPile);
-                else model.send(row.action(),menuPile,null,menuCopy,null,"",0);
-                return true;
-            }
-            menuOpen=false;return true;
-        }
-        if(palette){
-            if(x>=pickerLeft()&&x<pickerLeft()+pickerWidth()&&y>=20&&y<height-20){
-                if(button==0&&y>=68){int at=paletteScroll+((int)y-68)/28;var ids=supply();
-                    if(at<ids.size()){model.send(paletteAction,null,null,null,creationPose,ids.get(at),0);palette=false;search.setVisible(false);setFocused(null);}}
-                return true;
-            }
-            palette=false;search.setVisible(false);setFocused(null);return true;
-        }
-        if(admin()&&button==0&&x>=width-84&&y<78&&!input.gesturing()){
-            model.send(CollectionProtocol.Action.SELECT_MOB,null,null,null,null,"",0);return true;
-        }
-        if(button==1&&!input.gesturing()&&input.inspected()!=null&&input.inspector().contains(x,y)){
-            var card=input.hovered(x,y);
-            if(card!=null){openMenu(input.inspected().id(),card.id(),x,y);return true;}
-            if(admin()&&!input.inspector().ribbon(x,y)){openEmptyMenu(x,y);return true;}
-        }
-        if(button==0){var card=input.hovered(x,y);inspection.press(card==null?null:card.id(),x,y);}
-        var result=input.press(x,y,button,System.nanoTime());
-        if(result==TabletopInteraction.Press.MENU){var p=pile(input.selected());openMenu(input.selected(),p!=null&&p.cards().size()==1?p.cards().getFirst().id():null,x,y);}
-        else if(result==TabletopInteraction.Press.NONE&&admin()&&button==1){openEmptyMenu(x,y);return true;}
-        else if(result==TabletopInteraction.Press.TAKEN)sound(1.15f);
-        return result!=TabletopInteraction.Press.NONE;
+        if(zoom.contains(x,y))return true;
+        return clickWorkspace(ui.local(x),ui.local(y),button);
     }
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){if(button==0)inspection.move(x,y);if(inspection.active()||input.gesturing())return true;return super.mouseDragged(x,y,button,dx,dy);}
-    private boolean readableInspection(UUID id){var copy=model.copy(id);return copy!=null&&model.update()!=null&&model.update().definitions().containsKey(copy.definition());}
-    @Override public boolean mouseReleased(double x,double y,int button){if(inspection.active())return true;if(button==0&&inspection.release(x,y,this::readableInspection)){input.cancel();return true;}var result=input.release(x,y,button,System.nanoTime());if(result==TabletopInteraction.Press.TITLE)beginTitle();else if(result==TabletopInteraction.Press.TAKEN)sound(.95f);return result!=TabletopInteraction.Press.NONE||super.mouseReleased(x,y,button);}
-    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){if(inspection.active())return true;if(palette){paletteScroll=Math.clamp(paletteScroll-(int)Math.signum(vertical)*2,0,Math.max(0,supply().size()-1));return true;}return super.mouseScrolled(x,y,horizontal,vertical);}
+    private boolean clickWorkspace(double x,double y,int button){
+        if(inspected!=null){if(button==1||button==0&&!CardInspectionLayout.card(width,height).contains(x,y)){inspected=null;inspectedCopy=null;}return true;}
+        if(renaming!=null){if(button==0&&at(x,y,renameX()+12,renameY()+78,82,20))cancelRename();else if(button==0&&at(x,y,renameX()+renameWidth()-106,renameY()+78,94,20))commitName();else{boolean focus=at(x,y,renameX()+12,renameY()+44,renameWidth()-24,24);name.setFocused(focus);if(focus)name.mouseClicked(x,y,button);}return true;}
+        if(y<WorkspaceSkin.BAR&&button==0&&windows.at(x,y)==null){
+            clearMenu();var control=toolbar.hit(x,y);
+            switch(control){
+                case MOB->windows.show("mobs");
+                case ADD->{contextPile=contextCopy=null;openMenu(groups(0),toolbar.anchorX(control),WorkspaceSkin.BAR+4);}
+                case STATISTICS->windows.show("statistics");
+                case ARRANGE->action(CollectionProtocol.Action.ARRANGE);
+                default->{}
+            }return true;
+        }
+        if(menuOpen()){menu.click(x,y,button);return true;}
+        if(windows.press(x,y,button))return true;if(model.busy())return true;feedback="";
+        if(fan!=null){if(fanClosing)return true;var card=fan.cardAt(x,y);if(card==null){if(fanPile!=null&&input.hit(x,y)!=null){var result=input.press(x,y,button,System.nanoTime());if(result==TabletopInteraction.Press.MENU){contextPile=input.selected();var p=pile(contextPile);contextCopy=p.cards().size()==1?p.cards().getFirst().id():null;openMenu(groups(1),(int)x,(int)y);}return true;}closeFan();return true;}if(button==1){contextPile=fanPile;contextCopy=card.id();openMenu(groups(1),(int)x,(int)y);return true;}if(button==0){if(fanPile==null){inspected=new CollectionProtocol.Display(card.face(),card.stats());inspectedCopy=card.id();return true;}fanPressed=card.id();input.pressCard(fanPile,card.id(),x,y,System.nanoTime());}return true;}
+        var result=input.press(x,y,button,System.nanoTime());if(result==TabletopInteraction.Press.MENU){contextPile=input.selected();var p=pile(contextPile);contextCopy=p.cards().size()==1?p.cards().getFirst().id():null;openMenu(groups(1),(int)x,(int)y);}else if(button==1&&result==TabletopInteraction.Press.NONE){contextPile=contextCopy=null;openMenu(groups(0),(int)x,(int)y);}return true;
+    }
+    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        x=ui.local(x);y=ui.local(y);
+        if(inspected!=null||renaming!=null)return true;if(windows.move(x,y))return true;input.move(x,y,System.nanoTime());return true;
+    }
+    @Override public boolean mouseReleased(double x,double y,int button){
+        x=ui.local(x);y=ui.local(y);
+        if(inspected!=null||renaming!=null){windows.cancelPointer();return true;}if(windows.release(x,y,button))return true;
+        if(input.dragging()&&windows.at(x,y)!=null){input.cancel();fanPressed=null;return true;}
+        UUID destination=fanTarget(x,y)?fanPile:null;
+        int index=destination==null?-1:fan.insertionIndex(x,y,input.held().stream().map(CardCollection.Copy::id).collect(java.util.stream.Collectors.toSet()));
+        var result=input.release(x,y,button,System.nanoTime(),destination,index);
+        if(result==TabletopInteraction.Press.OPEN){if(fanPressed!=null)inspectCopy(fanPressed);else{var p=pile(input.selected());if(p!=null){if(p.cards().size()>1)openFan(p.id());else inspectCopy(p.cards().getFirst().id());}}}if(button==0)fanPressed=null;return true;
+    }
+    @Override public boolean mouseScrolled(double x,double y,double h,double v){
+        if(backdrop.entering(System.nanoTime()))return true;
+        if(v!=0&&(hasControlDown()||zoom.contains(x,y))){scale(ui.value()+(v>0?.05f:-.05f));return true;}
+        x=ui.local(x);y=ui.local(y);if(inspected!=null||renaming!=null||menuOpen())return true;
+        if(windows.scroll(x,y,v))return true;if(fan!=null)fan.browse(v>0?-1:1,System.nanoTime());return true;
+    }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
-        if(inspection.active()){if(key==256)inspection.dismiss();return true;}
-        if(key==256&&menuOpen){if(submenuOpen)submenuOpen=false;else menuOpen=false;return true;}
-        if(editing!=null&&(key==257||key==335||key==256)){commitTitle();return true;}
-        if(key==256&&palette){palette=false;search.setVisible(false);setFocused(null);return true;}
-        return super.keyPressed(key,scan,modifiers);
+        if(key==256){if(inspected!=null){inspected=null;inspectedCopy=null;}else if(renaming!=null)cancelRename();else if(menuOpen())clearMenu();else if(windows.closeOverlay())return true;else if(input.gesturing())input.cancel();else if(windows.closeTop())return true;else if(fan!=null)closeFan();else onClose();return true;}
+        if(inspected!=null)return true;if(renaming!=null){if(key==257||key==335)commitName();else name.keyPressed(key,scan,modifiers);return true;}if(windows.key(key,scan,modifiers)||windows.typing())return true;return super.keyPressed(key,scan,modifiers);
     }
-    @Override public void removed(){backdrop.close();model.close(session);super.removed();}
-    @Override public void onClose(){inspection.dismiss();if(editing!=null)commitTitle();if(!input.awaiting())input.cancel();model.close(session);super.onClose();}
+    @Override public boolean charTyped(char c,int modifiers){if(renaming!=null)return name.charTyped(c,modifiers);return windows.character(c,modifiers);}
+    @Override public void removed(){windows.cancelPointer();windows.scale(ui.value());windows.save();backdrop.close();if(model.update()!=null){if(minecraft.getConnection()!=null)model.close();else model.clear();}super.removed();}
+    @Override public void onClose(){input.cancel();model.close();super.onClose();}
     @Override public boolean isPauseScreen(){return false;}
 }

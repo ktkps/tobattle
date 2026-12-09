@@ -53,6 +53,9 @@ final class BattleJournal {
             // A private notification cannot advance another recipient's historical baseline.
             if (after != null && (audience.contains(viewer) || visibility)) cards.put(cardId, after);
         }
-        return new Battle.Event(sequence, kind, views, cause);
+        var observed=state.cards.get(cardId);var trace=state.programs.trace;
+        var played=kind==Kind.ACTION_STARTED&&trace!=null&&trace.kind()==ActionKind.PLAY?state.cards.get(trace.source()):null;
+        var fact=new Battle.Observation(observed==null?0:observed.id,observed==null?null:observed.owner,observed==null?null:observed.controller,observed==null?"":observed.definition.id(),observed==null?null:observed.zone,observed!=null&&observed.created,played==null?null:trace.actor(),played==null?"":played.definition.id(),played!=null&&(played.created||!played.owner.equals(trace.actor())));
+        return new Battle.Event(sequence, kind, views, cause,fact);
     }
 }

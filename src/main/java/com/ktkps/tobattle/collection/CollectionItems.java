@@ -26,7 +26,7 @@ public final class CollectionItems {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("tobattle");
     private static final Codec<CardCollection.Pile> PILE_CODEC = CompoundTag.CODEC.xmap(tag -> {
         var snapshot = CollectionStorage.readSnapshot(tag);
-        if (snapshot.piles().size() != 1 || snapshot.active() != null || snapshot.inspected() != null) throw new IllegalArgumentException("Expected one item pile");
+        if (snapshot.piles().size() != 1 || snapshot.active() != null) throw new IllegalArgumentException("Expected one item pile");
         return snapshot.piles().getFirst();
     }, pile -> CollectionStorage.write(new CardCollection.Snapshot(0, List.of(pile), null)));
     public static final Supplier<DataComponentType<CardCollection.Pile>> CONTENTS = COMPONENTS.register("card_contents", () ->

@@ -1,13 +1,16 @@
 package com.ktkps.tobattle.server;
 
+import com.ktkps.tobattle.content.ContentCatalog;
 import com.ktkps.tobattle.verification.ContentVerification;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -25,7 +28,9 @@ public final class VerificationCommands {
     }
     private VerificationCommands() {}
     public static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("tobattle").then(Commands.literal("test").requires(s->s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("tobattle")
+            .then(Commands.literal("validate").requires(s->s.hasPermission(2)).executes(c->validate(c.getSource())))
+            .then(Commands.literal("test").requires(s->s.hasPermission(2))
             .then(Commands.literal("status").executes(c->{var j=JOBS.get(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal(j==null?"No verification job":j.status+"; cases="+j.completed+"; limited="+j.limited),false);return 1;}))
             .then(Commands.literal("stop").executes(c->{var j=JOBS.get(c.getSource().getServer());if(j!=null)j.cancelled.set(true);return 1;}))
             .then(Commands.literal("server").executes(c->{
@@ -37,7 +42,21 @@ public final class VerificationCommands {
                 .executes(c->start(c.getSource(),IntegerArgumentType.getInteger(c,"games"),0))
                 .then(Commands.argument("seed",LongArgumentType.longArg()).executes(c->start(c.getSource(),IntegerArgumentType.getInteger(c,"games"),LongArgumentType.getLong(c,"seed"))))))));
     }
-    private static int start(net.minecraft.commands.CommandSourceStack source,int games,long seed) {
+    private static int validate(CommandSourceStack source) {
+        try {
+            var catalog = ContentCatalog.load(source.getServer().getResourceManager());
+            var battle = catalog.collection().battle();
+            source.sendSuccess(() -> Component.literal("Valid ToBattle content: cards=" + battle.cards().size()
+                    + ", decks=" + catalog.collection().decks().size()
+                    + ", boosters=" + catalog.boosters().definitions().size()
+                    + ", Lua programs=" + battle.programs().size()), false);
+            return 1;
+        } catch (IOException | RuntimeException failure) {
+            source.sendFailure(Component.literal("Invalid ToBattle content: " + failure.getMessage()));
+            return 0;
+        }
+    }
+    private static int start(CommandSourceStack source,int games,long seed) {
         var server=source.getServer();var old=JOBS.get(server);
         if(old!=null&&old.status.equals("running")){source.sendFailure(Component.literal("Verification already running; /tobattle test stop"));return 0;}
         final com.ktkps.tobattle.content.ContentCatalog snapshot;

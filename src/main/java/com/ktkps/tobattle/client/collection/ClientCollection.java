@@ -71,13 +71,12 @@ public final class ClientCollection {
         if (value.session().equals(closedSession)) return;
         var previous=update==null?null:update.session();
         if(value.closed()){
-            if(previous!=null&&previous.equals(value.session())){clear();if((Minecraft.getInstance().screen instanceof TabletopScreen || Minecraft.getInstance().screen instanceof MobSelectionScreen))Minecraft.getInstance().setScreen(null);}return;
+            if(previous!=null&&previous.equals(value.session())){clear();if(Minecraft.getInstance().screen instanceof TabletopScreen)Minecraft.getInstance().setScreen(null);}return;
         }
         accept(value);
         var mc = Minecraft.getInstance();
-        boolean choosing=value.administrator()&&value.entityType().isEmpty();
-        if(!value.session().equals(previous)||choosing&&!(mc.screen instanceof MobSelectionScreen)||!choosing&&!(mc.screen instanceof TabletopScreen))
-            mc.setScreen(choosing?new MobSelectionScreen(this):new TabletopScreen(this));
+        if(!(mc.screen instanceof TabletopScreen))mc.setScreen(new TabletopScreen(this));
+        else if(!value.session().equals(previous))((TabletopScreen)mc.screen).sessionChanged();
     }
     public void accept(CollectionProtocol.Update value) {
         boolean newSession = update == null || !value.session().equals(update.session());
@@ -95,11 +94,11 @@ public final class ClientCollection {
         pending = UUID.randomUUID();
         transport.accept(new CollectionProtocol.Command(update.session(), pending, update.collection().revision(), action, source, target, copy, pose, text, slot));
     }
-    public UUID drop(List<CardCollection.Pick> picks, UUID target, int index, BoardGeometry.Pose pose, boolean inspect) {
+    public UUID drop(List<CardCollection.Pick> picks, UUID target, int index, BoardGeometry.Pose pose) {
         if (update == null || busy()) return null;
         pending = UUID.randomUUID();
         transport.accept(new CollectionProtocol.Command(update.session(), pending, update.collection().revision(), CollectionProtocol.Action.DROP,
-                null, target, null, pose, "", index, picks, inspect));
+                null, target, null, pose, "", index, picks));
         return pending;
     }
     public void close(UUID session){if(update!=null&&update.session().equals(session))close();}

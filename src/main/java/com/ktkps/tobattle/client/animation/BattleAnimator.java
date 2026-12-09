@@ -276,6 +276,7 @@ public final class BattleAnimator {
         if(change.kind()==BattleChange.Kind.DAMAGE_APPLIED&&plannedAttacks.values().stream().anyMatch(t->t.source()==change.card().id()||t.target()==change.card().id()))seconds=CardClash.RECOVERY;
         if(change.action()!=null&&change.action().kind()==BattleChange.ActionKind.ATTACK&&!health(change)&&change.card()!=null
                 &&(change.kind()==BattleChange.Kind.CARD_UPDATED||change.kind()==BattleChange.Kind.CARD_RECALCULATED||change.kind()==BattleChange.Kind.WEAPON_WORN))seconds=0;
+        if(change.cause().equals("EQUIPMENT_UPDATED"))seconds=0;
         var slots=slotTokens.transition(change);
         var effect=change(change,seconds,soundPlan);
         AnimationPlan.Effect composed=slots==null?effect:new AnimationPlan.Effect(){

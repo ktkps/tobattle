@@ -25,12 +25,26 @@ public final class WorldInteraction {
     private static net.minecraft.client.CameraType previousCamera;
     private static double mouseX,mouseY;
     private static boolean held;
-    private static final java.util.Map<ItemDisplayContext,org.joml.Matrix4f> handClips=new java.util.EnumMap<>(ItemDisplayContext.class);
+    private record HandPose(org.joml.Matrix4f clip,org.joml.Matrix4f itemTransform){}
+    private static final java.util.Map<ItemDisplayContext,HandPose> handClips=new java.util.EnumMap<>(ItemDisplayContext.class);
     public static org.joml.Matrix4f handModel(org.joml.Matrix4f projection,net.minecraft.world.InteractionHand hand){
+        return handModel(projection,hand,null);
+    }
+    public static org.joml.Matrix4f handModel(org.joml.Matrix4f projection,net.minecraft.world.InteractionHand hand,net.minecraft.world.item.ItemStack target){
         var mc=Minecraft.getInstance();boolean right=mc.player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT;
         if(hand==net.minecraft.world.InteractionHand.OFF_HAND)right=!right;
-        var clip=handClips.get(right?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
-        return clip==null?null:new org.joml.Matrix4f(projection).invert().mul(clip);
+        var context=right?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.FIRST_PERSON_LEFT_HAND;var captured=handClips.get(context);
+        if(captured==null)return null;
+        return target==null?new org.joml.Matrix4f(projection).invert().mul(captured.clip):retargetHand(projection,captured.clip,captured.itemTransform,itemTransform(target,context));
+    }
+    /** Change only the item model transform; preserve the captured arm pose and hand FOV exactly. */
+    public static org.joml.Matrix4f retargetHand(org.joml.Matrix4f projection,org.joml.Matrix4f clip,org.joml.Matrix4f source,org.joml.Matrix4f target){
+        return new org.joml.Matrix4f(projection).invert().mul(clip).mul(new org.joml.Matrix4f(source).invert()).mul(target);
+    }
+    private static org.joml.Matrix4f itemTransform(net.minecraft.world.item.ItemStack stack,ItemDisplayContext context){
+        var mc=Minecraft.getInstance();var pose=new PoseStack();
+        mc.getItemRenderer().getModel(stack,mc.level,mc.player,0).getTransforms().getTransform(context).apply(context==ItemDisplayContext.FIRST_PERSON_LEFT_HAND,pose);
+        return new org.joml.Matrix4f(pose.last().pose());
     }
     private WorldInteraction(){}
     public static void listen(){
@@ -48,9 +62,9 @@ public final class WorldInteraction {
         mc.mouseHandler.releaseMouse();mouseX=x();mouseY=y();clearActions();
     }
     public static Session active(){return active;}
-    public static boolean captureHand(ItemDisplayContext context,PoseStack pose){
+    public static boolean captureHand(ItemDisplayContext context,PoseStack pose,net.minecraft.world.item.ItemStack stack){
         if(!context.firstPerson())return false;
-        handClips.put(context,new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix()).mul(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(pose.last().pose()));
+        handClips.put(context,new HandPose(new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix()).mul(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(pose.last().pose()),itemTransform(stack,context)));
         if(active==null)return false;
         var player=Minecraft.getInstance().player;boolean right=player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT;
         if(active.hand()==net.minecraft.world.InteractionHand.OFF_HAND)right=!right;

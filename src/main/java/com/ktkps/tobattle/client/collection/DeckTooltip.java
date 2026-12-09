@@ -18,6 +18,8 @@ public final class DeckTooltip {
     private static AbstractContainerMenu parent;
     private static UUID token;
     private static int sequence,scroll,pressed=-1;
+    private record SlotClick(int index, int button, boolean shift, ItemStack expected) {}
+    private static SlotClick queuedClick;
     private static Screen pressedOwner;
     private static boolean pending,nested,pinned,dragging,refreshing;
     private static int dragX,dragY;
@@ -25,14 +27,14 @@ public final class DeckTooltip {
     private static DeckTooltipLayout layout;
     public static void listen(){
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientTickEvent.Post e)->{if(owner!=null&&Minecraft.getInstance().screen!=owner)close();});
-        com.ktkps.tobattle.network.CardInventoryNetwork.install(p->{if(p.token().equals(token)&&p.sequence()==sequence){if(!p.accepted()){close();return;}confirmed=p.deck();if(!refreshing){source.set(p.deck().copy());parent.setCarried(p.cursor().copy());}refreshing=false;pending=false;if(!CardItems.deck(confirmed))close();}});
+        com.ktkps.tobattle.network.CardInventoryNetwork.install(p->{if(p.token().equals(token)&&p.sequence()==sequence){if(!p.accepted()){close();return;}confirmed=p.deck();if(!refreshing){source.set(p.deck().copy());parent.setCarried(p.cursor().copy());}refreshing=false;pending=false;if(!CardItems.deck(confirmed)){close();return;}if(queuedClick!=null){var click=queuedClick;queuedClick=null;sendClick(click);}}});
         NeoForge.EVENT_BUS.addListener(DeckTooltip::update);NeoForge.EVENT_BUS.addListener(DeckTooltip::render);
         NeoForge.EVENT_BUS.addListener(DeckTooltip::click);NeoForge.EVENT_BUS.addListener(DeckTooltip::release);
         NeoForge.EVENT_BUS.addListener(DeckTooltip::drag);NeoForge.EVENT_BUS.addListener(DeckTooltip::wheel);NeoForge.EVENT_BUS.addListener(DeckTooltip::key);
     }
     public static boolean blocks(int x,int y){return !nested&&owner==Minecraft.getInstance().screen&&layout!=null&&layout.contains(x,y);}
-    private static void send(int action,int index,int button,boolean shift){PacketDistributor.sendToServer(new Input(token,parent.containerId,source.index,sequence,action,index,button,shift,parent.getCarried().copy()));}
-    private static void close(){if(token!=null&&Minecraft.getInstance().getConnection()!=null)send(2,-1,0,false);token=null;owner=null;source=null;parent=null;layout=null;confirmed=ItemStack.EMPTY;pending=false;scroll=0;pinned=false;dragging=false;refreshing=false;}
+    private static void send(int action,int index,int button,boolean shift){PacketDistributor.sendToServer(new Input(token,parent.containerId,source.index,sequence,action,index,button,shift,parent.getCarried().copy(),ItemStack.EMPTY));}
+    private static void close(){if(token!=null&&Minecraft.getInstance().getConnection()!=null)send(2,-1,0,false);token=null;owner=null;source=null;parent=null;layout=null;confirmed=ItemStack.EMPTY;pending=false;queuedClick=null;scroll=0;pinned=false;dragging=false;refreshing=false;}
     private static void update(ScreenEvent.Render.Pre e){
         if(!(e.getScreen() instanceof AbstractContainerScreen<?> screen)){close();return;}
         if(owner!=null&&owner!=screen)close();var mc=Minecraft.getInstance();if(mc.player==null){close();return;}
@@ -77,7 +79,7 @@ public final class DeckTooltip {
                 int index=layout.scroll()*layout.columns()+i;if(index>=layout.size())break;int x=layout.slotX(i),y=layout.slotY(i);
                 g.blitSprite(ResourceLocation.withDefaultNamespace("container/bundle/slot"),x,y,18,20);
                 if(index<items.size()&&!items.get(index).isEmpty()){g.renderItem(items.get(index),x+1,y+1);g.renderItemDecorations(mc.font,items.get(index),x+1,y+1);}
-                if(index==selected)g.fill(x+1,y+1,x+17,y+19,0x60ffffff);
+                if(index==selected)g.fill(x+1,y+1,x+17,y+17,0x60ffffff);
             }
             int totalRows=(layout.size()+layout.columns()-1)/layout.columns();
             if(totalRows>layout.rows()){int track=layout.height()-20,thumb=Math.max(3,track*layout.rows()/totalRows),offset=(track-thumb)*layout.scroll()/Math.max(1,totalRows-layout.rows());g.fill(layout.x()+layout.width()-2,layout.y()+17+offset,layout.x()+layout.width()-1,layout.y()+17+offset+thumb,0xffb29ccb);}
@@ -87,7 +89,17 @@ public final class DeckTooltip {
     }
     private static void click(ScreenEvent.MouseButtonPressed.Pre e){if(e.getScreen()!=owner||layout==null||!layout.contains(e.getMouseX(),e.getMouseY()))return;e.setCanceled(true);pressed=e.getButton();pressedOwner=e.getScreen();if(pressed==0&&layout.pinAt(e.getMouseX(),e.getMouseY())){pinned=!pinned;return;}
         if(pressed==0&&pinned&&layout.headerAt(e.getMouseX(),e.getMouseY())){dragging=true;dragX=(int)e.getMouseX();dragY=(int)e.getMouseY();return;}
-        int index=layout.slotAt(e.getMouseX(),e.getMouseY());if(pending||index<0||pressed>1)return;sequence++;pending=true;send(1,index,pressed,Screen.hasShiftDown());}
+        int index=layout.slotAt(e.getMouseX(),e.getMouseY());if(index<0||pressed>1)return;var items=CardItems.slots(confirmed);
+        var click=new SlotClick(index,pressed,Screen.hasShiftDown(),index<items.size()?items.get(index).copy():ItemStack.EMPTY);
+        if(pending){if(queuedClick==null)queuedClick=click;return;}
+        sendClick(click);
+    }
+    private static void sendClick(SlotClick click){
+        sequence++;
+        pending=true;
+        PacketDistributor.sendToServer(new Input(token,parent.containerId,source.index,sequence,1,
+                click.index(),click.button(),click.shift(),parent.getCarried().copy(),click.expected()));
+    }
     private static void release(ScreenEvent.MouseButtonReleased.Pre e){if(e.getScreen()==pressedOwner&&e.getButton()==pressed){e.setCanceled(true);pressed=-1;pressedOwner=null;dragging=false;}else if(e.getScreen()==owner&&layout!=null&&layout.contains(e.getMouseX(),e.getMouseY()))e.setCanceled(true);}
     private static void drag(ScreenEvent.MouseDragged.Pre e){if(e.getScreen()==owner&&dragging&&layout!=null){e.setCanceled(true);int x=(int)e.getMouseX(),y=(int)e.getMouseY();layout=layout.move(x-dragX,y-dragY,owner.width,owner.height);dragX=x;dragY=y;return;}if(e.getScreen()==pressedOwner&&pressed>=0||e.getScreen()==owner&&layout!=null&&layout.contains(e.getMouseX(),e.getMouseY()))e.setCanceled(true);}
     private static void wheel(ScreenEvent.MouseScrolled.Pre e){if(e.getScreen()==owner&&layout!=null&&layout.contains(e.getMouseX(),e.getMouseY())){e.setCanceled(true);scroll+=e.getScrollDeltaY()>0?-1:1;}}

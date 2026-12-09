@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client.render;
 
+import net.minecraft.client.resources.language.I18n;
 import com.ktkps.tobattle.client.animation.OpeningPresentation;
 import com.ktkps.tobattle.client.table.BattleFrame;
 import com.ktkps.tobattle.client.table.BattleLayout;
@@ -28,11 +29,11 @@ public final class OpeningRenderer {
             var opening=frame.view().opening();boolean enabled=frame.canOpening() && opening!=null && !opening.ready() && phase.phase()!=OpeningPresentation.Phase.ENTER;
             var a=replaceButton(frame.layout());var b=keepButton(frame.layout());
             g.pose().translate(0,0,50);
-            BattleButtonRenderer.render(g,font,(int)a.x(),(int)a.y(),(int)a.width(),(int)a.height(),"Сменить руку",enabled && opening.canReplace(),a.hit(frame.mouseX(),frame.mouseY()),false);
-            String seconds=Integer.toString(Math.max(0,(int)Math.ceil(phase.secondsRemaining())))+" с";
+            BattleButtonRenderer.render(g,font,(int)a.x(),(int)a.y(),(int)a.width(),(int)a.height(),I18n.get("battle.tobattle.opening.replace"),enabled && opening.canReplace(),a.hit(frame.mouseX(),frame.mouseY()),false);
+            String seconds=I18n.get("battle.tobattle.seconds", Math.max(0,(int)Math.ceil(phase.secondsRemaining())));
             BattleButtonRenderer.render(g,font,(int)b.x(),(int)b.y(),(int)b.width(),(int)b.height(),seconds,enabled,b.hit(frame.mouseX(),frame.mouseY()),true);
             if(opening!=null && opening.ready()){
-                String label="Ожидание соперника…";g.drawString(font,label,(int)(frame.layout().width-font.width(label))/2,(int)frame.layout().height-78,0xFFE5D8BD,true);
+                String label=I18n.get("battle.tobattle.opening.waiting");g.drawString(font,label,(int)(frame.layout().width-font.width(label))/2,(int)frame.layout().height-78,0xFFE5D8BD,true);
             }
         }
     }

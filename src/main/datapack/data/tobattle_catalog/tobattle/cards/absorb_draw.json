@@ -21,6 +21,12 @@
     },
     "tobattle:collection": {
       "rarity": "common"
+    },
+    "tobattle:description_values": {
+      "value_1": {
+        "kind": "number",
+        "data": "catalog:amount"
+      }
     }
   },
   "properties": {

@@ -1,6 +1,6 @@
 package com.ktkps.tobattle.acceptance;
 
-import com.ktkps.tobattle.client.booster.BoosterOpeningScene;
+import com.ktkps.tobattle.client.cards.CardFanScene;
 import com.ktkps.tobattle.client.render.CardBgGenerator;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
@@ -18,53 +18,14 @@ import static com.ktkps.tobattle.acceptance.Checks.*;
 /** Production sky geometry and spring poses; diagnostic faces make turns/identity easy to inspect. */
 public final class BoosterOpeningVisualAcceptance {
     private static final int W=960,H=540;
-    private static void checkSky(com.ktkps.tobattle.client.render.StarfieldBackdrop sky){
-        var collection=new com.ktkps.tobattle.client.render.StarfieldBackdrop(0);
-        check(collection.entering(1_800_000_000L)&&!collection.entering(2_000_000_000L),"Collection lost its slow entrance");
-        check(collection.contentOpacity(1_000_000_000L)==0,"Collection objects appear before the camera rises");
-        check(collection.contentOpacity(1_400_000_000L)>.4f&&collection.contentOpacity(1_400_000_000L)<.6f,"Collection fade timing changed");
-        check(collection.progress(1_000_000_000L)<1&&collection.progress(1_500_000_000L)==1,"Collection camera timing changed");
-        check(sky.opacity(0)==0&&sky.opacity(2_000_000_000L)==1,"Sky must fade from world to opaque night");
-        check(sky.pitch(0,20)==20&&sky.pitch(2_000_000_000L,20)==-78,"Entrance does not raise the camera");
-        check(sky.contentOpacity(1_000_000_000L)==0,"Objects appear before the camera approaches the sky");
-        check(sky.contentOpacity(1_400_000_000L)>.4f&&sky.contentOpacity(1_400_000_000L)<.6f,"Object fade has no midpoint");
-        check(sky.contentOpacity(1_800_000_000L)==1,"Objects never finish appearing");
-        check(sky.contentTransform(W,H,2_000_000_000L).equals(new org.joml.Matrix4f(),.0001f),"Entrance changes settled layout");
-        check(sky.entering(0)&&!sky.entering(2_000_000_000L),"Entrance input gate never settles");
-        float previousScale=0,previousAlpha=0;
-        for(long time=0;time<=2_000_000_000L;time+=20_000_000L){
-            var center=sky.contentTransform(W,H,time).transformPosition(new Vector3f(W*.5f,H*.5f,0));
-            check(Math.abs(center.x-W*.5f)<.001f&&Math.abs(center.y-H*.5f)<.001f,"Objects slide instead of approaching from depth");
-            float scale=sky.contentTransform(W,H,time).m00(),alpha=sky.contentOpacity(time);
-            check(scale>=previousScale&&scale>=.90f&&scale<=1,"Depth approach reverses or overshoots");previousScale=scale;
-            check(alpha>=previousAlpha,"Object fade reverses");previousAlpha=alpha;
-        }
-        float previous=0;
-        for(long time=0;time<=2_000_000_000L;time+=20_000_000L){
-            float opacity=sky.opacity(time);check(opacity>=previous,"Sky fade reverses");previous=opacity;
-        }
-        for(int[] size:new int[][]{{320,240},{960,540},{1920,1080}}){
-            var first=sky.geometry(size[0],size[1],2_000_000_000L);var paused=sky.geometry(size[0],size[1],2_000_000_000L);
-            var later=sky.geometry(size[0],size[1],12_000_000_000L);
-            check(first.size()>30,"Not enough visible vanilla-style stars");
-            for(int i=0;i<first.size();i++){
-                check(java.util.Arrays.equals(first.get(i).xy(),paused.get(i).xy()),"Stars move without advancing time");
-                for(float value:first.get(i).xy())check(Float.isFinite(value),"Invalid star projection");
-            }
-            check(!java.util.Arrays.equals(first.getFirst().xy(),later.getFirst().xy()),"Settled sky does not rotate");
-        }
+    private static void checkWorkspace(com.ktkps.tobattle.client.render.WorkspaceBackdrop desk){
+        check(desk.contentOpacity(0)==0&&desk.contentOpacity(500_000_000L)==1,"Workspace objects must fade together");
+        check(desk.entering(0)&&!desk.entering(500_000_000L),"Workspace entrance never settles");
+        check(desk.contentTransform(W,H,500_000_000L).equals(new org.joml.Matrix4f(),.0001f),"Settled workspace shifts its input geometry");
+        float previous=0;for(long time=0;time<=500_000_000L;time+=10_000_000L){float alpha=desk.contentOpacity(time);check(alpha>=previous,"Workspace entrance reverses");previous=alpha;}
     }
-    private static BufferedImage background(com.ktkps.tobattle.client.render.StarfieldBackdrop sky,long now){
-        var image=new BufferedImage(W,H,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();
-        // Neutral world stand-in: the actual game world remains visible beneath the entrance fade.
-        g.setColor(new Color(0x29323D));g.fillRect(0,0,W,H);
-        int alpha=(int)(sky.opacity(now)*255);
-        g.setPaint(new GradientPaint(0,0,new Color((alpha<<24)|0x080C17,true),0,H,new Color((alpha<<24)|0x020308,true)));g.fillRect(0,0,W,H);
-        for(var quad:sky.geometry(W,H,now)){
-            var path=new java.awt.geom.Path2D.Float();path.moveTo(quad.xy()[0],quad.xy()[1]);
-            for(int i=1;i<4;i++)path.lineTo(quad.xy()[i*2],quad.xy()[i*2+1]);path.closePath();g.setColor(new Color(quad.color(),true));g.fill(path);
-        }
-        g.dispose();return image;
+    private static BufferedImage background(com.ktkps.tobattle.client.render.WorkspaceBackdrop desk,long now){
+        var image=new BufferedImage(W,H,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();g.setPaint(new GradientPaint(0,0,new Color(0x202A27),0,H,new Color(0x101713)));g.fillRect(0,0,W,H);g.dispose();return image;
     }
     public static void main(String[] args)throws Exception{
         Path project=Path.of(args[0]),report=Path.of(args[1]);Files.createDirectories(report);
@@ -73,8 +34,8 @@ public final class BoosterOpeningVisualAcceptance {
         long window=glfwCreateWindow(W,H,"Booster spring scene check",0,0);check(window!=0,"Cannot create hidden window");
         try{
             glfwMakeContextCurrent(window);GL.createCapabilities();
-            var sky=new com.ktkps.tobattle.client.render.StarfieldBackdrop(0);
-            checkSky(sky);
+            var sky=new com.ktkps.tobattle.client.render.WorkspaceBackdrop(0);
+            checkWorkspace(sky);
             ImageIO.write(background(sky,2_000_000_000L),"png",report.resolve("star-background.png").toFile());
             var content=com.ktkps.tobattle.content.MinecraftBattleContent.load(new PackResources(project.resolve("testing/fixtures")));
             BoosterSceneAcceptance.run(content);
@@ -87,7 +48,7 @@ public final class BoosterOpeningVisualAcceptance {
                 var previewArt=new com.ktkps.tobattle.core.Battle.Art(art.item(),art.entity(),rarities[i],art.seed(),art.finish(),art.foilSeed(),art.participant(),art.entityVisual());
                 previewCards.add(new com.ktkps.tobattle.booster.BoosterOpening.Card(card.copy(),new com.ktkps.tobattle.core.Battle.Face(face.name(),face.description(),face.cost(),previewArt),card.stats()));
             }
-            var scene=new BoosterOpeningScene(new com.ktkps.tobattle.booster.BoosterOpening.Receipt(receipt.token(),receipt.definition(),receipt.deck(),receipt.name(),previewCards,receipt.delivered()),0);
+            var scene=com.ktkps.tobattle.client.booster.BoosterReveal.createScene(new com.ktkps.tobattle.booster.BoosterOpening.Receipt(receipt.token(),receipt.definition(),receipt.deck(),receipt.name(),previewCards,receipt.delivered()),0);
             var back=ImageIO.read(project.resolve("src/main/resources/assets/tobattle/textures/gui/card/card_back.png").toFile());
             var faces=new BufferedImage[5];for(int i=0;i<5;i++)faces[i]=face(i);
             var sheet=new BufferedImage(W*2,H*3,BufferedImage.TYPE_INT_RGB);var summary=sheet.createGraphics();
@@ -99,7 +60,7 @@ public final class BoosterOpeningVisualAcceptance {
                     long now=frame*40_000_000L;int hover=frame<30?-1:frame<55?0:frame<75?1:frame<91?2:frame<107?3:4;
                     var selected=hover<0?null:scene.cards().get(hover).pose();
                     double mx=selected==null?-100:selected.x()+selected.width()*.22*Math.sin(frame*.11),my=selected==null?-100:selected.y()-selected.height()*.18;
-                    scene.update(W,H,mx,my,now);for(int i=0;i<5;i++)if(frame==clicks[i]){var p=scene.cards().get(i).pose();check(scene.click(p.x(),p.y(),now)==BoosterOpeningScene.Click.TURN,"Preview card did not turn");}
+                    scene.update(W,H,mx,my,now);for(int i=0;i<5;i++)if(frame==clicks[i]){var p=scene.cards().get(i).pose();check(scene.click(p.x(),p.y(),now)==CardFanScene.Click.TURN,"Preview card did not turn");}
                     scene.takeEvents();
                     if(frame==145){scene.collect(now);scene.update(W,H,-100,-100,now);}
                     var picture=new BufferedImage(W,H,BufferedImage.TYPE_INT_RGB);var base=picture.createGraphics();
@@ -110,7 +71,7 @@ public final class BoosterOpeningVisualAcceptance {
                     var p0=project(plane,projection,0,0);var px=project(plane,projection,W,0);var py=project(plane,projection,0,H);
                     g.transform(new AffineTransform((px.x-p0.x)/W,(px.y-p0.y)/W,(py.x-p0.x)/H,(py.y-p0.y)/H,p0.x,p0.y));
                     for(var card:scene.visible())if(card.dealt()&&scene.faceUp(card,now)){
-                        for(var quad:com.ktkps.tobattle.client.booster.BoosterRevealAccent.geometry(card.pose(),card.received().face().art().frame(),scene.revealAge(card,now),card.id().getLeastSignificantBits())){
+                        for(var quad:com.ktkps.tobattle.client.booster.BoosterRevealAccent.geometry(card.pose(),card.face().art().frame(),scene.revealAge(card,now),card.id().getLeastSignificantBits())){
                             var path=new java.awt.geom.Path2D.Float();path.moveTo(quad.xy()[0],quad.xy()[1]);for(int i=1;i<4;i++)path.lineTo(quad.xy()[i*2],quad.xy()[i*2+1]);path.closePath();g.setColor(new Color(quad.color(),true));g.fill(path);
                         }
                     }
@@ -127,12 +88,12 @@ public final class BoosterOpeningVisualAcceptance {
             }finally{writer.dispose();summary.dispose();}
             ImageIO.write(sheet,"png",report.resolve("spring-scene-stages.png").toFile());
             check(scene.ready(7_200_000_000L)&&scene.collected(7_200_000_000L),"Preview never finishes collection");check(glGetError()==GL_NO_ERROR,"OpenGL error in new scene");
-            System.out.println("PASS world opening: cursor ray projection, floating spring poses, five flips; collection-only slow star entrance");
+            System.out.println("PASS world opening: cursor ray projection, floating spring poses, five flips; opaque workspace entrance without camera movement");
 
         }finally{glfwDestroyWindow(window);glfwTerminate();}
     }
     private static void deckPreview(com.ktkps.tobattle.core.BattleContent content,Path project,Path report)throws Exception{
-        var scene=new BoosterOpeningScene(BoosterAcceptance.receipt(content,20,true),0);
+        var scene=com.ktkps.tobattle.client.booster.BoosterReveal.createScene(BoosterAcceptance.receipt(content,20,true),0);
         var sheet=new BufferedImage(W*2,H*2,BufferedImage.TYPE_INT_RGB);var g=sheet.createGraphics();int stage=0;
         double time=0;
         for(int focus:new int[]{0,1,9,19}){
@@ -151,7 +112,7 @@ public final class BoosterOpeningVisualAcceptance {
         new org.joml.Matrix4f(projection).mul(plane.pose()).transformProject(point);
         return new org.joml.Vector2f((point.x+1)*W*.5f,(1-point.y)*H*.5f);
     }
-    private static void drawCard(Graphics2D g,BoosterOpeningScene.Pose p,BufferedImage image){
+    private static void drawCard(Graphics2D g,CardFanScene.Pose p,BufferedImage image){
         var q=new Quaternionf().rotateZ((float)Math.toRadians(p.angle())).rotateX((float)Math.toRadians(p.tiltX())).rotateY((float)Math.toRadians(p.tiltY()));var x=new Vector3f(1,0,0).rotate(q);var y=new Vector3f(0,1,0).rotate(q);
         var transform=new AffineTransform(x.x*p.printWidth()/image.getWidth(),x.y*p.printWidth()/image.getWidth(),y.x*p.height()/image.getHeight(),y.y*p.height()/image.getHeight(),p.x(),p.y());transform.translate(-image.getWidth()*.5,-image.getHeight()*.5);g.drawImage(image,transform,null);
     }

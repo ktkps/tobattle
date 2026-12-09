@@ -100,12 +100,9 @@ public final class WorldBattles {
                 var member = members.get(i); var opponent = members.get(1 - i);
                 boolean surrendered = battle.endingReason().equals("SURRENDER") && !member.entity.getUUID().equals(battle.view(member.entity.getUUID()).winner());
                 var view = battle.view(member.entity.getUUID());
-                results.put(member.entity.getUUID(), new WorldBattleResults.Pending(view.id(), member.result(battle.heroHealth(member.entity.getUUID())), opponent.entity.getUUID(), surrendered, due,opponent.entity instanceof ServerPlayer,opponent.entity instanceof ServerPlayer player?player.getGameProfile().getName():"",BuiltInRegistries.ENTITY_TYPE.getKey(opponent.entity.getType()).toString(),net.minecraft.network.chat.Component.Serializer.toJson(opponent.entity.getDisplayName(),server.registryAccess())));
-                if (member.entity instanceof ServerPlayer player) {
-                    var offer = BattleRewards.resolve(player, view.id(), player.getUUID().equals(view.winner()), surrendered, view.draw(),
-                            BuiltInRegistries.ENTITY_TYPE.getKey(opponent.entity.getType()).toString(), opponent.entity.getMaxHealth(), System.currentTimeMillis());
-                    com.ktkps.tobattle.network.BattleRewardNetwork.send(player, offer);
-                }
+                String booster=member.entity instanceof Mob&&member.entity.hasData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER)&&opponent.entity instanceof ServerPlayer&&opponent.entity.getUUID().equals(view.winner())&&!view.draw()?member.entity.getData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER):"";
+                results.put(member.entity.getUUID(), new WorldBattleResults.Pending(view.id(), member.result(battle.heroHealth(member.entity.getUUID())), opponent.entity.getUUID(), surrendered, due,opponent.entity instanceof ServerPlayer,opponent.entity instanceof ServerPlayer player?player.getGameProfile().getName():"",BuiltInRegistries.ENTITY_TYPE.getKey(opponent.entity.getType()).toString(),net.minecraft.network.chat.Component.Serializer.toJson(opponent.entity.getDisplayName(),server.registryAccess()),booster,SurrenderStrike.damage(opponent.entity)));
+                if(!booster.isEmpty())member.entity.setData(com.ktkps.tobattle.booster.BoosterCarriers.BOOSTER,"");
             }
         }
         public void acknowledge() {
@@ -275,7 +272,7 @@ public final class WorldBattles {
         var sourceMatch=store(server).matches.get(result.opponent());
         if(opponent==null&&sourceMatch!=null)opponent=sourceMatch.members.stream().map(member->member.entity).filter(entity->entity.getUUID().equals(result.opponent())).findFirst().orElse(null);
         boolean offlineCredit=false;
-        if(result.health()<=0&&opponent==null&&result.opponentPlayer()){
+        if((result.health()<=0||result.surrender())&&opponent==null&&result.opponentPlayer()){
             // Restore an offline player's vanilla stats/advancements and inventory for the kill context only.
             // This actor is never registered as an online player or spawned in the world.
             var profile=new com.mojang.authlib.GameProfile(result.opponent(),result.opponentName());
@@ -283,7 +280,7 @@ public final class WorldBattles {
             credit.connection=new net.minecraft.server.network.ServerGamePacketListenerImpl(server,new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),credit,net.minecraft.server.network.CommonListenerCookie.createInitial(profile,false));
             server.getPlayerList().load(credit);opponent=credit;offlineCredit=true;
         }
-        if(result.health()<=0&&opponent==null&&!result.opponentType().isEmpty()){
+        if((result.health()<=0||result.surrender())&&opponent==null&&!result.opponentType().isEmpty()){
             var type=BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(result.opponentType())).orElse(null);
             // A detached kill-context entity is never spawned or ticked. Its identity survives
             // chunk unload, removal of the winning mob and delayed application after restart.
@@ -300,7 +297,7 @@ public final class WorldBattles {
         }
         store(server).missingCredit.remove(id);
         results.remove(id); // Remove before callbacks to prevent duplicate application through reentrant events.
-        if (victim instanceof ServerPlayer player) BattleRewards.deliver(player, result.battle());
+        if(!result.booster().isEmpty())victim.spawnAtLocation(WorldBoosterRewards.stack((ServerLevel)victim.level(),result.booster()));
         restore(victim); store(server).frozen.remove(id);
         if(victim instanceof ServerPlayer player&&!store(server).matches.containsKey(id))protectAfterBattle(player);
         if (result.surrender()) {
@@ -308,7 +305,10 @@ public final class WorldBattles {
             catch(RuntimeException failure){LOGGER.error("Surrender penalty callback failed for {}",result.battle(),failure);}
         }
         if (!victim.isAlive()) return;
-        if (result.health() > 0) victim.setHealth(Math.min(victim.getMaxHealth(), result.health()));
+        if (result.health() > 0){
+            victim.setHealth(Math.min(victim.getMaxHealth(), result.health()));
+            if(result.surrender()&&victim instanceof ServerPlayer player){store(server).resolving.add(id);try{SurrenderStrike.apply(player,opponent,result.strikeDamage());}finally{store(server).resolving.remove(id);}}
+        }
         else {
             var source = new DamageSource(victim.damageSources().genericKill().typeHolder(), opponent){
                 @Override public net.minecraft.network.chat.Component getLocalizedDeathMessage(LivingEntity deceased){
@@ -330,6 +330,14 @@ public final class WorldBattles {
             if(opponent instanceof ServerPlayer player&&(player.isRemoved()||offlineCredit)){player.getStats().save();player.getAdvancements().save();}
         }
     }
+    /** Awards the regular datapack advancement when a pig kills a player during a tabletop match. */
+    public static void pigDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !BattleSessions.contains(player)
+                || !(event.getSource().getEntity() instanceof net.minecraft.world.entity.animal.Pig)) return;
+        var advancement = player.server.getAdvancements().get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("tobattle", "nasvinjachilsya"));
+        if (advancement != null) player.getAdvancements().award(advancement, "pig_death_in_battle");
+    }
+
     public static void drops(LivingDropsEvent event) {
         if (!(event.getEntity() instanceof Mob mob) || !(mob.level() instanceof ServerLevel level) || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) return;
         var key = store(level.getServer()).loot.get(mob.getUUID()); if (key == null) return;

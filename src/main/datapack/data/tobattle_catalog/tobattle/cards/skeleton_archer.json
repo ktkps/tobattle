@@ -18,7 +18,8 @@
       "entity_visual": {
         "equipment": {
           "mainhand": "minecraft:goat_horn"
-        }
+        },
+        "arm_pose": "toot_horn"
       }
     },
     "tobattle:collection": {

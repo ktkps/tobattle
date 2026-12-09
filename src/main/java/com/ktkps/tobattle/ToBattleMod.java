@@ -2,6 +2,7 @@ package com.ktkps.tobattle;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import com.ktkps.tobattle.server.DevelopmentCommands;
 import com.ktkps.tobattle.server.BattleSessions;
@@ -53,10 +54,17 @@ public final class ToBattleMod {
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.CollectionService::stopped);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.CollectionService::tick);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.CollectionService::contentSynced);
+        modEventBus.addListener(com.ktkps.tobattle.network.StatisticsNetwork::register);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.network.StatisticsNetwork::logout);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.network.StatisticsNetwork::stopped);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BattleAnalytics::stopped);
         modEventBus.addListener(BattleNetwork::register);
-        modEventBus.addListener(com.ktkps.tobattle.network.BattleRewardNetwork::register);
+        com.ktkps.tobattle.booster.BoosterCarriers.register(modEventBus);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBoosterRewards::position);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBoosterRewards::joined);
+        modEventBus.addListener(com.ktkps.tobattle.network.SurrenderStrikeNetwork::register);
         modEventBus.addListener(StandardDatapack::register);
-        NeoForge.EVENT_BUS.addListener(DevelopmentCommands::register);
+        if (!FMLEnvironment.production) NeoForge.EVENT_BUS.addListener(DevelopmentCommands::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.VerificationCommands::register);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.VerificationCommands::stopping);
         NeoForge.EVENT_BUS.addListener(BattleSessions::tick);
@@ -79,7 +87,7 @@ public final class ToBattleMod {
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::drops);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::tick);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::stopping);
-        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.BattleRewards::pigDeath);
+        NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.WorldBattles::pigDeath);
         NeoForge.EVENT_BUS.addListener(BattleSessions::loggedIn);
         NeoForge.EVENT_BUS.addListener(com.ktkps.tobattle.server.StarterBoosterDelivery::loggedIn);
         NeoForge.EVENT_BUS.addListener(BattleSessions::loggedOut);

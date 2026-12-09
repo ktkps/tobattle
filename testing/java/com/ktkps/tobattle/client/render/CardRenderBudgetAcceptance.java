@@ -1,6 +1,5 @@
 package com.ktkps.tobattle.client.render;
 
-import com.ktkps.tobattle.client.collection.TabletopInspector;
 import java.nio.file.*;
 import static com.ktkps.tobattle.acceptance.Checks.*;
 
@@ -29,11 +28,7 @@ public final class CardRenderBudgetAcceptance {
         var cold=new PortraitRefreshBudget.Ticket();check(budget.request(cold,true,true),"Time budget hides a new portrait");budget.forget(cold);
         budget.beginFrame();check(!budget.request(tickets[0],false,false),"Paused unchanged portrait is captured again");
         equal(1,CardCaptureResolution.scale(144));equal(2,CardCaptureResolution.scale(216));equal(3,CardCaptureResolution.scale(432));
-        var tray=new TabletopInspector(0,0,88,600,40);
-        equal(0f,tray.exposedHeight(0,0,-1));equal(100f,tray.exposedHeight(39,1,-1));
-        check(tray.exposedHeight(0,1,-1)>=tray.step()+4,"Overlap clips rounded corners");
-        check(tray.exposedHeight(0,1,1)>tray.exposedHeight(0,1,-1),"Raised card leaves a hole in the underlying draw order");
         Files.writeString(report.resolve("card-render-budget.txt"),"Deterministic workload: 40 visible animated portraits, 180 frames at 60 Hz. Warm captures="+total+", peak/frame="+peak+", per-portrait minimum="+java.util.Arrays.stream(updated).min().orElseThrow()+". Pixel counts per capture: 28800 / 115200 / 259200. This bounds scheduled work, not measured game FPS.\n");
-        System.out.println("PASS card render budget: 40 portraits, bounded warm captures, no starvation, cold/paused lifecycle, resolution tiers and overlap clipping");
+        System.out.println("PASS card render budget: 40 portraits, bounded warm captures, no starvation, cold/paused lifecycle, resolution tiers");
     }
 }

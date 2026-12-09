@@ -12,7 +12,7 @@ public final class DeckTooltipSessions {
     private static final class Session{
         final UUID token;final AbstractContainerMenu parent;ItemStack deck;final String identity;final int host;DeckTransferMenu transfer;int next=1;long touched;Object expectedContents;int expectedExtent;
         void remember(){expectedContents=deck.get(net.minecraft.core.component.DataComponents.CONTAINER);expectedExtent=deck.getOrDefault(CollectionItems.DECK_SLOTS.get(),0);}
-        Session(ServerPlayer p,Input input){token=input.token();parent=p.containerMenu;host=input.host();deck=parent.getSlot(host).getItem();CardItems.identify(deck);identity=CardItems.identity(deck);CardItems.compact(deck);transfer=new DeckTransferMenu(0,p.getInventory(),parent.getSlot(host).getSlotIndex(),CardItems.MAX_SLOTS,deck);touched=p.server.getTickCount();remember();}
+        Session(ServerPlayer p,Input input){token=input.token();parent=p.containerMenu;host=input.host();deck=parent.getSlot(host).getItem();CardItems.identify(deck);identity=CardItems.identity(deck);transfer=new DeckTransferMenu(0,p.getInventory(),parent.getSlot(host).getSlotIndex(),CardItems.MAX_SLOTS,deck);touched=p.server.getTickCount();remember();}
         boolean valid(ServerPlayer p){return p.containerMenu==parent&&host<parent.slots.size()&&CardItems.deck(parent.getSlot(host).getItem())&&identity.equals(CardItems.identity(parent.getSlot(host).getItem()))&&parent.stillValid(p)&&p.isAlive()&&!BattleSessions.contains(p)&&p.server.getTickCount()-touched<18000;}
     }
     public static void submit(ServerPlayer player,Input input){PacketDistributor.sendToPlayer(player,execute(player,input));}
@@ -40,8 +40,7 @@ public final class DeckTooltipSessions {
         boolean changed=current!=s.deck||!Objects.equals(s.expectedContents,current.get(net.minecraft.core.component.DataComponents.CONTAINER))||s.expectedExtent!=current.getOrDefault(CollectionItems.DECK_SLOTS.get(),0);
         if(changed){s.deck=current;s.transfer=new DeckTransferMenu(0,player.getInventory(),s.parent.getSlot(s.host).getSlotIndex(),CardItems.MAX_SLOTS,current);s.remember();}
         if(player.isCreative())s.parent.setCarried(input.cursor().copy());
-        if(input.action()==3||changed){s.next++;s.touched=player.server.getTickCount();s.parent.broadcastChanges();return result(player,input,true,current);}
-        if(input.slot()>=s.transfer.visibleSlots()){SESSIONS.remove(player);return result(player,input,false,ItemStack.EMPTY);}
+        if(input.action()==3||input.slot()>=s.transfer.visibleSlots()||!ItemStack.matches(input.expected(),s.transfer.getSlot(input.slot()).getItem())){s.next++;s.touched=player.server.getTickCount();s.parent.broadcastChanges();return result(player,input,true,current);}
         s.next++;s.touched=player.server.getTickCount();
         s.transfer.setCarried(s.parent.getCarried());s.parent.setCarried(ItemStack.EMPTY);
         try{s.transfer.clicked(input.slot(),input.button(),input.shift()?ClickType.QUICK_MOVE:ClickType.PICKUP,player);}

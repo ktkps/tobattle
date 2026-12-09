@@ -113,6 +113,7 @@ public final class BattleSessions {
         if(store.members.containsKey(first.getUUID())||store.members.containsKey(second.getUUID()))throw new IllegalStateException("Participant already in battle");
         battle.view(first.getUUID());battle.view(second.getUUID());
         var session=new Session(server,battle,first.getUUID(),second.getUUID());session.binding=binding;
+        BattleAnalytics.start(server,battle,first,second);
         session.members.forEach(member->store.members.put(member,session));publish(server,store,session,null,null,List.of());
         if(first instanceof net.minecraft.world.entity.Mob mob)com.ktkps.tobattle.server.ai.MobBattleAgents.attach(mob,session.id,server.getTickCount());
         if(second instanceof net.minecraft.world.entity.Mob mob)com.ktkps.tobattle.server.ai.MobBattleAgents.attach(mob,session.id,server.getTickCount());
@@ -120,7 +121,7 @@ public final class BattleSessions {
     public static void closeWorld(net.minecraft.server.MinecraftServer server,UUID member){
         var store=store(server);var session=store.members.get(member);if(session==null)return;
         for(UUID id:session.members){var player=server.getPlayerList().getPlayer(id);if(player!=null)detach(player,store,session,null);else detachOffline(store,session,id);}
-        session.battle.close();
+        BattleAnalytics.abort(server,session.battle);session.battle.close();
     }
     public static void disconnected(net.minecraft.world.entity.LivingEntity entity){
         var server=entity.getServer();if(server==null)return;var store=store(server);var session=store.members.get(entity.getUUID());if(session==null)return;
@@ -214,7 +215,8 @@ public final class BattleSessions {
                     current.activePlayer().equals(actor)&&current.revision()==request.revision()&&current.stage()==Battle.Stage.ACTIVE&&current.choice()==null?session.scene.freeze(server.getTickCount(),request.request()):Map.of());
             case TOGGLE_DEMOLITION -> session.battle.toggleDemolition(actor,request.card(),request.revision());
             case TOGGLE_ATTACK_SKIP -> session.battle.toggleAttackSkip(actor,request.card(),request.revision());
-            case SURRENDER -> session.battle.surrender(actor, request.revision());
+            // Surrender is an intent for this battle, independent of intervening bot actions.
+            case SURRENDER -> session.battle.surrender(actor, current.revision());
             case SYNC, ACKNOWLEDGE_RESULT -> throw new IllegalStateException("Session action already handled");
         };
         Result result = Result.valueOf(transition.status().name());
@@ -230,6 +232,7 @@ public final class BattleSessions {
         return ack;
     }
     private static void publish(MinecraftServer server, Store store, Session session, UUID sender, Ack ack, List<Battle.Event> events) {
+        BattleAnalytics.committed(server,session.battle,events);
         if(session.binding!=null&&(session.battle.view(session.members.getFirst()).stage()==Battle.Stage.FINISHED||session.battle.view(session.members.getFirst()).stage()==Battle.Stage.FAULTED))session.binding.finished(session.battle);
         session.scene.refresh(server.getTickCount());
         session.scene.committed(events,server.getTickCount());

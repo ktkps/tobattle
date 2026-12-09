@@ -14,6 +14,22 @@ final class BattleEquipment {
                 &&c.zone==Battle.Zone.PLAY_AREA&&c.type()==CardDefinition.Type.ITEM).forEach(c->used.add(c.itemSlot));
         if(card.itemSlot<0||used.contains(card.itemSlot)){int slot=0;while(used.contains(slot))slot++;card.itemSlot=slot;}
     }
+    /** Equipment changes also change the hero's public projection, without mutating the hero. */
+    static void projectHero(BattleExecution e){
+        for(var participant:e.state.players.values()){
+            var hero=e.state.cards.get(participant.hero);if(hero==null)continue;
+            boolean changed=e.state.journal.known.entrySet().stream().anyMatch(entry->{
+                var before=entry.getValue().get(hero.id);
+                var after=Battle.cardView(e.state,hero,entry.getKey());
+                if(before==null||before.visibleStats()==null||after.visibleStats()==null)return false;
+                var a=before.visibleStats();var b=after.visibleStats();
+                return a.weapon()!=b.weapon()||a.attack()!=b.attack()||a.durability()!=b.durability()
+                        ||a.maximumDurability()!=b.maximumDurability()||!a.tags().equals(b.tags())
+                        ||before.face()!=null&&after.face()!=null&&!before.face().printed().equals(after.face().printed());
+            });
+            if(changed)e.change(BattleChange.Kind.CARD_UPDATED,hero.id,"EQUIPMENT_UPDATED");
+        }
+    }
     static void position(BattleExecution e,UUID actor,BattleState.Card card,BoardGeometry.Pose pose){
         card.pose=pose;
         if(card.type()!=CardDefinition.Type.ITEM||!card.controller.equals(actor))return;

@@ -16,12 +16,16 @@
   "data": {
     "tobattle:appearance": {
       "frame": "common",
-      "entity": "minecraft:pig"
+      "entity": "minecraft:pig",
+      "entity_visual": {
+        "saddled": true
+      }
     },
     "catalog:attack": 1,
     "tobattle:collection": {
       "rarity": "common"
-    }
+    },
+    "catalog:recipient": "equipped"
   },
   "tags": [
     "tobattle:melee"

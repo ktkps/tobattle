@@ -9,6 +9,7 @@ public final class CardStockGeometry {
     public record Point(float x, float y) {}
     public static final List<Point> OUTLINE = outline(WIDTH, HEIGHT, RADIUS);
 
+    public static float stackDepth(int count){return count<=1?THICKNESS*.60f/144:Math.min(.14f,.025f+count*.002f);}
     private CardStockGeometry() {}
 
     static List<Point> outline(float width, float height, float radius) {

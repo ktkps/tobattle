@@ -34,7 +34,7 @@ public final class MobBattleAi {
     private final Set<Long> attemptedPlays=new HashSet<>();
     private record Move(long card,UUID id,SceneProtocol.Lease lease,long start,long revision,BoardGeometry.Pose from,BoardGeometry.Pose to) {}
     private record Throw(long card,UUID id,SceneProtocol.Lease lease,long start,int side,int direction) {}
-    private static int actionDelay(){return ThreadLocalRandom.current().nextInt(10,19);}
+    private static int actionDelay(){return ThreadLocalRandom.current().nextInt(30,41);}
     public MobBattleAi(UUID actor,UUID battle,Host host){this(actor,battle,host,BoardTactics.Style.BALANCED);}
     public MobBattleAi(UUID actor,UUID battle,Host host,BoardTactics.Style style){this.actor=actor;this.battle=battle;this.host=host;this.style=Objects.requireNonNull(style);}
     public boolean tick(long tick){
@@ -154,11 +154,11 @@ public final class MobBattleAi {
                 ||view.cards().stream().noneMatch(c->c.id()==m.card()&&c.zone()==Battle.Zone.PLAY_AREA)){
             cancelMove();nextTick=tick+actionDelay();return;
         }
-        long elapsed=tick-m.start();double t=Math.clamp(elapsed/3.0,0,1);t=t*t*(3-2*t);
+        long elapsed=tick-m.start();double t=Math.clamp(elapsed/8.0,0,1);t=t*t*(3-2*t);
         var pose=new BoardGeometry.Pose(m.from().x()+(m.to().x()-m.from().x())*t,m.from().y()+(m.to().y()-m.from().y())*t,m.from().angle());
         host.motion(new SceneProtocol.Command(battle,m.card(),m.id(),m.lease().generation(),elapsed+1,
-                elapsed<3?SceneProtocol.Operation.SAMPLE:SceneProtocol.Operation.RELEASE,SceneMotion.State.still(pose),SceneMotion.BOARD_BOUNDS,false));
-        if(elapsed>=3){
+                elapsed<8?SceneProtocol.Operation.SAMPLE:SceneProtocol.Operation.RELEASE,SceneMotion.State.still(pose),SceneMotion.BOARD_BOUNDS,false));
+        if(elapsed>=8){
             host.submit(new Request(battle,UUID.randomUUID(),view.revision(),Action.REPOSITION,m.card(),m.to(),null,List.of(),false,m.lease()));
             movement=null;nextTick=tick+actionDelay();
         }

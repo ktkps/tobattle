@@ -5,7 +5,7 @@
   "name": "@tobattle_catalog.card.rabbit.name",
   "description": "@tobattle_catalog.card.rabbit.description",
   "cost": 1,
-  "attack": 0,
+  "attack": 1,
   "max_health": 1,
   "durability": 0,
   "departure": "default",

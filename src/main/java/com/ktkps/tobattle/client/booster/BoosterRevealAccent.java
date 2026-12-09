@@ -1,5 +1,7 @@
 package com.ktkps.tobattle.client.booster;
 
+import com.ktkps.tobattle.client.cards.CardFanScene;
+
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -13,7 +15,7 @@ public final class BoosterRevealAccent {
     public record Quad(float[] xy,int color){}
     public static int rank(String rarity){return switch(rarity){case "rare"->1;case "mythic"->2;case "legendary"->3;default->0;};}
     public static int color(String rarity){return switch(rank(rarity)){case 1->0xFF67AFFF;case 2->0xFFC17AFF;case 3->0xFFFFC45E;default->0xFF90BCC6;};}
-    public static List<Quad> geometry(BoosterOpeningScene.Pose pose,String rarity,float age,long seed){
+    public static List<Quad> geometry(CardFanScene.Pose pose,String rarity,float age,long seed){
         int rank=rank(rarity);float life=.30f+rank*.31f;
         if(rank==0||age<0||age>=life)return List.of();
         float fade=(1-age/life)*(1-age/life),attack=Math.min(1,age/.035f),strength=fade*attack;
@@ -41,12 +43,12 @@ public final class BoosterRevealAccent {
         }
         return out;
     }
-    private static void add(List<Quad> out,BoosterOpeningScene.Pose pose,float[] xy,int color){
+    private static void add(List<Quad> out,CardFanScene.Pose pose,float[] xy,int color){
         float a=(float)Math.toRadians(pose.angle()),c=(float)Math.cos(a),s=(float)Math.sin(a);
         for(int i=0;i<4;i++){float x=xy[i*2],y=xy[i*2+1];xy[i*2]=pose.x()+x*c-y*s;xy[i*2+1]=pose.y()+x*s+y*c;}
         out.add(new Quad(xy,color));
     }
-    private static void line(List<Quad> out,BoosterOpeningScene.Pose pose,float x,float y,float bx,float by,float width,int color){
+    private static void line(List<Quad> out,CardFanScene.Pose pose,float x,float y,float bx,float by,float width,int color){
         float length=(float)Math.hypot(bx-x,by-y);if(length<.001f)return;
         float dx=-(by-y)/length*width*.5f,dy=(bx-x)/length*width*.5f;
         add(out,pose,new float[]{x+dx,y+dy,bx+dx,by+dy,bx-dx,by-dy,x-dx,y-dy},color);

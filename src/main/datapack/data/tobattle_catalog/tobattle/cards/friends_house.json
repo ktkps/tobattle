@@ -19,11 +19,11 @@
   },
   "data": {
     "tobattle:appearance": {
-      "frame": "common",
+      "frame": "rare",
       "item": "minecraft:oak_planks"
     },
     "tobattle:collection": {
-      "rarity": "common"
+      "rarity": "rare"
     },
     "catalog:amount": 1,
     "tobattle:description_values": {

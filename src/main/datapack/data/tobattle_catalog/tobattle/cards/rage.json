@@ -16,7 +16,7 @@
   "data": {
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:blaze_powder"
+      "item": "minecraft:pufferfish"
     },
     "tobattle:collection": {
       "rarity": "common"

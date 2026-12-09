@@ -1,4 +1,5 @@
 package com.ktkps.tobattle.client.table;
+import net.minecraft.client.resources.language.I18n;
 import com.ktkps.tobattle.client.render.AttackTargetRenderer;
 import com.ktkps.tobattle.client.render.CardMarkerRenderer;
 import com.ktkps.tobattle.client.render.CardSleepRenderer;
@@ -86,7 +87,7 @@ public final class BattleScreen extends Screen {
             renderBackground(g,mx,my,partialTick);
             g.pose().scale(layout.scale,layout.scale,1);
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);RenderSystem.setShaderColor(1,1,1,1);
-            if(view==null){label(g,"Ожидание состояния партии…",layout.width/2,layout.height/2,0xFFE6E1D5);return;}
+            if(view==null){label(g,I18n.get("battle.tobattle.waiting_state"),layout.width/2,layout.height/2,0xFFE6E1D5);return;}
             playfield(g);
             EffectFlightRenderer.render(g,frame,true);
             var held=frame.card(frame.held());
@@ -102,7 +103,7 @@ public final class BattleScreen extends Screen {
                 if(frame.choice()==null)TurnTransitionRenderer.render(g,font,frame);
                 endTurn.render(g,(int)mouseX,(int)mouseY,partialTick);
                 if(!frame.feedback().isEmpty())label(g,frame.feedback(),layout.width/2,layout.height-112,0xFFFFB99F);
-                if(!frame.available())label(g,"Восстановление связи…",layout.width/2,70,0xFFFFCF82);
+                if(!frame.available())label(g,I18n.get("battle.tobattle.reconnecting"),layout.width/2,70,0xFFFFCF82);
             }
             try(var effects=GuiRenderScope.pose(g)){
                 g.pose().translate(0,0,BattleUiTheme.EFFECTS);
@@ -122,8 +123,8 @@ public final class BattleScreen extends Screen {
                 g.pose().translate(0,0,BattleUiTheme.OUTCOME);
                 if(frame.result()!=null)BattleResultRenderer.render(g,font,frame);
                 if(view.stage()==Battle.Stage.FAULTED){
-                    label(g,"Бой остановлен из-за ошибки",layout.width/2,layout.height/2,0xFFFFB99F);
-                    button(g,"Завершить",layout.width/2-70,layout.height/2+24,140,24,frame.ready());
+                    label(g,I18n.get("battle.tobattle.stopped"),layout.width/2,layout.height/2,0xFFFFB99F);
+                    button(g,I18n.get("battle.tobattle.finish"),layout.width/2-70,layout.height/2+24,140,24,frame.ready());
                 }
             }
             if(menu)try(var menuLayer=GuiRenderScope.pose(g)){g.pose().translate(0,0,BattleUiTheme.MENU);settings(g);}
@@ -168,12 +169,10 @@ public final class BattleScreen extends Screen {
         }
     }
     private void pileTooltip(GuiGraphics g) {
-        for (boolean own : List.of(true, false)) for (Battle.Zone zone : List.of(Battle.Zone.DRAW)) {
-            var point = layout.pile(zone, own); int count = pileCards(zone, own).size();
+        for (boolean own : List.of(true, false)) {
+            var point = layout.pile(Battle.Zone.DRAW, own); int count = pileCards(Battle.Zone.DRAW, own).size();
             if (!BattleLayout.hit(mouseX, mouseY, point.x(), point.y(), point.angle(), layout.cardWidth, layout.cardHeight)) continue;
-            int rem100 = count % 100, rem10 = count % 10;
-            String word = rem100 >= 11 && rem100 <= 14 ? "карт" : rem10 == 1 ? "карта" : rem10 >= 2 && rem10 <= 4 ? "карты" : "карт";
-            String text = (zone == Battle.Zone.DRAW ? "Добор: " : "Сброс: ") + count + " " + word;
+            String text = I18n.get("battle.tobattle.draw_pile", count);
             int w = font.width(text) + 12;
             int x = (int)Math.clamp(mouseX + 12, 4, layout.width - w - 4);
             int y = (int)Math.clamp(mouseY + 10, 4, layout.height - 22);
@@ -231,8 +230,8 @@ public final class BattleScreen extends Screen {
             }
         }
         if(!frame.boardChoice()){
-            button(g, "Подтвердить " + frame.selected().size() + "/" + choice.maximum(), layout.width / 2 - 90, layout.height - 122, 180, 24, frame.canConfirm());
-            if (choice.cancelable()) button(g, "Отмена · ПКМ", layout.width / 2 - 70, layout.height - 96, 140, 20, frame.ready());
+            button(g, I18n.get("battle.tobattle.choice.confirm", frame.selected().size(), choice.maximum()), layout.width / 2 - 90, layout.height - 122, 180, 24, frame.canConfirm());
+            if (choice.cancelable()) button(g, I18n.get("battle.tobattle.choice.cancel"), layout.width / 2 - 70, layout.height - 96, 140, 20, frame.ready());
         }else if(choice.minimum()!=1 || choice.maximum()!=1){
             var confirm=boardConfirm();
             button(g,"✓",confirm.x(),confirm.y(),confirm.width(),confirm.height(),frame.canConfirm());
@@ -244,14 +243,14 @@ public final class BattleScreen extends Screen {
         int x = (int)layout.width / 2 - 110, y = (int)layout.height / 2 - 45;
         g.fill(x, y, x + 220, y + 90, 0xF60E121D); g.renderOutline(x, y, 220, 90, 0xFF4A689A);
         g.fill(x + 2, y + 2, x + 218, y + 4, 0xFF658DD8);
-        label(g, "Сдаться?", layout.width / 2, y + 12, 0xFFFF5555);
-        label(g, "Будет засчитано поражение", layout.width / 2, y + 33, 0xFFCCDDEE);
+        label(g, I18n.get("battle.tobattle.surrender.title"), layout.width / 2, y + 12, 0xFFFF5555);
+        label(g, I18n.get("battle.tobattle.surrender.description"), layout.width / 2, y + 33, 0xFFCCDDEE);
         g.fill(x + 18, y + 58, x + 102, y + 78, 0xDD400E0E);
         g.renderOutline(x + 18, y + 58, 84, 20, 0xFFCC3333);
-        button(g, "Сдаться", x + 18, y + 58, 84, 20, frame.canSurrender());
+        button(g, I18n.get("battle.tobattle.surrender.confirm"), x + 18, y + 58, 84, 20, frame.canSurrender());
         g.fill(x + 118, y + 58, x + 202, y + 78, 0xDD182234);
         g.renderOutline(x + 118, y + 58, 84, 20, 0xFF447799);
-        button(g, "Отмена", x + 118, y + 58, 84, 20, true);
+        button(g, I18n.get("battle.tobattle.cancel"), x + 118, y + 58, 84, 20, true);
     }
     private void label(GuiGraphics g, String text, float x, float y, int color) { g.drawCenteredString(font, text, (int)x, (int)y, color); }
     private void button(GuiGraphics g, String text, float x, float y, float w, float h, boolean enabled) {
@@ -273,14 +272,11 @@ public final class BattleScreen extends Screen {
         if (menu) {
             float dx = layout.width / 2 - 110, dy = layout.height / 2 - 45;
             if (button == 1 || inside(mx, my, dx + 118, dy + 58, 84, 20)) menu = false;
-            else if (button == 0 && inside(mx, my, dx + 18, dy + 58, 84, 20)) { input.send(Action.SURRENDER, 0, null); menu = false; }
+            else if (button == 0 && frame.canSurrender() && inside(mx, my, dx + 18, dy + 58, 84, 20)) { input.send(Action.SURRENDER, 0, null); menu = false; }
             return true;
         }
         if (view.stage() == Battle.Stage.FINISHED || view.stage() == Battle.Stage.FAULTED) {
             if(button==0 && frame.result()==null){session.skipTerminalPresentation();session.clickSound();return true;}
-            if(button==0 && frame.result()!=null && !com.ktkps.tobattle.client.BattleRewardClient.animationComplete(view.id(),System.nanoTime())){
-                session.skipResultAnimation();session.clickSound();return true;
-            }
             if(button==0 && frame.result()!=null && !frame.result().canConfirm()){
                 session.skipResultAnimation();session.clickSound();return true;
             }

@@ -25,6 +25,16 @@ public final class ClientModelAcceptance {
         com.ktkps.tobattle.client.animation.CreatureAudioAcceptance.run(c,content,ClientBattleState::apply);
         com.ktkps.tobattle.client.animation.EquipmentAnimationAcceptance.run(c,content,ClientBattleState::apply);
         com.ktkps.tobattle.client.animation.CardClashAcceptance.run(c,content,ClientBattleState::apply);
+        c.run("surrender input: allowed during opening and animations, disabled after terminal outcome",()->{
+            var deck=Collections.nCopies(20,"tobattle:basic_energy");var battle=new Battle(content,new com.ktkps.tobattle.scripting.LuaEffectRuntime(),new Battle.Participant(A,"tobattle_lab:hero",deck),new Battle.Participant(B,"tobattle_lab:hero",deck),12345);
+            try{
+                var connection=new ClientBattleConnection();var model=connection.state();model.apply(wire(new BattleProtocol.Message(1,A,battle.view(A).id(),BattleProtocol.Kind.STATE,null,battle.view(A),List.of(),null,true)));
+                var movement=new com.ktkps.tobattle.client.table.TableMovement(battle.view(A).id(),A,model,ignored->{});var input=new com.ktkps.tobattle.client.table.BattleInteraction(connection,movement,A);
+                check(input.canSurrender(),"Opening blocks surrender");input.animating(true);check(input.canSurrender(),"Animation blocks surrender");
+                var result=battle.surrender(A,battle.revision());model.apply(wire(new BattleProtocol.Message(2,A,battle.view(A).id(),BattleProtocol.Kind.STATE,null,battle.view(A),result.events().stream().filter(e->e.viewers().contains(A)).map(e->e.projections().get(A)).toList())));
+                check(!input.canSurrender(),"Terminal battle offers surrender again");
+            }finally{battle.close();}
+        });
         c.run("weapon widget: existing identity follows hero, picks and inspects equipment separately from hero in both views",()->{
             var definition=new CardDefinition("test:widget_weapon",CardDefinition.Type.ITEM,0,5,0,5,CardDefinition.Departure.DEFAULT,Set.of(),"Widget weapon","",Map.of(),Map.of(),Map.of(),new ProgramData.Schema(Map.of()),false,true,EffectRuntime.Access.OWN,true);
             var definitions=new LinkedHashMap<>(content.cards());definitions.put(definition.id(),definition);

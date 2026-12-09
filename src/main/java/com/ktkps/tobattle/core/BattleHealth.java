@@ -62,7 +62,6 @@ final class BattleHealth {
         // No state, reservations or author charges are committed until all arithmetic is valid.
         if(weaponWear!=null){var key=new Resource(weaponWear.id);staged.put(key,Math.subtractExact(staged.getOrDefault(key,weaponWear.value()),1));}
         transaction.commit();staged.forEach((key,value)->e.card(key.card).value(value));
-        if(weaponWear!=null)e.change(WEAPON_WORN,weaponWear.id,"DURABILITY");
         armorUses.forEach((card,units)->{e.modifiers.consumeArmor(card,units);e.change(CARD_UPDATED,card,"ARMOR");});
         long id=plans.isEmpty()?0:++e.state.effectGroup;
         var facts=new ArrayList<BattleTriggers.Delivery>();
@@ -85,6 +84,9 @@ final class BattleHealth {
             facts.add(e.fact(BattleSignal.Kind.HEALTH_CHANGED.key(),victim,null,null,cause,id,values,e.state.players.keySet(),e.snapshots(victim),i.source(),i.actor()));
             facts.add(e.fact((i.kind().equals("damage")?BattleSignal.Kind.DAMAGE_RESOLVED:BattleSignal.Kind.HEALING_RESOLVED).key(),victim,null,null,cause,id,values,e.state.players.keySet(),e.snapshots(victim),i.source(),i.actor()));
         }
+        // Show the atomic hit first, then wear and its adjacent hero projection together.
+        if(weaponWear!=null)e.change(WEAPON_WORN,weaponWear.id,"DURABILITY");
+        BattleEquipment.projectHero(e);
         e.publish(facts.toArray(BattleTriggers.Delivery[]::new));e.settle();return List.copyOf(all);
     }
     private Map<String,Object> receipt(HealthResult r){var m=new LinkedHashMap<String,Object>();m.put("target",new ProgramData.Reference(e.id,ProgramData.Kind.CARD,Long.toString(r.target())));m.put("before",r.before());m.put("after",r.after());m.put("amount",r.amount());return Map.copyOf(m);}
@@ -106,7 +108,7 @@ final class BattleHealth {
             e.change(CARD_CHANGED,card.id,e.source(),0,new BattleChange.Health(r.before(),r.after(),r.amount()),"DIRECT");
             e.publish(e.fact(BattleSignal.Kind.HEALTH_CHANGED.key(),card,null,null,"DIRECT",0,receipt(r)));
         }
-        e.settle();return List.copyOf(results);
+        BattleEquipment.projectHero(e);e.settle();return List.copyOf(results);
     }
 
 }

@@ -212,6 +212,16 @@ final class CompositionTests {
                 a.play(A,"tobattle_catalog:pings");b.play(A,"tobattle_catalog:pings");equal(a.heroHealth(B),b.heroHealth(B));equal(37,a.heroHealth(B));
             }
         });
+        c.run("terminal: either participant can surrender during opening and late mulligans cannot resume it",()->{
+            for(var actor:List.of(A,B)){
+                var deck=Collections.nCopies(20,"tobattle:basic_energy");
+                var battle=new Battle(content,new com.ktkps.tobattle.scripting.LuaEffectRuntime(),new Battle.Participant(A,"tobattle_lab:hero",deck),new Battle.Participant(B,"tobattle_lab:hero",deck),12345);
+                try{
+                    equal(Battle.Status.APPLIED,battle.surrender(actor,battle.revision()).status());equal(actor.equals(A)?B:A,battle.view(A).winner());equal(Battle.Stage.FINISHED,battle.view(A).stage());
+                    long revision=battle.revision();equal(Battle.Status.REFUSED,battle.mulligan(A,false,revision).status());equal(Battle.Status.REFUSED,battle.surrender(B,revision).status());equal(revision,battle.revision());
+                }finally{battle.close();}
+            }
+        });
         c.run("terminal: surrender during choice cancels waiting and all late responses", () -> {
             var pack=withScript(content,"test:surrender_wait","return function(c) return api.perform('choose',{options={c.hero}},function(r) error('late execution') end) end");
             try(var f=new BattleFixture(pack,"test:surrender_wait")) {

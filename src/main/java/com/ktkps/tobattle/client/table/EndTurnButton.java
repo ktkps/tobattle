@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client.table;
 
+import net.minecraft.client.resources.language.I18n;
 import com.ktkps.tobattle.client.render.GuiRenderScope;
 
 import net.minecraft.client.Minecraft;
@@ -30,7 +31,7 @@ public class EndTurnButton extends AbstractWidget {
     private final Runnable clickSound;
 
     public EndTurnButton(int x, int y, int width, int height, Runnable onClickAction,Runnable clickSound) {
-        super(x, y, width, height, Component.literal("Конец хода"));
+        super(x, y, width, height, Component.translatable("battle.tobattle.end_turn"));
         this.onClickAction = onClickAction;
         this.clickSound=clickSound;
     }
@@ -142,7 +143,7 @@ public class EndTurnButton extends AbstractWidget {
             // Текст таймера с тактильным пульсом каждую секунду
             float tickBounce = (float) Math.exp(-subSec * 4.0) * 0.16f; // эффект удара секундной стрелки
             String timerIcon = (subSec < 0.5f) ? "⏳ " : "⌛ ";
-            String timerStr = timerIcon + displaySeconds + " сек";
+            String timerStr = timerIcon + I18n.get("battle.tobattle.seconds", displaySeconds);
             int textW = font.width(timerStr);
             int textX = x + (w - textW) / 2;
             int textY = y + (h - 8) / 2;
@@ -162,7 +163,7 @@ public class EndTurnButton extends AbstractWidget {
             }
 
         } else {
-            com.ktkps.tobattle.client.render.BattleButtonRenderer.render(g,font,x,y,w,h,"Конец хода",active,hovered,false);
+            com.ktkps.tobattle.client.render.BattleButtonRenderer.render(g,font,x,y,w,h,I18n.get("battle.tobattle.end_turn"),active,hovered,false);
 
         }
     }
@@ -186,7 +187,7 @@ public class EndTurnButton extends AbstractWidget {
         g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFF28303C);
 
         // Текст: чёткий, полностью видимый
-        String label = "Ход врага";
+        String label = I18n.get("battle.tobattle.opponent_turn");
         int textX = x + (w - font.width(label)) / 2;
         int textY = y + (h - 8) / 2;
 

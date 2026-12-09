@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client;
 
+import net.minecraft.client.resources.language.I18n;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.core.BoardGeometry;
 import com.ktkps.tobattle.network.BattlePayloads;
@@ -43,8 +44,8 @@ public final class ClientBattleConnection {
     }
     public Request send(Action action,long card,BoardGeometry.Pose pose,UUID choice,java.util.List<Integer> selected,boolean cancel,com.ktkps.tobattle.network.SceneProtocol.Lease lease) {
         if (action == Action.SYNC) { synchronize(); return sync; }
-        if (!state.available() || state.view() == null) throw new IllegalStateException("Нет доступного снимка партии. Выполните sync.");
-        if (pending != null || sync != null || assembly != null) throw new IllegalStateException("Ожидается подтверждение сервера.");
+        if (!state.available() || state.view() == null) throw new IllegalStateException(I18n.get("battle.tobattle.connection.no_snapshot"));
+        if (pending != null || sync != null || assembly != null) throw new IllegalStateException(I18n.get("battle.tobattle.connection.pending"));
         Battle.View view = state.view();
         pending = new Request(view.id(), UUID.randomUUID(), view.revision(), action, card, pose, choice, selected, cancel, lease);
         sentAt = System.nanoTime(); retried = false; transmit(pending);
@@ -56,7 +57,7 @@ public final class ClientBattleConnection {
         catch (RuntimeException failure) { LOGGER.error("Cannot transmit battle motion", failure); needsSync = true; }
     }
     public void retry() {
-        if (pending == null) throw new IllegalStateException("Нет ожидающего действия.");
+        if (pending == null) throw new IllegalStateException(I18n.get("battle.tobattle.connection.no_pending"));
         transmit(pending); retried = true; sentAt = System.nanoTime();
     }
     public void synchronize() {
@@ -68,7 +69,7 @@ public final class ClientBattleConnection {
         syncAt = System.nanoTime(); transmit(sync);
     }
     private static void transmit(Request request) {
-        if (Minecraft.getInstance().getConnection() == null) throw new IllegalStateException("Нет соединения с сервером.");
+        if (Minecraft.getInstance().getConnection() == null) throw new IllegalStateException(I18n.get("battle.tobattle.connection.disconnected"));
         PacketDistributor.sendToServer(new BattlePayloads.Command(request));
     }
     public void receive(BattlePayloads.Part part) {

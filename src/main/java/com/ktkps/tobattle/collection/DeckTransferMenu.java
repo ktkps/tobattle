@@ -28,7 +28,7 @@ public final class DeckTransferMenu extends AbstractContainerMenu {
     }
     private Slot deckSlot(final int address){return new Slot(contents,address,0,0){
         @Override public boolean isActive(){return address<visibleSlots();}
-        @Override public boolean mayPlace(ItemStack item){return CardItems.card(item)&&total()<DeckRules.MAX_CARDS;}
+        @Override public boolean mayPlace(ItemStack item){return CardItems.card(item)&&total()-getItem().getCount()<DeckRules.MAX_CARDS;}
         @Override public int getMaxStackSize(ItemStack item){return Math.min(item.getMaxStackSize(),Math.max(0,DeckRules.MAX_CARDS-total()+getItem().getCount()));}
     };}
     private void playerSlot(int index,int x,int y){final int inventoryAddress=index;addSlot(new Slot(inventory,index,x,y){@Override public boolean mayPickup(Player p){return inventoryAddress!=DeckTransferMenu.this.source;}@Override public boolean mayPlace(ItemStack s){return inventoryAddress!=DeckTransferMenu.this.source;}});}

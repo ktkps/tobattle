@@ -17,7 +17,7 @@
     "catalog:amount": 0,
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:blue_ice"
+      "item": "minecraft:clock"
     },
     "tobattle:collection": {
       "rarity": "common"

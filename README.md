@@ -1,9 +1,19 @@
 # ToBattle
 
-A datapack-driven card game for Minecraft 1.21.1 on NeoForge, under development.
-Requires Java 21; the Gradle wrapper is included.
+A collectible card game for Minecraft 1.21.1. Build a deck, fight mobs and players in tactical card battles, and collect new cards from boosters.
 
-## Current development state — 16 November 2026
+## Install and play
+
+Use Minecraft Java Edition **1.21.1**, **NeoForge 21.1.228 or later in the 21.1 series**, and **Java 21**. Put the ToBattle JAR in `mods/`. On a dedicated server, install the same mod version on the server and every client.
+
+Start with a starter deck from the ToBattle creative inventory if you are trying the mod in a test world. Keep a valid deck in your hotbar and attack an eligible mob equipped for card battles. A valid deck contains 20–100 cards, including exactly one starting hero.
+
+- [Create a datapack with cards, decks, and boosters (Russian)](docs/datapack-authoring.md)
+- [Release notes](CHANGELOG.md)
+
+ToBattle's original mod code and assets are **All Rights Reserved**. The [bundled datapack](src/main/datapack/LICENSE.txt) and the [example datapack](examples/first-datapack/LICENSE.txt) are licensed under MIT. The NeoForge project template has its own [license](TEMPLATE_LICENSE.txt).
+
+## Battle rules
 
 Creatures have attack, health and consumable armor. Health does not regenerate automatically.
 Each attacker has one forward ray: the nearest enemy creature or structure blocks it;
@@ -12,7 +22,7 @@ Ranged is a classification tag with no built-in attack or retaliation effect.
 Creatures retaliate; heroes do not retaliate by default. A hero's attack uses the equipped
 item's attack and spends one durability. Structures remain movable.
 
-Cards use **schema 4**, Lua author API **4**. Battle network protocol is **55**;
+Cards use **schema 4**, Lua author API **4**. Battle network protocol is **56**;
 clients and server must match. Directional stats have been removed.
 
 Cards move individually and may overlap freely. There are no attack groups or automatic displacement.
@@ -42,7 +52,7 @@ See [physical card inventory and migration](docs/card-inventory.md).
 .\gradlew.bat runClient
 ~~~
 
-Start a battle: /tobattle dev start <opponent> [deck].
+In a development run, start a test battle with `/tobattle dev start <opponent> tobattle_catalog:starter`.
 Drag cards to play or move them; the wheel scrolls inspection/history and does not rotate cards. RMB retains building demolition and gesture cancellation. Server rules authorize all actions.
 Both players see shared card motion and permitted target previews. Cards remain at their released positions; ending a turn freezes current server positions for combat.
 
@@ -54,7 +64,7 @@ Both players see shared card motion and permitted target previews. Cards remain 
 
 The targeted suites use production rules, Lua and public/client-model contracts.
 They do not open the Minecraft client. In-game visual checks and FPS measurements remain necessary.
-Use /tobattle_client render_stats to inspect face-cache and model-capture counters.
+In development runs, use `/tobattle_client render_stats` to inspect face-cache and model-capture counters. Server operators can validate active datapacks with `/tobattle validate` in both development and release builds.
 
 The complete build/check pipeline also runs server GameTests, release-content checks and
 JAR isolation verification. Run it when a release artifact is wanted:

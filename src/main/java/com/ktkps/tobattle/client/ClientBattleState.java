@@ -217,7 +217,7 @@ public final class ClientBattleState {
                 if (fact.sequence() <= previous) continue;
                 if (fact.card() != null) object(fact.card().id());
                 if (fact.source() != null) object(fact.source().id());
-                history.accept(fact); accepted.add(fact);
+                accepted.add(fact);
             }
             if (!accepted.isEmpty()) changeSequence = accepted.getLast().sequence();
             viewer = message.viewer(); view = message.snapshot(); available = true; lastFacts = List.copyOf(accepted);
@@ -254,6 +254,8 @@ public final class ClientBattleState {
     }
     /** Display cursor reduction; consumers never construct substitute card views or search ahead. */
     public void beginDisplay(BattleChange change) {
+        // History follows the same display cursor as cards; queued facts must not appear ahead of play.
+        history.accept(change);
         if (change.card() != null) {
             var delta = change.card(); var after = delta.after();
             object(delta.id()).presentationBefore=permitted(delta.before());

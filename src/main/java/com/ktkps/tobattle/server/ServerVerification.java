@@ -12,8 +12,8 @@ public final class ServerVerification {
         var result=new ArrayList<String>();var registry=server.registryAccess();
         var outcomes=WorldBattleResults.get(server).save(new CompoundTag(),registry);
         equal(outcomes,WorldBattleResults.load(outcomes,registry).save(new CompoundTag(),registry));result.add("PASS terminal outcome storage");
-        var rewards=BattleRewards.get(server).save(new CompoundTag(),registry);
-        equal(rewards,BattleRewards.load(rewards,registry).save(new CompoundTag(),registry));result.add("PASS reward storage");
+        var rewards=WorldBoosterRewards.Data.get(server.overworld()).save(new CompoundTag(),registry);
+        equal(rewards,WorldBoosterRewards.Data.load(rewards,registry).save(new CompoundTag(),registry));result.add("PASS reward storage");
         var mobs=CollectionPersistence.MobCollectionsData.get(server).save(new CompoundTag(),registry);
         equal(mobs,CollectionPersistence.MobCollectionsData.load(mobs,registry).save(new CompoundTag(),registry));result.add("PASS mob collection storage");
         var rules=ServerContent.current(server).collection().rules();

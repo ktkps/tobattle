@@ -13,7 +13,7 @@
     "play": "tobattle_catalog:effects"
   },
   "data": {
-    "catalog:effect": "break_weapon",
+    "catalog:effect": "destroy_items",
     "tobattle:appearance": {
       "frame": "common",
       "entity": "minecraft:slime"

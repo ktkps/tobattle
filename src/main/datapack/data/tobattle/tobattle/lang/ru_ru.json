@@ -16,7 +16,7 @@
   "tobattle.type.hero.description": "Если здоровье закончится, бой проигран.",
   "tobattle.type.creature.description": "Сражается на столе.",
   "tobattle.armor": "Броня",
-  "tobattle.armor.description": "Снижает физический урон до минимума 1. При срабатывании теряет 1 броню.",
+  "tobattle.armor.description": "При физическом попадании каждая текущая единица брони блокирует 1 ед. урона, оставляя минимум 1 ед. урона. Если броня снизила урон, она уменьшается на 1.",
   "tobattle.inspect.cost": "Стоимость",
   "tobattle.rush": "Бодрость",
   "tobattle.inspect.health.description": "При 0 карта погибает.",

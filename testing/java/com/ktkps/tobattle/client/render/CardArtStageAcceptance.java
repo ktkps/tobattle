@@ -44,9 +44,37 @@ public final class CardArtStageAcceptance {
             var oldFrame=CardArtStage.frame(ordinary,136,188,.5f,.6f,1.8f,225);
             var newFrame=CardArtStage.frame(special,136,188,.5f,.6f,1.8f,225+special.yawOffset());
             check(newFrame.scale()>oldFrame.scale(),"Collectible humanoid became smaller");
+            checkCreatureFraming(art, holo);
             CardArtAnimation.setEnabled(false);
             equal(special,CardArtStage.select(holo,CardDefinition.Type.CREATURE).portrait());
             System.out.println("PASS art direction: distinct/stable finish profiles, five scenes, "+cases+" tall/wide/square framing cases");
         } finally { CardArtAnimation.setEnabled(previous); }
+    }
+
+    private static void checkCreatureFraming(Battle.Art art, Battle.Art holo) {
+        for (var finish : new Battle.Art[]{art, holo}) {
+            var stage = CardArtStage.select(finish, CardDefinition.Type.CREATURE);
+            var model = CardComposition.modelArea(0, 0, 144, 200, CardComposition.layout(finish));
+            var item = stage.item(false);
+            var framing = new CardArtStage.CreatureFraming(200 * item.anchorY() - model.y(),
+                    CardComposition.layout(finish).titleTop - 2 - model.y(), item.size());
+            var pose = stage.portrait();
+            // Spider, wolf and chicken proportions exercise wide, low and small models.
+            for (float[] body : new float[][]{{1.4f, .9f, .65f}, {.6f, .85f, .68f}, {.4f, .7f, .64f}}) {
+                for (float yaw : new float[]{0, 45, 90, 225}) {
+                    var frame = CardArtStage.creatureFrame(pose, model.width(), framing,
+                            body[0], body[1], body[2], yaw, pose.roll(), 1.04f);
+                    float drawnHeight = frame.spanY() * frame.scale();
+                    float drawnWidth = frame.spanX() * frame.scale();
+                    check(frame.top() >= 3.99f && frame.top() + drawnHeight <= framing.bottom() - 3.99f,
+                            "Creature portrait reaches the title or the top edge");
+                    check(drawnWidth <= model.width() * .87f, "Creature portrait clips the side");
+                    check(Math.max(drawnWidth, drawnHeight) >= item.size() * .9f, "Creature portrait is too small");
+                    double eyeY = frame.y() - (body[2] - body[1] / 2) * frame.scale() * 1.04f
+                            * Math.cos(Math.toRadians(pose.tilt())) * Math.cos(Math.toRadians(pose.roll()));
+                    check(Math.abs(eyeY - framing.focusY()) <= 8.01, "Creature focus drifts from the item line");
+                }
+            }
+        }
     }
 }

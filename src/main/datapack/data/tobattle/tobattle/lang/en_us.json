@@ -16,7 +16,7 @@
   "tobattle.type.hero.description": "Losing all health loses the battle.",
   "tobattle.type.creature.description": "Fights on the table.",
   "tobattle.armor": "Armor",
-  "tobattle.armor.description": "Reduces physical damage to a minimum of 1. Loses 1 armor when used.",
+  "tobattle.armor.description": "On a physical hit, each point of current armor blocks 1 damage, leaving at least 1 damage. If armor reduces the hit, lose 1 armor.",
   "tobattle.inspect.cost": "Cost",
   "tobattle.rush": "Vigor",
   "tobattle.inspect.health.description": "Dies at 0.",

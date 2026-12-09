@@ -8,9 +8,8 @@ import java.util.*;
 public final class CollectionStorage {
     private CollectionStorage() {}
     public static CompoundTag write(CardCollection.Snapshot snapshot) {
-        CompoundTag root = new CompoundTag(); root.putInt("schema", 4); root.putLong("revision", snapshot.revision());
+        CompoundTag root = new CompoundTag(); root.putInt("schema", 5); root.putLong("revision", snapshot.revision());
         if (snapshot.active() != null) root.putUUID("active", snapshot.active());
-        if (snapshot.inspected() != null) root.putUUID("inspected", snapshot.inspected());
         ListTag piles = new ListTag();
         for (var pile : snapshot.piles()) {
             CompoundTag entry = new CompoundTag(); entry.putUUID("id", pile.id()); entry.putString("name", pile.name());
@@ -28,7 +27,7 @@ public final class CollectionStorage {
         return CardCollection.restore(rules, readSnapshot(root));
     }
     public static CardCollection.Snapshot readSnapshot(CompoundTag root) {
-        if (root.getInt("schema") != 4) throw new IllegalArgumentException("Unsupported collection schema");
+        if (root.getInt("schema") != 4 && root.getInt("schema") != 5) throw new IllegalArgumentException("Unsupported collection schema");
         List<CardCollection.Pile> piles = new ArrayList<>();
         for (Tag raw : root.getList("piles", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) raw;
@@ -40,6 +39,6 @@ public final class CollectionStorage {
             piles.add(new CardCollection.Pile(entry.getUUID("id"), cards, entry.getString("name"),
                     new Pose(entry.getDouble("x"), entry.getDouble("y"), entry.getDouble("angle"))));
         }
-        return new CardCollection.Snapshot(root.getLong("revision"), piles, root.hasUUID("active") ? root.getUUID("active") : null, root.hasUUID("inspected") ? root.getUUID("inspected") : null);
+        return new CardCollection.Snapshot(root.getLong("revision"), piles, root.hasUUID("active") ? root.getUUID("active") : null);
     }
 }

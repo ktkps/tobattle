@@ -5,9 +5,9 @@
   "name": "@tobattle_catalog.card.bob.name",
   "description": "@tobattle_catalog.card.bob.description",
   "cost": 3,
-  "attack": 2,
+  "attack": 1,
   "durability": 0,
-  "max_health": 4,
+  "max_health": 1,
   "departure": "default",
   "programs": {
     "continuous": "tobattle_catalog:ranged_aura"

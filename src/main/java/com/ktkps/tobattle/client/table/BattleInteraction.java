@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client.table;
 
+import net.minecraft.client.resources.language.I18n;
 import com.ktkps.tobattle.client.ClientBattleConnection;
 import com.ktkps.tobattle.core.Battle;
 import com.ktkps.tobattle.network.BattleProtocol;
@@ -43,7 +44,7 @@ public final class BattleInteraction {
         return connection.ready() && request==null && drops.isEmpty() && !motion.unresolvedHandMovement()
                 && state!=null && state.stage()==Battle.Stage.ACTIVE && state.activePlayer().equals(viewer) && state.choice()==null;
     }
-    public boolean canSurrender() { return connection.ready() && request == null; }
+    public boolean canSurrender() { var view=connection.state().view();return connection.ready() && request == null && view!=null && view.stage()!=Battle.Stage.FINISHED && view.stage()!=Battle.Stage.FAULTED; }
     public boolean canOpening(){
         var state=connection.state().view();
         return canSurrender() && state!=null && state.stage()==Battle.Stage.MULLIGAN && state.opening()!=null && !state.opening().ready();
@@ -63,7 +64,7 @@ public final class BattleInteraction {
                 else feedback = "";
                 motion.acknowledged(awaiting,receipt.result()==BattleProtocol.Result.APPLIED);request = null; awaiting = 0;
             }
-            else if (connection.ready()) { motion.acknowledged(awaiting,false);request = null; awaiting = 0; feedback = "Состояние восстановлено с сервера."; }
+            else if (connection.ready()) { motion.acknowledged(awaiting,false);request = null; awaiting = 0; feedback = I18n.get("battle.tobattle.resynced"); }
         }
         if(held!=0 && motion.captured()!=held){held=0;moved=false;}
         if(held<0){
@@ -151,19 +152,19 @@ public final class BattleInteraction {
     }
     private static String refusal(String reason) {
         return switch (reason) {
-            case "insufficient_energy" -> "Недостаточно энергии.";
-            case "creature_limit" -> "Достигнут предел существ на столе.";
-            case "item_limit" -> "Нет свободного жетона предмета.";
-            case "building_limit" -> "Личный и общий слоты построек заняты.";
-            case "building_maximum_level" -> "Постройка уже достигла максимального уровня.";
-            case "duplicate_building" -> "Такая постройка уже есть на столе.";
-            case "not_active_player" -> "Сейчас нельзя разыграть эту карту.";
-            case "stale_command", "invalid_choice_token", "stale_gesture" -> "Ситуация на столе изменилась. Повторите действие.";
-            case "table_locked" -> "Дождитесь завершения текущего действия.";
-            case "attack_not_ready" -> "Эта карта пока не готова атаковать.";
-            case "rate_limited" -> "Подождите немного и повторите действие.";
-            case "play_condition_failed" -> "Условия розыгрыша не выполнены.";
-            default -> "Сервер не разрешил это действие.";
+            case "insufficient_energy" -> I18n.get("battle.tobattle.refusal.insufficient_energy");
+            case "creature_limit" -> I18n.get("battle.tobattle.refusal.creature_limit");
+            case "item_limit" -> I18n.get("battle.tobattle.refusal.item_limit");
+            case "building_limit" -> I18n.get("battle.tobattle.refusal.building_limit");
+            case "building_maximum_level" -> I18n.get("battle.tobattle.refusal.building_maximum_level");
+            case "duplicate_building" -> I18n.get("battle.tobattle.refusal.duplicate_building");
+            case "not_active_player" -> I18n.get("battle.tobattle.refusal.not_active_player");
+            case "stale_command", "invalid_choice_token", "stale_gesture" -> I18n.get("battle.tobattle.refusal.stale_command");
+            case "table_locked" -> I18n.get("battle.tobattle.refusal.table_locked");
+            case "attack_not_ready" -> I18n.get("battle.tobattle.refusal.attack_not_ready");
+            case "rate_limited" -> I18n.get("battle.tobattle.refusal.rate_limited");
+            case "play_condition_failed" -> I18n.get("battle.tobattle.refusal.play_condition_failed");
+            default -> I18n.get("battle.tobattle.refusal.denied");
         };
     }
     public void send(BattleProtocol.Action action, long card, com.ktkps.tobattle.core.BoardGeometry.Pose pose) {
@@ -174,7 +175,7 @@ public final class BattleInteraction {
         boolean allowed=action==BattleProtocol.Action.END_TURN?canEndTurn()
                 :action==BattleProtocol.Action.SURRENDER || opening?canSurrender():ready();
         if (!allowed) return;
-        if (action == BattleProtocol.Action.SURRENDER) cancelGesture();
+        if (action == BattleProtocol.Action.SURRENDER) { cancelGesture();drops.clear(); }
         try { var sent = connection.send(action, card, pose); request = sent.request(); awaiting = card; feedback = ""; }
         catch (IllegalStateException failure) { feedback = failure.getMessage(); }
     }

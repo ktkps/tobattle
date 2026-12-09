@@ -200,6 +200,20 @@ final class AiTests {
                 }finally{battle.close();}
             }
         });
+        checks.run("AI: separates committed actions with a readable pause",()->{
+            try(var fixture=new BattleFixture(content,Collections.nCopies(6,"tobattle:basic_energy"),Collections.nCopies(6,"tobattle:basic_energy"),20)){
+                int[] tick={0},last={-1000},count={0};
+                var host=new Host(fixture.battle,A){
+                    @Override public Ack submit(Request request){
+                        check(tick[0]-last[0]>=30,"Bot committed consecutive actions too quickly: "+(tick[0]-last[0]));
+                        last[0]=tick[0];count[0]++;return super.submit(request);
+                    }
+                };
+                var ai=new MobBattleAi(A,fixture.view(A).id(),host);
+                for(;tick[0]<1000&&fixture.view(A).activePlayer().equals(A);tick[0]++)ai.tick(tick[0]);
+                check(count[0]>=2,"Bot did not execute multiple actions");check(!fixture.view(A).activePlayer().equals(A),"Bot failed to finish its turn");
+            }
+        });
         checks.run("AI: confirms opening immediately and stops after surrender",()->{
             var deck=Collections.nCopies(20,"tobattle:basic_energy");
             var battle=new Battle(content,new com.ktkps.tobattle.scripting.LuaEffectRuntime(),new Battle.Participant(A,"tobattle_lab:hero",deck),new Battle.Participant(B,"tobattle_lab:hero",deck),12345);

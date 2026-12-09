@@ -102,6 +102,12 @@ public final class CardTextRenderer {
             this.clip=new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix());
             CardRenderPass.viewport(viewport);
         }
+        void fill(int left,int top,int right,int bottom,int color){
+            if(opacity<=0||burn>=1)return;flush();
+            int alpha=Math.round((color>>>24)*opacity),red=Math.round(((color>>16)&255)*brightness),green=Math.round(((color>>8)&255)*brightness),blue=Math.round((color&255)*brightness);
+            int tinted=(alpha<<24)|(Math.clamp(red,0,255)<<16)|(Math.clamp(green,0,255)<<8)|Math.clamp(blue,0,255);
+            CardBurnRenderer.fill(g,left,top,right,bottom,tinted,seed,burn);
+        }
         void draw(String value,float x,float y,int color,boolean shadow){
             drawRun(value,FormattedCharSequence.forward(value,Style.EMPTY),x,y,color,shadow);
         }

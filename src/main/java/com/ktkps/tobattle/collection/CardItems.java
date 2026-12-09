@@ -99,7 +99,8 @@ public final class CardItems {
             (!ItemStack.isSameItemSameComponents(target,carried)||target.getCount()+(action==net.minecraft.world.inventory.ClickAction.SECONDARY?1:carried.getCount())>target.getMaxStackSize()));
     }
     public static boolean combine(ItemStack target,ItemStack carried,net.minecraft.world.inventory.Slot slot,net.minecraft.world.inventory.ClickAction action,net.minecraft.world.entity.player.Player player,net.minecraft.world.entity.SlotAccess access){
-        if(!canCombine(target,carried,action)||!slot.mayPickup(player)||!slot.allowModification(player))return false;
+        if(!canCombine(target,carried,action)||!slot.mayPickup(player)||!slot.allowModification(player)
+                ||!deck(target)&&!slot.mayPlace(emptyDeck()))return false;
         if(player instanceof net.minecraft.server.level.ServerPlayer server)com.ktkps.tobattle.server.InventoryDecks.combine(server,target,carried,slot,action,access);
         else applyCombine(target,carried,slot,action,access);
         return true;

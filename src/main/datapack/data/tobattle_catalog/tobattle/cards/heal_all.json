@@ -18,7 +18,7 @@
     "catalog:amount": 3,
     "tobattle:appearance": {
       "frame": "common",
-      "item": "minecraft:splash_potion"
+      "item": "minecraft:wheat"
     },
     "tobattle:collection": {
       "rarity": "common"

@@ -6,7 +6,7 @@
   "description": "@tobattle_catalog.card.netherborn.description",
   "cost": 4,
   "attack": 3,
-  "max_health": 4,
+  "max_health": 5,
   "durability": 0,
   "departure": "default",
   "programs": {

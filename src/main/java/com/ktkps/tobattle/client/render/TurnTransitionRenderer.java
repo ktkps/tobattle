@@ -1,5 +1,6 @@
 package com.ktkps.tobattle.client.render;
 
+import net.minecraft.client.resources.language.I18n;
 import com.ktkps.tobattle.client.table.BattleFrame;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -39,9 +40,9 @@ public final class TurnTransitionRenderer {
             if(opacity>.025f){
             try(var title=GuiRenderScope.pose(g)) {
                 g.pose().translate(0,-8,1);g.pose().scale(1.65f,1.65f,1);
-                g.drawCenteredString(font,turn.own()?"ВАШ ХОД":"ХОД СОПЕРНИКА",0,0,color(0xFFF0CD,opacity));
+                g.drawCenteredString(font,turn.own()?I18n.get("battle.tobattle.turn.own"):I18n.get("battle.tobattle.turn.opponent"),0,0,color(0xFFF0CD,opacity));
             }
-            g.drawCenteredString(font,"Ход "+turn.number(),0,11,color(accent,.9f*opacity));
+            g.drawCenteredString(font,I18n.get("battle.tobattle.turn.number", turn.number()),0,11,color(accent,.9f*opacity));
             }
         }
     }

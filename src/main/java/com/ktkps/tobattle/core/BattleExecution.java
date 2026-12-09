@@ -57,6 +57,7 @@ final class BattleExecution {
             default -> state.players.keySet();
         };
         emit(kind, card, origin, group, health, null, null, null, cause, audience);
+        if(subject!=null&&subject.type()==Type.ITEM&&health==null&&kind!=WEAPON_WORN)BattleEquipment.projectHero(this);
     }
     private void emit(BattleChange.Kind kind, long card, long origin, long group, BattleChange.Health health,
                       BattleChange.ResourceDelta resource, BattleChange.Turn turn, BattleChange.Outcome outcome,

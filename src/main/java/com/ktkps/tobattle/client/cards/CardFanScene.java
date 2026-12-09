@@ -1,17 +1,17 @@
-package com.ktkps.tobattle.client.booster;
+package com.ktkps.tobattle.client.cards;
 
-import com.ktkps.tobattle.booster.BoosterOpening;
+import com.ktkps.tobattle.core.Battle;
 import java.util.*;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 
 /** One lifetime per received copy: deal, settle, hover and turn share the same spring body. */
-public final class BoosterOpeningScene {
-    public static final float PACK_SCALE=.82f;
+public final class CardFanScene {
     private static final float ASPECT=200f/144,FLIP_SECONDS=.38f;
-    private final BoosterOpening.Receipt receipt;
-    private final List<Card> cards;
+    private final boolean deck;
+    public record Print(UUID id,Battle.Face face,Battle.Stats stats){public Print{Objects.requireNonNull(id);Objects.requireNonNull(face);}}
+    private List<Card> cards;
     private final ArrayDeque<Event> events=new ArrayDeque<>();
     private final long started;
     private long frame,collectingAt;
@@ -25,8 +25,8 @@ public final class BoosterOpeningScene {
     public enum Click { NONE,TURN,INSPECT }
     public record Pose(float x,float y,float width,float height,float printWidth,float angle,float tiltX,float tiltY,float lift){}
     public static final class Card {
-        private final BoosterOpening.Card received;
-        private final int index;
+        private Print print;
+        private int index;
         private final float phase;
         private final Spring x=new Spring(),y=new Spring(),size=new Spring(),roll=new Spring(),hover=new Spring(),tiltX=new Spring(),tiltY=new Spring();
         private long turnedAt=Long.MIN_VALUE;
@@ -34,9 +34,10 @@ public final class BoosterOpeningScene {
         private float tap,resolvedDepth;
         private Pose pose=new Pose(0,0,1,ASPECT,1,0,0,0,0);
         private Pose collectFrom;
-        private Card(BoosterOpening.Card received,int index){this.received=received;this.index=index;phase=(received.copy().id().getLeastSignificantBits()&65535)/65535f*6.283185f;}
-        public UUID id(){return received.copy().id();}
-        public BoosterOpening.Card received(){return received;}
+        private Card(Print print,int index){this.print=print;this.index=index;phase=(print.id().getLeastSignificantBits()&65535)/65535f*6.283185f;}
+        public UUID id(){return print.id();}
+        public Battle.Face face(){return print.face();}
+        public Battle.Stats stats(){return print.stats();}
         public int index(){return index;}
         public Pose pose(){return pose;}
         public boolean dealt(){return dealt;}
@@ -52,14 +53,21 @@ public final class BoosterOpeningScene {
             velocity=decay*(velocity*c-(damping*velocity+frequency*frequency*e)/omega*s);
         }
     }
-    public BoosterOpeningScene(BoosterOpening.Receipt receipt,long now){
-        this.receipt=Objects.requireNonNull(receipt);started=frame=now;
-        var list=new ArrayList<Card>();for(int i=0;i<receipt.cards().size();i++)list.add(new Card(receipt.cards().get(i),i));cards=List.copyOf(list);
+    public CardFanScene(List<Print> prints,boolean deck,long now){
+        if(prints.isEmpty()||prints.stream().map(Print::id).distinct().count()!=prints.size())throw new IllegalArgumentException("Empty or duplicate fan identities");
+        this.deck=deck;started=frame=now;
+        var list=new ArrayList<Card>();for(int i=0;i<prints.size();i++)list.add(new Card(prints.get(i),i));cards=List.copyOf(list);
         events.add(new Event(EventKind.OPEN,-1));
     }
-    public BoosterOpening.Receipt receipt(){return receipt;}
+
+    public void reconcile(List<Print> prints){
+        if(prints.isEmpty()||prints.stream().map(Print::id).distinct().count()!=prints.size())throw new IllegalArgumentException("Invalid fan identities");
+        var existing=new HashMap<UUID,Card>();for(var card:cards)existing.put(card.id(),card);
+        var next=new ArrayList<Card>();int index=0;for(var print:prints){var card=existing.get(print.id());if(card==null){card=new Card(print,index);card.x.set(width*.5f);card.y.set(height*.47f);card.size.set(baseWidth());card.inFan=true;}card.index=index++;card.print=print;next.add(card);}
+        cards=List.copyOf(next);focus=Math.min(focus,Math.max(0,cards.size()-9));travel=Math.min(travel,Math.max(0,cards.size()-9));hovered=-1;
+    }
     public List<Card> cards(){return cards;}
-    public boolean stacked(){return receipt.deck()||cards.size()>8;}
+    public boolean stacked(){return deck||cards.size()>8;}
     public int focus(){return focus;}
     public float fanOffset(){return travel;}
     public List<Card> visible(){return stacked()?cards.stream().filter(c->c.inFan).toList():cards;}
@@ -85,7 +93,7 @@ public final class BoosterOpeningScene {
     public Card focused(){return cards.get(Math.min(cards.size()-1,(int)travel+4));}
     public float depth(Card card){return card.resolvedDepth;}
     private float restingDepth(Card card){
-        if(collectingAt!=0){int layer=stacked()?Math.abs(card.index-focus)*2+(card.index<focus?1:0):card.index;return .06f-layer*.002f;}
+        if(collectingAt!=0)return .06f-(cards.size()-1-card.index)*.002f;
         // Follow the actual spring position, not the wheel target: depth cannot jump ahead of motion.
         float distance=Math.abs(card.x.value-width*.5f)/Math.max(1,baseWidth()*.68f);
         float stockLayer=Math.min(8,Math.max(0,Math.abs(card.index-center())-5.5f));
@@ -116,31 +124,38 @@ public final class BoosterOpeningScene {
     }
     public int hovered(){return hovered;}
     public double seconds(long now){return Math.max(0,(now-started)/1e9);}
-    public float align(long now){return ease((float)(seconds(now)/.14));}
-    public float stripFlight(long now){return ease((float)(seconds(now)/.28));}
-    public float wrapperDrop(long now){return ease((float)(seconds(now)/.30));}
-    public boolean wrapperVisible(long now){return seconds(now)<.30;}
     private float delay(int index){return .23f+(stacked()?Math.min(index,4)*.035f:index*.075f);}
     public boolean layoutReady(long now){return initialized&&seconds(now)>delay(cards.size()-1)+.48;}
-    public boolean faceUp(Card card,long now){return receipt.deck()||card.turnedAt!=Long.MIN_VALUE&&(now-card.turnedAt)>=190_000_000L;}
+    public boolean faceUp(Card card,long now){return deck||card.turnedAt!=Long.MIN_VALUE&&(now-card.turnedAt)>=190_000_000L;}
     public boolean turning(Card card,long now){return card.turnedAt!=Long.MIN_VALUE&&(now-card.turnedAt)<380_000_000L;}
     public float revealAge(Card card,long now){return card.turnedAt==Long.MIN_VALUE?-1:(now-card.turnedAt)/1e9f-FLIP_SECONDS*.5f;}
     public Card latestFace(long now){Card latest=null;for(var card:cards)if(card.turnedAt!=Long.MIN_VALUE&&faceUp(card,now)&&(latest==null||card.turnedAt>latest.turnedAt))latest=card;return latest;}
     public boolean ready(long now){
         if(!layoutReady(now))return false;
-        if(receipt.deck())return true;
+        if(deck)return true;
         for(var card:cards)if(!faceUp(card,now)||turning(card,now))return false;return true;
     }
     public Card cardAt(double x,double y){if(!interactive)return null;int index=hit(x,y);return index<0?null:cards.get(index);}
-    public void collect(long now){if(collectingAt!=0)return;var shown=drawable();if(stacked())for(var card:cards)card.inFan=shown.contains(card);collectingAt=now;hovered=-1;for(var card:cards)card.collectFrom=card.pose;}
+    /** Drop targeting is geometric; freezing hover while carrying another card must not disable it. */
+    public boolean containsSurface(double x,double y){for(var card:drawable())if(contains(card,x,y))return true;return false;}
+    /** Index in the remaining deck, after removing the cards carried by this gesture. */
+    public int insertionIndex(double x,double y,Set<UUID> moving){
+        var available=drawable().stream().filter(c->!moving.contains(c.id())).toList();
+        var anchor=available.stream().min(Comparator.comparingDouble((Card c)->Math.abs(c.pose.x-x)).thenComparingDouble(c->-depth(c))).orElse(null);
+        if(anchor==null)return 0;
+        int boundary=anchor.index+(x>=anchor.pose.x?1:0);
+        return (int)cards.stream().filter(c->c.index<boundary&&!moving.contains(c.id())).count();
+    }
+    public void collect(long now){if(collectingAt!=0)return;var shown=drawable();if(stacked())for(var card:cards)card.inFan=shown.contains(card)||card.index==cards.size()-1;collectingAt=now;hovered=-1;for(var card:cards)card.collectFrom=card.pose;}
+    public float collectionAge(long now){return collectingAt==0?-1:Math.max(0,(now-collectingAt)/1e9f);}
     public boolean collecting(){return collectingAt!=0;}
     public boolean collected(long now){return collectingAt!=0&&now-collectingAt>=700_000_000L;}
     private void collectPoses(long now){
         float time=(now-collectingAt)/1e9f;
         for(var card:cards){
-            var from=card.collectFrom;float join=ease((time-Math.min(card.index,8)*.008f)/.24f),exit=ease((time-.34f)/.32f);
-            float w=Math.min(120,height*.21f),layer=(Math.min(card.index,24)-Math.min(cards.size()-1,24)*.5f)*.35f;
-            float x=from.x+(width*.5f+layer*.35f-from.x)*join,y=from.y+(height*.50f+layer-from.y)*join+height*.90f*exit;
+            var from=card.collectFrom;float join=ease((time-Math.min(card.index,8)*.008f)/.24f);
+            float w=Math.min(120,height*.21f);
+            float x=from.x+(width*.5f-from.x)*join,y=from.y+(height*.50f-from.y)*join;
             float size=from.width+(w-from.width)*join;
             card.pose=new Pose(x,y,size,size*ASPECT,from.printWidth+(size-from.printWidth)*join,from.angle*(1-join),from.tiltX*(1-join),from.tiltY*(1-join),0);
         }
@@ -153,7 +168,7 @@ public final class BoosterOpeningScene {
         int previous=hovered;hovered=interactive&&layoutReady(now)?hit(mouseX,mouseY):-1;
         if(hovered>=0&&hovered!=previous){var card=cards.get(hovered);card.tap=.06f;events.add(new Event(EventKind.HOVER,hovered));}
         for(var card:cards)if(!card.turnSent&&card.turnedAt!=Long.MIN_VALUE&&faceUp(card,now)){
-            card.turnSent=true;card.tap+=.025f+BoosterRevealAccent.rank(card.received.face().art().frame())*.025f;events.add(new Event(EventKind.TURN,card.index));
+            card.turnSent=true;card.tap+=.025f+(switch(card.face().art().frame()){case "rare"->1;case "mythic"->2;case "legendary"->3;default->0;})*.025f;events.add(new Event(EventKind.TURN,card.index));
         }
         for(int local=0;local<cards.size();local++){
             var card=cards.get(local);boolean born=seconds(now)>=delay(local);

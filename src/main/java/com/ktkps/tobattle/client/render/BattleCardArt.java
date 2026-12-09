@@ -100,7 +100,9 @@ public final class BattleCardArt {
         long started=System.nanoTime();
         try{
             image.texture=image.surface.render(graphics,144,200,
-                    local->subject(local,art,participant,0,0,144,square?144:200,8,type,motionTime));
+                    local->{try(var pose=PortraitPose.use(art.entityVisual().armPose())){
+                        subject(local,art,participant,0,0,144,square?144:200,8,type,motionTime);
+                    }});
             if(animated)image.stamp=frame.stamp();
             if(created){SUBJECTS.put(key,image);subjectBytes+=image.bytes;}
             return image.texture;
@@ -153,6 +155,7 @@ public final class BattleCardArt {
         boolean portrait = h > w;
         var stage=CardArtStage.select(art,type);
         var portraitStage=stage.portrait(!portrait);
+        var placement=stage.item(!portrait);
         // Each finish owns its art rectangle; collectible subjects clear the upper title.
         var model=CardComposition.modelArea(x,y,w,h,CardComposition.layout(art));
         int modelX=model.x(),modelY=model.y(),modelW=model.width(),modelH=model.height();
@@ -173,16 +176,25 @@ public final class BattleCardArt {
                         if(profession!=null)villager.setVillagerData(villager.getVillagerData().setProfession(profession));
                     }
                     visual.equipment().forEach((slot,id)->living.setItemSlot(net.minecraft.world.entity.EquipmentSlot.byName(slot),new ItemStack(BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElse(Items.AIR))));
+                    if(visual.saddled() && living instanceof net.minecraft.world.entity.Saddleable saddleable)
+                        saddleable.equipSaddle(new ItemStack(Items.SADDLE),null);
+                    if(!visual.pose().isEmpty())living.setPose(net.minecraft.world.entity.Pose.valueOf(visual.pose().toUpperCase(java.util.Locale.ROOT)));
                     ENTITIES.put(entityKey,living);
                 } else ENTITIES.put(entityKey,null);
             }
             var entity = ENTITIES.get(entityKey);
-            if (entity != null) { CreaturePortraitRenderer.render(graphics, entity, modelX, modelY, modelW, modelH,
-                    portrait?0:radius,.5f,art.entityVisual().yaw(),portraitStage,Double.isFinite(motionTime)?CardArtAnimation.pose(art,motionTime,entity.getBbWidth(),entity.getBbHeight()):null); return; }
+            if (entity != null) {
+                int artworkBottom=y+CardComposition.layout(art).titleTop-2;
+                var framing=portrait ? new CardArtStage.CreatureFraming(y+h*placement.anchorY()-modelY,
+                        Math.min(modelH,artworkBottom-modelY),placement.size()*w/144f) : null;
+                CreaturePortraitRenderer.render(graphics,entity,modelX,modelY,modelW,modelH,portrait?0:radius,.5f,
+                        art.entityVisual().yaw(),portraitStage,Double.isFinite(motionTime)
+                                ? CardArtAnimation.pose(art,motionTime,entity.getBbWidth(),entity.getBbHeight()) : null,framing);
+                return;
+            }
         }
         if (art.item().isEmpty() && art.entity().isEmpty()) return;
         var item = art.item().isEmpty() ? Items.PAPER : BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(art.item())).orElse(Items.PAPER);
-        var placement=stage.item(!portrait);
         float rotation=CardArtStage.itemRotation(art,type,!portrait);
         ItemPortraitRenderer.render(graphics,new ItemStack(item),x,y,w,h,placement.size()*w/144f,
                 placement.anchorX(),placement.anchorY(),rotation,placement.yaw(),placement.lights(),radius);

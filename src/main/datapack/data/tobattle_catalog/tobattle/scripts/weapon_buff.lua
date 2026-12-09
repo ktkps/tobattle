@@ -1,14 +1,15 @@
 return {api_version=4,run=function(c)
- local function done() return api.finish() end
- local equipped=nil
- for _,card in ipairs(c.objects) do if card.type=="hero" and refs.same(card.ref,c.hero) then equipped=card.equipped_item end end
- for _,card in ipairs(c.objects) do
-  if card.type=="item" and card.zone=="play_area" and card.controller==c.actor and card.durability>0 and equipped and refs.same(card.ref,equipped) then
-   return api.perform("change_card",{target=card.ref,property="attack",operation="add",value=c.data["catalog:attack"] or 1},function(a)
-    if not c.data["catalog:durability"] then return done() end
-    return api.perform("change_card",{target=card.ref,property="durability",operation="add",value=c.data["catalog:durability"]},done)
-   end)
+ local target
+ if c.data["catalog:recipient"]=="selected" then
+  target=c.target
+ elseif c.data["catalog:recipient"]=="equipped" then
+  for _,card in ipairs(c.objects) do
+   if card.type=="hero" and refs.same(card.ref,c.hero) then target=card.equipped_item end
   end
- end
- return done()
+ else error("Unknown weapon buff recipient") end
+ if not target then return api.finish() end
+ return api.perform("change_card",{target=target,property="attack",operation="add",value=c.data["catalog:attack"]},function()
+  if not c.data["catalog:durability"] then return api.finish() end
+  return api.perform("change_card",{target=target,property="durability",operation="add",value=c.data["catalog:durability"]},function() return api.finish() end)
+ end)
 end}

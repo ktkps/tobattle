@@ -44,7 +44,7 @@ public final class BoosterChestLoot {
             if (table == null || !table.getPath().startsWith("chests/") || context.getRandom().nextFloat() >= chance) return generatedLoot;
             try {
                 var packs = BoosterService.catalog(context.getLevel().getServer()).definitions().values().stream()
-                        .filter(def -> def.cards() != null && def.deck() == null)
+                        .filter(def -> def.cards() != null && def.deck() == null && !def.id().equals(WorldBattleConfig.BOSS_BOOSTER.get()))
                         .sorted(java.util.Comparator.comparing(com.ktkps.tobattle.booster.BoosterDefinition::id)).toList();
                 if (packs.isEmpty()) return generatedLoot;
                 int count = 1 + context.getRandom().nextInt(2);

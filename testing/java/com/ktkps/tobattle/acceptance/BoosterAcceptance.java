@@ -13,7 +13,7 @@ public final class BoosterAcceptance{
         checks.run("boosters: symmetric shell, continuous side UV and intact tear seam",com.ktkps.tobattle.client.booster.BoosterModelAcceptance::run);
         checks.run("boosters: screen-relative inspection, inertia, profile grab and tear handle",com.ktkps.tobattle.client.booster.BoosterInspectionAcceptance::run);
         checks.run("boosters: shipped definitions and physical datapack pool",()->{
-            var catalog=MinecraftBoosters.load(resources);equal(2,catalog.definitions().size());
+            var catalog=MinecraftBoosters.load(resources);equal(3,catalog.definitions().size());
             equal(content.cards().values().stream().filter(com.ktkps.tobattle.core.CardDefinition::collectible).map(com.ktkps.tobattle.core.CardDefinition::id).sorted().toList(),catalog.pools().get("tobattle:standard"));
             equal(5,catalog.definitions().get("tobattle:standard").cards());
             equal("Стандартное издание",catalog.definitions().get("tobattle:standard").title("ru_ru"));

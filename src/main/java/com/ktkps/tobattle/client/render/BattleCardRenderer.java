@@ -266,7 +266,7 @@ public final class BattleCardRenderer {
     private static void inscriptions(GuiGraphics g,Font font,CardTextRenderer.Pass text,Battle.Face face,Battle.Stats stats,CardTextLayout.Copy copy){
         var type=CardComposition.type(stats);var print=CardComposition.layout(face.art());
         String label=ClientCardTexts.type(face,type);
-        CardComposition.typeDecoration(g::fill,Math.min(print.typeWidth,font.width(label)*print.typeScale),print);
+        CardComposition.typeDecoration(text::fill,Math.min(print.typeWidth,font.width(label)*print.typeScale),print);
         fitted(g,font,text,label,72,print.typeTextTop(),print.typeWidth,print.typeColor(),print.typeScale,false);
         cardText(g,font,text,face,copy,false);
     }

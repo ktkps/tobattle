@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "cost": 100,
+  "style": {
+    "background": "#243E32",
+    "accent": "#DFD29E",
+    "pattern": "tobattle_example:forest"
+  },
+  "name": {
+    "en_us": "Forest Pack",
+    "ru_ru": "Лесной набор"
+  },
+  "cards": 3,
+  "holographic_chance": 0.02,
+  "guarantees": [
+    {
+      "rarity": "common",
+      "count": 1
+    }
+  ]
+}
