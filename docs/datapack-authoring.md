@@ -1,3 +1,3 @@
-# Как создать датапак для ToBattle
+# Datapack authoring
 
-Полное руководство и примеры собраны в [README репозитория](../README.md).
+The [datapack guide](../README.md) covers card definitions, Lua, visuals, decks, boosters, and testing.

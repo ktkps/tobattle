@@ -1,14 +1,14 @@
-# ToBattle · руководство по созданию датапаков
+# ToBattle Datapack Guide
 
-Руководство рассчитано на ToBattle 0.1.0, Minecraft Java Edition 1.21.1, NeoForge 21.1.228 и Java 21. Готовый [пример](examples/first-datapack/) добавляет существо с Lua-эффектом, колоду, случайный бустер и упаковку с готовой колодой. Для колоды нужен активный стандартный датапак ToBattle.
+This guide covers ToBattle 0.1.0 on Minecraft Java Edition 1.21.1, NeoForge 21.1.228, and Java 21. The [example pack](examples/first-datapack/) adds a creature with a Lua effect, a deck, a random booster, and a sealed copy of that deck. It uses cards from the standard ToBattle pack, so keep that pack enabled.
 
-## Быстрый старт и структура пакета
+## Set up a test world
 
-1. Скопируйте папку `examples/first-datapack` в `.minecraft/saves/<мир>/datapacks/`. На выделенном сервере используйте `<папка мира>/datapacks/`. Можно использовать ZIP с `pack.mcmeta` и `data/` прямо в корне архива.
-2. Выполните `/datapack list`. Если набор доступен, но выключен, включите его через `/datapack enable` и выберите имя из автодополнения. Убедитесь, что стандартный набор ToBattle также включён.
-3. Выполните `/reload`, затем `/tobattle validate` с правами оператора. В творческом режиме откройте вкладку бустеров ToBattle. Для просмотра определений откройте каталог через `/tobattle admincollection`.
+1. Copy `examples/first-datapack` into your world's `datapacks/` folder. On a dedicated server, use the server's world folder. If you distribute a ZIP, put `pack.mcmeta` and `data/` at the root of the archive.
+2. Run `/datapack list`. If Minecraft lists the pack as available, enable it with `/datapack enable` and pick its name from tab completion.
+3. Run `/reload`, then `/tobattle validate`. In Creative mode, find both packs under **ToBattle Boosters & Sets**. Run `/tobattle admincollection` to see the card in the catalog.
 
-Для нового набора скопируйте пример и замените `tobattle_example` своим пространством имён во всех путях, ссылках и ключах. Используйте строчные латинские буквы, цифры и подчёркивания. Работайте в UTF-8.
+When you make your own pack, replace `tobattle_example` in the paths, IDs, and translation keys. Use a namespace unique to your pack. Save all text files as UTF-8.
 
 ```text
 first-datapack/
@@ -23,46 +23,38 @@ first-datapack/
     ├── boosters/
     │   ├── forest_pack.json
     │   └── forest_deck.json
-    ├── edition.json          # необязательное оформление издания
-    ├── visuals/              # необязательный общий глоссарий
-    └── tests/                # необязательные сценарии
+    ├── edition.json          # optional edition art
+    ├── visuals/              # optional glossary
+    └── tests/                # optional test scenarios
 ```
 
-В `pack.mcmeta` задайте `"pack_format": 48` внутри объекта `pack`. ID ресурса берётся из имени папки пространства имён и пути файла: `cards/forest_guard.json` создаёт карту `tobattle_example:forest_guard`. Сохраняйте идентификаторы уже выпущенных карт, чтобы существующие экземпляры продолжали ссылаться на свои определения.
+In `pack.mcmeta`, set `pack.pack_format` to `48`. A file's namespace and path determine its ID. For instance, `data/tobattle_example/tobattle/cards/forest_guard.json` registers `tobattle_example:forest_guard`. Keep IDs stable once you publish a pack. Existing card items and decks refer to them.
 
-## Первая карта
+## Define a card
 
-Откройте [forest_guard.json](examples/first-datapack/data/tobattle_example/tobattle/cards/forest_guard.json). Формат карты использует `schema: 4` и `api: 4`. Поле `type` определяет тип карты: `creature`, `hero`, `spell`, `item` или `structure`. У дозорного `cost: 2`, `attack: 1`, `max_health: 3` и `durability: 0`. Для предмета задаётся прочность. Для других типов берите целое рабочее определение из [стандартного каталога](src/main/datapack/data/tobattle_catalog/tobattle/cards/) и меняйте поля по одному.
+Start with [forest_guard.json](examples/first-datapack/data/tobattle_example/tobattle/cards/forest_guard.json). Cards use `schema: 4` and Lua author API `4`. The Forest Guard costs 2 energy, has 1 attack and 3 health, and gives your hero armor when played. For a different card type, start with a working definition from the [standard card catalog](src/main/datapack/data/tobattle_catalog/tobattle/cards/).
 
-- `data["tobattle:appearance"]` задаёт визуальное оформление. В примере используются рамка `common` и модель `minecraft:wolf`.
-- `data["tobattle:collection"].rarity` указывает коллекционную редкость. Для предсказуемого поведения используйте ту же редкость в `appearance.frame`. При проверке гарантий бустера учитывается рамка.
-- `name` и `description` могут ссылаться на переводы через `@`. Например, `@tobattle_example.forest_guard.name` соответствует ключу `tobattle_example.forest_guard.name` в файле языка. Добавьте хотя бы английский текст в `lang/en_us.json` и при необходимости переводы в другие локали.
-- У карты без собственного скрипта используйте `"programs": {}`. В примере `programs.play` указывает на [gain_armor.lua](examples/first-datapack/data/tobattle_example/tobattle/scripts/gain_armor.lua). Сервер вызывает этот скрипт при розыгрыше. Он читает величину из данных карты, прибавляет её к броне героя и завершает эффект через `api.finish()`.
+| Field | What to put in it |
+| --- | --- |
+| `type` | `creature`, `hero`, `spell`, `item`, or `structure`. |
+| `cost`, `attack`, `max_health`, `durability` | Non-negative integers. Creatures, heroes, and structures need positive health. Heroes and structures have zero intrinsic attack. Items need positive durability and zero health. All other types have zero durability. |
+| `departure` | `default`, `ash`, or `void`. Structures accept `default` or `void`. |
+| `programs`, `listeners` | Lua entry points and event handlers. Use `"programs": {}` for a card with no hooks. |
+| `tags` | Namespaced IDs for rules and targeting. `tobattle:starting` marks a starting hero. `tobattle:vigor` skips the sleep normally applied when a creature enters play. `tobattle:ranged` classifies its attack. |
+| `data` | Definition parameters. Use your own namespace for custom keys, such as `tobattle_example:armor`. |
+| `properties` | Mutable fields on each copy of a card. For example, `"tobattle_example:charges": {"type": "integer", "default": 2}`. |
+| `uncollectible` | Set to `true` for cards created by effects that should stay out of collections, authored decks, and random boosters. |
+| `concealed`, `cleanup`, `continuous_access` | Advanced settings for visibility, cleanup, and the scope of continuous effects. Copy a working example before changing these. [Card definition reference](src/main/java/com/ktkps/tobattle/core/CardDefinition.java) |
 
-Если меняете число брони, обновите текст в обеих локалях. Для примера описания с автоматически подставляемым числом посмотрите поле `tobattle:description_values` в [«Боевой стойке»](src/main/datapack/data/tobattle_catalog/tobattle/cards/absorb_draw.json). Дополнительные операции описаны в [справочнике по Lua](docs/lua-effect-tools.md).
+In `data`, `tobattle:initial_armor` gives a creature or hero starting armor. `tobattle:sacrifice_allowed: false` prevents sacrifice. `tobattle:booster_eligible: false` keeps a collectible card out of random boosters. `tobattle:ai_target` can guide the AI's target choice with `any`, `harm`, `heal`, `benefit`, `ally`, or `enemy`.
 
-## Колоды
+A `tobattle:subtype` also acts as a tag and supplies the printed type label. For a subtype of `tobattle_example:scout`, add the translation key `tobattle_example.scout`.
 
-В [forest_patrol.json](examples/first-datapack/data/tobattle_example/tobattle/decks/forest_patrol.json) используется `schema: 2`. Повторяйте ID в массиве `cards`, чтобы добавить несколько копий. Ссылки могут вести на карты других активных датапаков. Колода примера использует стандартного героя `tobattle_catalog:hero` и добавляет лесного дозорного.
+## Card art, poses, and equipment
 
-Для обычной игровой колоды берите 20–100 коллекционных карт, включая ровно одного стартового героя. В колоде может быть до четырёх экземпляров обычной карты и до одного экземпляра каждой легендарной. Герой входит в общий размер и начинает бой на столе. Если авторская колода предназначена для автоматического подбора мобам, она может указать `value` от 1 до 100.
+Set `data["tobattle:appearance"]` to choose a Minecraft item or entity model. Use `item` for something like `minecraft:golden_apple` and `entity` for a portrait like `minecraft:skeleton`. If the entity model is available, the renderer uses it first. Set `frame` to `common`, `rare`, `mythic`, or `legendary`. Keep `frame` and `tobattle:collection.rarity` in sync. Booster guarantees read the frame's rarity.
 
-## Бустеры
-
-У обоих вариантов `schema: 1`, локализованный объект `name`, поле `cost` и обёртка `style`. В `style.background` и `style.accent` указывайте цвета в формате `#RRGGBB`. Строка `style.pattern` задаёт узор. Для текста на обороте можно добавить локализованный объект `description` до 240 символов на язык.
-
-| Вариант | Поле состава | Что выдаёт |
-| --- | --- | --- |
-| [Случайный бустер](examples/first-datapack/data/tobattle_example/tobattle/boosters/forest_pack.json) | `"cards": 3` | Три карты из пула коллекционных карт того же **датапака**. Повторения возможны. |
-| [Готовая колода](examples/first-datapack/data/tobattle_example/tobattle/boosters/forest_deck.json) | `"deck": "tobattle_example:forest_patrol"` | Заданную колоду целиком, включая героя. |
-
-В случайном бустере `guarantees` резервирует места под указанную редкость или выше. Порядок редкостей: `common`, `rare`, `mythic`, `legendary`. Сумма гарантий должна уместиться в число карт, и в пуле должна быть хотя бы одна подходящая карта для каждой гарантии. `holographic_chance` — вероятность от 0 до 1. В примере случайному бустеру доступен только лесной дозорный, поэтому он выдаёт три его экземпляра. Добавьте новые карты в тот же набор, чтобы расширить пул. Через `data["tobattle:booster_eligible"]: false` можно исключить отдельную карту из случайного бустера.
-
-## Оформление карты, модели и позы
-
-В `tobattle:appearance` выбирается модель из реестра Minecraft. Для карточки с предметом укажите `item`, например `minecraft:golden_apple`. Для портрета укажите `entity`, например `minecraft:skeleton`. При доступной модели сущности портрет имеет приоритет. Рамка `frame` принимает `common`, `rare`, `mythic` и `legendary`. Используйте одинаковую редкость в рамке и `tobattle:collection.rarity`: рамка участвует в гарантиях бустера.
-
-Поместите этот объект внутрь `data` карты:
+Merge this example into the card's `data` object:
 
 ~~~json
 {
@@ -84,22 +76,22 @@ first-datapack/
 }
 ~~~
 
-| Поле в `entity_visual` | Как использовать |
+| Field in `entity_visual` | Use |
 | --- | --- |
-| `yaw` | Поворот модели в градусах от 0 до 360. По умолчанию 225. |
-| `pose` | Имя ванильной позы сущности строчными буквами, например `standing`, `crouching`, `swimming` или `sleeping`. От конкретной модели зависит, как отобразится поза. |
-| `arm_pose` | Поза рук гуманоидной модели. Примеры: `item`, `block`, `bow_and_arrow`, `crossbow_hold`, `throw_spear`, `toot_horn`. Подберите соответствующий предмет в `mainhand` или `offhand`. |
-| `equipment` | Предметы по слотам `mainhand`, `offhand`, `head`, `chest`, `legs`, `feet`. Значения — полные реестровые ID предметов. |
-| `profession` | ID профессии жителя, например `minecraft:librarian`. |
-| `saddled` | `true` для седла у подходящей модели, например свиньи. |
+| `yaw` | Model rotation, 0–360 degrees. The default is 225. |
+| `pose` | A lowercase Minecraft entity pose, such as `standing`, `crouching`, `swimming`, or `sleeping`. Check the result on the particular model. |
+| `arm_pose` | A humanoid arm pose, such as `item`, `block`, `bow_and_arrow`, `crossbow_hold`, `throw_spear`, or `toot_horn`. Pair it with a suitable held item. |
+| `equipment` | Item IDs in `mainhand`, `offhand`, `head`, `chest`, `legs`, and `feet`. This equipment is part of the portrait. Use `tobattle:initial_armor` or a Lua effect for combat armor. |
+| `profession` | A villager profession ID, for example `minecraft:librarian`. |
+| `saddled` | Set to `true` on a model that supports saddles, such as a pig. |
 
-Экипировка портрета влияет на его внешний вид. Для реальной брони существа или героя задайте `data["tobattle:initial_armor"]`, а для игровых эффектов используйте Lua. Готовые примеры: [лучник с рогом](src/main/datapack/data/tobattle_catalog/tobattle/cards/skeleton_archer.json), [модель в кольчуге](src/main/datapack/data/tobattle_catalog/tobattle/cards/pigstep_fan.json) и [свинья с седлом](src/main/datapack/data/tobattle_catalog/tobattle/cards/battle_pig.json).
+See the standard cards for a [skeleton holding a horn](src/main/datapack/data/tobattle_catalog/tobattle/cards/skeleton_archer.json), [chainmail on a portrait](src/main/datapack/data/tobattle_catalog/tobattle/cards/pigstep_fan.json), and a [saddled pig](src/main/datapack/data/tobattle_catalog/tobattle/cards/battle_pig.json).
 
-### Собственные PNG и модели
+### Custom textures and models
 
-У карточек ToBattle 0.1.0 нет отдельного поля для произвольной PNG-иконки или файла модели. Чтобы подменить модель предмета, указанного в `item`, подготовьте отдельный **ресурс-пак для клиента**. Например, `assets/minecraft/models/item/golden_apple.json` может ссылаться на `tobattle_example:item/forest_emblem`, а текстура лежит в `assets/tobattle_example/textures/item/forest_emblem.png`. Замена базовой модели золотого яблока видна везде, где клиент рисует это яблоко. Если нужна независимая модель с отдельным реестровым ID, используйте предмет или сущность из подключённого мода и укажите зависимость аддона.
+Cards in 0.1.0 take registry IDs for art. There is no card field for a PNG path or a model file. To customize an item's appearance, ship a **client resource pack** alongside the datapack.
 
-Для плоской иконки поместите в `assets/minecraft/models/item/golden_apple.json`:
+For example, put this model in `assets/minecraft/models/item/golden_apple.json` and the image in `assets/tobattle_example/textures/item/forest_emblem.png`:
 
 ~~~json
 {
@@ -108,31 +100,17 @@ first-datapack/
 }
 ~~~
 
-Для объёмной модели используйте модель Java Edition, например экспорт из Blockbench, с её `elements`, текстурами и настройками `display`. Включите ресурс-пак в клиенте или раздайте его как серверный ресурс-пак. У датапака и ресурс-пака отдельные корни с собственными `pack.mcmeta`.
+A card with `"item": "minecraft:golden_apple"` will use that model. So will other golden apples on clients that load the resource pack. For a model with its own registry ID, use an item or entity from a companion mod and declare that mod as a dependency.
 
-Маскот бустера поддерживает прямую ссылку на PNG. Этот вариант описан ниже. В мультиплеере ресурсы должны быть доступны всем клиентам, которые будут их видеть.
+For 3D item art, use a Java Edition item model with geometry, textures, and display transforms. Keep `assets/` in the resource pack and `data/` in the datapack, each with its own `pack.mcmeta`. Make the resource pack available to everyone who should see the custom art. A booster mascot can also reference a PNG directly, as shown below.
 
-## Поля карты и правила
+## Lua effects
 
-| Поле | Назначение |
-| --- | --- |
-| `type`, `cost`, `attack`, `max_health`, `durability` | Тип и базовые числа. У героя и постройки атака равна 0. У существа, героя и постройки здоровье положительное. У предмета здоровье 0 и положительная прочность. У остальных типов прочность 0. |
-| `departure` | `default`, `ash` или `void`. Для постройки допустимы `default` и `void`. |
-| `tags` | Массив ID для классификации и отбора целей. `tobattle:starting` помечает стартового героя, `tobattle:vigor` даёт бодрость, `tobattle:ranged` классифицирует дальнюю атаку. |
-| `data` | Параметры определения. Для своих ключей используйте собственное пространство имён: `tobattle_example:armor`. |
-| `properties` | Схема изменяемых свойств экземпляра. Например, `"tobattle_example:charges": {"type": "integer", "default": 2}`. |
-| `uncollectible` | `true` исключает определение из коллекций, колод и случайных бустеров. Подходит для служебных карт. |
-| `concealed`, `cleanup`, `continuous_access` | Настройки сокрытия, автоматической очистки и доступа непрерывных эффектов. Для типовой карты используйте значения по умолчанию. Для сложных эффектов см. [схему определения](src/main/java/com/ktkps/tobattle/core/CardDefinition.java) и [примеры Lua](examples/lua-prototype/pack/). |
+JSON defines the cards. Lua adds rules that run on the server. Put Lua modules in `data/<namespace>/tobattle/scripts/` and reference them by ID. You can build and test an addon without writing Java or running Gradle.
 
-В данных карты можно отключить жертву через `tobattle:sacrifice_allowed`, исключить карту только из случайного бустера через `tobattle:booster_eligible`, или подсказать ИИ смысл выбора через `tobattle:ai_target` (`any`, `harm`, `heal`, `benefit`, `ally`, `enemy`). Подтип `tobattle:subtype` становится тегом и ключом локализации подписи типа. Пример: `tobattle_example:scout` требует перевод `tobattle_example.scout`.
+### A play effect
 
-## Lua API 4
-
-Для работы аддона достаточно JSON и, при необходимости, Lua. Java-код и сборка Gradle авторам датапаков не нужны. Сервер читает скрипты из `scripts/`, проверяет ссылки и выполняет их через Lua API ToBattle. Используйте поддерживаемые операции API и ссылки, полученные из контекста. Поля описания, глоссарий и модель служат для отображения.
-
-### Первый эффект
-
-Связь в JSON: `"programs": {"play": "tobattle_example:gain_armor"}`. Файл `scripts/gain_armor.lua` из примера:
+`"programs": {"play": "tobattle_example:gain_armor"}` calls [gain_armor.lua](examples/first-datapack/data/tobattle_example/tobattle/scripts/gain_armor.lua) when the card is played:
 
 ~~~lua
 return {api_version = 4, run = function(c)
@@ -145,48 +123,50 @@ return {api_version = 4, run = function(c)
 end}
 ~~~
 
-`c.hero` и `c.source` — ссылки на героя и исходную карту, `c.target` — выбранная цель, `c.actor` — текущий участник эффекта, `c.objects` — объекты, доступные этому контексту, `c.data` — параметры. Для сравнения ссылок используйте `refs.same`. Продолжение `api.perform` получает результат операции. Проверяйте его перед следующим шагом, если действие зависит от успеха предыдущего.
+`c.source` is the card that owns the effect, `c.hero` is the hero, and `c.target` is the chosen target when there is one. `c.actor` identifies the participant. `c.objects` contains the cards available in that context. Use `refs.same` to compare references. Read effect parameters from `c.data` so you can reuse a script with different card values.
 
-### Операции для типовых эффектов
+### Common operations
 
-Передавайте имя операции и таблицу параметров в `api.perform`. Используйте `c.target` в эффектах с выбором цели, а `c.hero` для собственного героя.
+Call `api.perform(operation, parameters, continuation)` and finish the last continuation with `api.finish()`. The continuation receives the result of the operation. Check that result when a later action depends on what happened.
 
-| Действие | Операция | Пример параметров Lua |
+| Action | Operation | Example parameters |
 | --- | --- | --- |
-| Взять карту | `draw` | `{count = 1}` |
-| Нанести урон | `damage` | `{targets = {{target = c.target, amount = 3}}}` |
-| Исцелить героя | `heal` | `{target = c.hero, amount = 2}` |
-| Усыпить цель | `sleep` | `{target = c.target}` |
-| Прибавить броню | `change_card` | `{target = c.hero, property = 'armor', operation = 'add', value = 2}` |
-| Призвать существо | `summon` | `{definition = 'tobattle_example:forest_guard'}` |
+| Draw a card | `draw` | `{count = 1}` |
+| Damage a target | `damage` | `{targets = {{target = c.target, amount = 3}}}` |
+| Heal your hero | `heal` | `{target = c.hero, amount = 2}` |
+| Put a target to sleep | `sleep` | `{target = c.target}` |
+| Add armor | `change_card` | `{target = c.hero, property = 'armor', operation = 'add', value = 2}` |
+| Summon a creature | `summon` | `{definition = 'tobattle_example:forest_guard'}` |
 
-Один вызов `damage` может содержать несколько целей. Для последовательных действий запускайте следующую операцию из продолжения предыдущей и завершайте последнее продолжение через `api.finish()`. Рабочий пример последовательности — [броня и добор](src/main/datapack/data/tobattle_catalog/tobattle/scripts/absorption.lua).
+Pass multiple targets to one `damage` call to resolve them as a group. For an effect that first grants armor and then draws a card, see [absorption.lua](src/main/datapack/data/tobattle_catalog/tobattle/scripts/absorption.lua).
 
-### Точки входа и события
+### Hooks, targets, and listeners
 
-| Задача | Куда подключать |
+| What you are writing | Where it goes |
 | --- | --- |
-| Эффект в момент действия | `programs`: `battle_start`, `enter_board`, `play`, `sacrifice`, `turn_start`, `turn_end`, `death`. Постройки не поддерживают `play`, `enter_board` и `death`. |
-| Выбор цели и условие розыгрыша | `play_targets` возвращает список ссылок допустимых целей. `play_check` возвращает логическое условие. Пример: [селектор целей](src/main/datapack/data/tobattle_catalog/tobattle/scripts/targets.lua) и [карта лечения](src/main/datapack/data/tobattle_catalog/tobattle/cards/heal.json). |
-| Стоимость атаки и непрерывный эффект | `attack_cost` и `continuous`. См. [контракт Lua API](src/main/java/com/ktkps/tobattle/scripting/LuaEffectRuntime.java) и [пример непрерывного эффекта башни](src/main/datapack/data/tobattle/tobattle/scripts/tower.lua). |
-| Реакция на отдельное событие | `listeners`: ключ — [имя сигнала](src/main/java/com/ktkps/tobattle/core/BattleSignal.java), значение — ID программы или объект с `program`, `handler`, `condition`, `active`, `zones`, `once`, `last_known`, `priority`, `per_level`. По умолчанию используется обработчик `run` в зоне `play_area`. Пример: [секрет существа](src/main/datapack/data/tobattle_catalog/tobattle/cards/creature_secret.json). |
+| An effect tied to a card or turn | Use `battle_start`, `enter_board`, `play`, `sacrifice`, `turn_start`, `turn_end`, or `death` under `programs`. Structures do not support `play`, `enter_board`, or `death` hooks. |
+| A target selector or play requirement | `play_targets` returns the list of eligible card references. `play_check` returns whether the card can be played. See the [standard selector](src/main/datapack/data/tobattle_catalog/tobattle/scripts/targets.lua) and [targeted healing card](src/main/datapack/data/tobattle_catalog/tobattle/cards/heal.json). |
+| An attack cost or an aura | Use `attack_cost` or `continuous`. See the [tower aura](src/main/datapack/data/tobattle/tobattle/scripts/tower.lua). |
+| A reaction to a battle event | Under `listeners`, use a [signal name](src/main/java/com/ktkps/tobattle/core/BattleSignal.java) as the key. Give it a program ID or an object with `program`, `handler`, `condition`, `active`, `zones`, `once`, `last_known`, `priority`, and `per_level` as needed. Defaults include the `run` handler and the `play_area` zone. See the [creature secret](src/main/datapack/data/tobattle_catalog/tobattle/cards/creature_secret.json). |
 
-Для эффектов с несколькими шагами посмотрите [отложенный урон](src/main/datapack/data/tobattle_catalog/tobattle/scripts/delayed.lua) и [массовые эффекты](src/main/datapack/data/tobattle_catalog/tobattle/scripts/effects.lua). Примеры показывают запросы карт, действия и подписки. Точные параметры операций `damage`, `heal`, `draw`, `summon`, `modify_card`, `change_resource`, `query_cards`, `subscribe` и других находятся в [реализации Lua API](src/main/java/com/ktkps/tobattle/scripting/LuaEffectRuntime.java). Дополнительные примеры: [работа с жизненным циклом](docs/lua-effect-tools.md) и [набор Lua-примеров](examples/lua-prototype/pack/).
+The [Lua runtime](src/main/java/com/ktkps/tobattle/scripting/LuaEffectRuntime.java) lists the accepted payload fields for operations such as `modify_card`, `change_resource`, `query_cards`, and `subscribe`. For effects that span turns, read the [delayed damage script](src/main/datapack/data/tobattle_catalog/tobattle/scripts/delayed.lua). There are also [standalone Lua examples](examples/lua-prototype/pack/) and [notes on effect lifetime and state](docs/lua-effect-tools.md).
 
-## Описание, ключевые слова и локализация
+## Card text, keywords, and translations
 
-Тексты карт и подсказок указываются в полях `name`, `description` и `title`. Строка с `@` ссылается на перевод в `data/<namespace>/tobattle/lang/<locale>.json`. Ключ в JSON начинается с пространства имён файла и записывается без `@`. Добавляйте `en_us.json` как базовый язык, остальные локали рядом. Для имени и описания обёртки бустера используются словари локалей прямо в JSON бустера.
+Put card translations in `data/<namespace>/tobattle/lang/<locale>.json`. The key starts with the file's namespace. Reference it from a card with `@`, for example `"name": "@tobattle_example.forest_guard.name"`. Provide `en_us.json` as a base and add files like `ru_ru.json` for other languages.
+
+Example `en_us.json`:
 
 ~~~json
 {
-  "tobattle_example.forest_guard.name": "Лесной дозорный",
-  "tobattle_example.forest_guard.description": "При розыгрыше ваш герой получает {armor} ед. брони.",
-  "tobattle_example.keyword.scout": "Дозор",
-  "tobattle_example.keyword.scout.description": "Карта лесного дозора."
+  "tobattle_example.forest_guard.name": "Forest Guard",
+  "tobattle_example.forest_guard.description": "When played, your hero gains {armor} armor.",
+  "tobattle_example.keyword.scout": "Scout",
+  "tobattle_example.keyword.scout.description": "A card from the forest patrol."
 }
 ~~~
 
-Чтобы заполнить `{armor}` из данных карты, добавьте внутрь `data`:
+Bind `{armor}` to the same value your effect reads by adding this to `data`:
 
 ~~~json
 {
@@ -197,9 +177,9 @@ end}
 }
 ~~~
 
-`kind` бывает `number`, `damage` или `heal`. `number` поддерживает также буквальное целое через `value` вместо `data`. Для `damage` и `heal` указывайте ключ данных эффекта. Пример: [описание боевой стойки](src/main/datapack/data/tobattle_catalog/tobattle/cards/absorb_draw.json).
+Use `kind: "number"` for a plain number. It accepts either a `data` key or a literal integer in `value`. The `damage` and `heal` kinds use `data` and let the game account for applicable modifiers. See the [Battle Stance definition](src/main/datapack/data/tobattle_catalog/tobattle/cards/absorb_draw.json).
 
-Для подсветки слова в описании добавьте объект в `appearance.keywords` внутри `tobattle:appearance`. Перевод `title` должен совпадать с формой слова в описании. Чтобы добавить глоссарий для набора, положите массив таких объектов в `visuals/keywords.json`:
+Add a keyword to `data["tobattle:appearance"].keywords` for one card, or put an array of keyword definitions in `visuals/keywords.json` for a shared glossary:
 
 ~~~json
 [
@@ -213,13 +193,32 @@ end}
 ]
 ~~~
 
-Метка с `symbol` отображается при наличии `tag`, либо по положительной характеристике в `field`: `armor`, `attack`, `health`, `durability` или `target_priority`. Без символа запись можно использовать для подсказки в тексте. Для собственного значка на каталожной карте можно использовать `preview: true` в её ключевом слове или `data["tobattle:preview_markers"]` со списком тегов общего глоссария. Глоссарии загружаются вместе, поэтому добавляйте только нужные определения. Сначала задайте правила эффекта, затем его подсказку.
+Add the corresponding tag to a card to display its symbol. You can also use `field` to make a symbol appear when `armor`, `attack`, `health`, `durability`, or `target_priority` is positive. `color` is an RGB integer. To highlight a keyword in the description, use the translated title exactly as it occurs in that description. You can omit `symbol` for a text-only tooltip. For a catalog preview, set `preview: true` on a card keyword or list glossary tags in `data["tobattle:preview_markers"]`.
 
-## Дополнительное оформление бустеров
+Keywords describe mechanics. Use a gameplay tag or a Lua effect to implement the rule itself.
 
-Обёртка берёт основные цвета из `style.background` и `style.accent`. В `style.layout` можно переопределить расположение элементов, указав все пять полей: `logo_angle`, `edition_angle`, `logo_y`, `edition_y`, `art_y`. Пример значений по умолчанию: `-2`, `1`, `81`, `119`, `250`. Описание на обороте и локализованное имя берутся из `description` и `name`.
+## Decks
 
-Для одного общего маскота пакета добавьте `data/<namespace>/tobattle/edition.json`:
+A [deck definition](examples/first-datapack/data/tobattle_example/tobattle/decks/forest_patrol.json) uses `schema: 2` and a `cards` array. Repeat an ID for each copy. An ID can refer to a card in another active datapack.
+
+A playable collection deck contains 20–100 collectible cards, including exactly one starting hero. You can include up to four copies of a non-legendary card and one copy of each legendary. The starting hero counts toward the total and starts on the board. For a deck intended for automatic mob assignment, set the optional `value` to an integer from 1 to 100.
+
+## Boosters
+
+Booster files use `schema: 1`, a localized `name` object, `cost`, and `style`. The optional `description` object supplies up to 240 characters per locale for the back of the wrapper. Choose one way to fill the booster:
+
+| Type | Contents |
+| --- | --- |
+| [Random pack](examples/first-datapack/data/tobattle_example/tobattle/boosters/forest_pack.json) | Set `cards` to the pack size. The pool is made up of eligible collectible cards from the same **datapack**. A pack can draw the same card more than once. |
+| [Sealed deck](examples/first-datapack/data/tobattle_example/tobattle/boosters/forest_deck.json) | Set `deck` to a deck ID. The pack contains the defined deck, including its hero. |
+
+A random pack can reserve slots with `guarantees`, for example `[{"rarity": "rare", "count": 1}]`. Each reserved slot draws from that rarity or higher. From lowest to highest: `common`, `rare`, `mythic`, `legendary`. The guarantees must fit within the pack size, and every guarantee needs an eligible card in the pool. Use `holographic_chance` for the probability from 0 to 1. The example's random pack draws three Forest Guards because the example declares only one eligible card.
+
+### Wrappers and edition art
+
+Set `style.background` and `style.accent` to colors in `#RRGGBB` format. `style.pattern` is the pattern seed. To change the layout, supply all five `style.layout` fields: `logo_angle`, `edition_angle`, `logo_y`, `edition_y`, `art_y`. The defaults are `-2`, `1`, `81`, `119`, and `250`, respectively.
+
+Add one `data/<namespace>/tobattle/edition.json` per datapack to share a mascot and edition title across the pack's boosters:
 
 ~~~json
 {
@@ -233,25 +232,27 @@ end}
 }
 ~~~
 
-Маскот может использовать `entity`, `item` или `texture`. Для `texture` укажите полный путь ресурса, например `tobattle_example:textures/booster/wolf.png` из клиентского ресурс-пака. Доступные позы: `portrait`, `head`, `head_angry`, `floating_head`. Для `floating_head` нужны сущность корпуса и `secondary` с ID сущности головы. Ракурс головы выбирает `secondary_pose`, положение композиции — `composition`. Для PNG с позой `head` используется раскладка скина Minecraft. Эффекты маскота: `none`, `split_sepia_holo`, `split_holo`. [Поля и ограничения обёртки](src/main/java/com/ktkps/tobattle/booster/BoosterDefinition.java)
+The mascot type can be `entity`, `item`, or `texture`. For `texture`, give the full resource path, such as `tobattle_example:textures/booster/wolf.png` from the client resource pack. Available poses are `portrait`, `head`, `head_angry`, and `floating_head`. A texture in the `head` pose uses the Minecraft skin layout. For a floating head, use an entity as the body, set `secondary` to the head entity ID, and choose the head pose with `secondary_pose`. The print effect can be `none`, `split_sepia_holo`, or `split_holo`.
 
-В `composition` можно задавать `head_x`, `head_y`, `head_z` для положения головы, `head_pitch`, `head_yaw`, `head_roll` для поворота, `view_yaw` и `view_pitch` для ракурса, `scale` и `body_center_y` для масштаба и центра корпуса. Для рук доступны `left_arm_pitch`, `right_arm_pitch`, `left_arm_roll`, `right_arm_roll`, для ног — `left_leg_pitch` и `right_leg_pitch`. Указывайте только те значения, которые нужно изменить.
+The optional `mascot.composition` object lets you adjust the floating-head setup. Use `head_x`, `head_y`, `head_z`, `head_pitch`, `head_yaw`, and `head_roll` for the head. Use `view_yaw`, `view_pitch`, `scale`, and `body_center_y` for framing. Limbs have `left_arm_pitch`, `right_arm_pitch`, `left_arm_roll`, `right_arm_roll`, `left_leg_pitch`, and `right_leg_pitch`. Omitted fields keep their defaults. See [BoosterDefinition](src/main/java/com/ktkps/tobattle/booster/BoosterDefinition.java) for accepted ranges.
 
-Создание определения бустера делает его доступным во вкладке ToBattle. Чтобы назначить его обычным носителям или боссам, задайте ID в серверной настройке `worldBooster` или `bossBooster`. Подробности о [выдаче мировых бустеров](docs/world-booster-rewards.md).
+Boosters show up in the ToBattle Creative tab. To give a custom pack to roaming mobs or bosses, set the server's `worldBooster` or `bossBooster` option to its ID. See [how world booster rewards work](docs/world-booster-rewards.md).
 
-## Команды и проверка
+## Validate and test
 
-| Команда | Что проверяет или открывает |
+ToBattle commands below require operator level 2.
+
+| Command | Use |
 | --- | --- |
-| `/datapack list` и `/reload` | Активен ли пакет, загружаются ли текущие файлы. |
-| `/tobattle validate` | Связи между определениями карт, Lua, переводами, колодами, бустерами и сценариями. |
-| `/tobattle admincollection [mob]` | Каталог, просмотр карты и колоды мобов. Пример: `/tobattle admincollection minecraft:zombie`. |
-| `/tobattle grantcard <player> <card> [count] [finish]` | Выдаёт тестовые копии. Например, `/tobattle grantcard @s tobattle_example:forest_guard 1`. Допустимые отделки предлагает автодополнение. |
-| `/tobattle test bots <games> [seed]` | Прогон партий с колодами активных датапаков, например `/tobattle test bots 10 42`. |
-| `/tobattle test scenarios` | Запускает сценарии из `tests/*.json`. |
-| `/tobattle test status` и `/tobattle test stop` | Показывают состояние и останавливают запущенную проверку. |
+| `/datapack list` | Check whether Minecraft loaded the pack. |
+| `/reload` and `/tobattle validate` | Reload and check definitions, Lua, translations, deck references, boosters, and scenarios. If loading fails, look for the resource ID and error in `logs/latest.log`. |
+| `/tobattle admincollection [mob]` | Inspect cards and mob decks. For instance, use `/tobattle admincollection minecraft:zombie`. |
+| `/tobattle grantcard <player> <card> [count] [finish]` | Give yourself a test copy with `/tobattle grantcard @s tobattle_example:forest_guard 1`. Use tab completion for finishes. |
+| `/tobattle test bots <games> [seed]` | Run matches using loaded decks. Try `/tobattle test bots 10 42`. |
+| `/tobattle test scenarios` | Run tests declared under `tests/`. |
+| `/tobattle test status` and `/tobattle test stop` | Read progress or stop the current run. |
 
-Для команд ToBattle нужны права оператора второго уровня. Для проверки добавьте `tests/forest_setup.json`:
+For a repeatable check, save this as `tests/forest_setup.json` under your pack's `tobattle/` directory:
 
 ~~~json
 {
@@ -265,10 +266,10 @@ end}
 }
 ~~~
 
-После сохранения и перезагрузки сценарий проверит размещение стартового героя. `actor` — 0 или 1. Доступны `play`, `sacrifice`, `choose`, `end_turn`, `assert`. Для розыгрыша или жертвы нужен `card` в руке. Для выбора укажите индексы в `selected`. Для проверки используйте `health` героя или `count` для конкретных `card` и `zone`. Отчёты хранятся в `logs/tobattle-tests/`. [Справочник по прогону проверок](testing/README.md)
+This checks that the first player's starting hero reaches the board. Use `actor: 0` or `actor: 1` for the two participants. Steps support `play`, `sacrifice`, `choose`, `end_turn`, and `assert`. A play or sacrifice names a `card` currently in hand. A choice uses option indices in `selected`. An assertion checks hero `health` or the `count` of a specific `card` in a `zone`. Reports are written to `logs/tobattle-tests/`. See the [verification guide](testing/README.md) for more about the test runner.
 
-Перед распространением откройте обе упаковки в тестовом мире, разыграйте каждую карту с Lua-эффектом, проверьте длинные переводы в просмотре карты и осмотрите портреты с экипировкой на клиенте. Затем упакуйте `pack.mcmeta` и `data/` в корень ZIP.
+Before sharing your pack, open both booster types in a test world and play the cards that use Lua. Inspect long translations and equipped portraits in the client. Ship the pack with `pack.mcmeta` at the root and tell players which version of ToBattle and which additional packs or mods they need.
 
-## Лицензия примеров
+## License
 
-[Встроенный датапак ToBattle](src/main/datapack/LICENSE.txt) и [готовый пример](examples/first-datapack/LICENSE.txt) распространяются под MIT. Их можно копировать, менять и публиковать с сохранением уведомления об авторских правах и текста лицензии. Оригинальный Java-код и ресурсы мода остаются под All Rights Reserved.
+The [standard datapack](src/main/datapack/LICENSE.txt) and the [example pack](examples/first-datapack/LICENSE.txt) are MIT-licensed. Keep the copyright notice and license text when you copy or share them. ToBattle's original Java code and mod assets are All Rights Reserved.
