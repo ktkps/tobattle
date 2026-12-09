@@ -30,6 +30,14 @@ first-datapack/
 
 In `pack.mcmeta`, set `pack.pack_format` to `48`. A file's namespace and path determine its ID. For instance, `data/tobattle_example/tobattle/cards/forest_guard.json` registers `tobattle_example:forest_guard`. Keep IDs stable once you publish a pack. Existing card items and decks refer to them.
 
+## Standard pack updates and backups
+
+ToBattle installs the standard pack as `tobattle_addons/tobattle-standard.zip` in the game or server directory. On startup it compares the integer `tobattle.version` in the installed ZIP's `pack.mcmeta` with the version bundled in the mod. A newer bundled version replaces the installed one. An installed version equal to or newer than the bundled version stays in place. This version check applies to the standard pack only. Your separate world datapacks follow Minecraft's usual loading rules.
+
+Before replacing the standard pack, ToBattle saves the previous ZIP, including any local edits, in `tobattle_addons/backups/` as `tobattle-standard-v<version>-<id>.zip.disabled`. Backups stay inactive and later upgrades keep earlier copies.
+
+To restore one as the standard pack, stop the game or server, keep a copy of the current ZIP, and copy the chosen backup to `tobattle_addons/tobattle-standard.zip`. If its version is older than the one bundled in your mod, the installer will upgrade it again. Find the bundled version in the root `pack.mcmeta` of `tobattle/standard-datapack.zip` inside the mod JAR. Set `tobattle.version` in the restored ZIP to at least that value, then restart and run `/tobattle validate`. Leave `pack.pack_format` set for your Minecraft version. A version edit does not make old card schemas or Lua compatible with a newer mod. For ongoing changes, use a separate datapack so your edits have their own files and version history.
+
 ## Define a card
 
 Start with [forest_guard.json](examples/first-datapack/data/tobattle_example/tobattle/cards/forest_guard.json). Cards use `schema: 4` and Lua author API `4`. The Forest Guard costs 2 energy, has 1 attack and 3 health, and gives your hero armor when played. For a different card type, start with a working definition from the [standard card catalog](src/main/datapack/data/tobattle_catalog/tobattle/cards/).

@@ -52,12 +52,16 @@ public final class StandardDatapack {
         });
     }
 
-    private static synchronized Path install() throws IOException {
+    private static Path install() throws IOException {
         byte[] template;
         try (InputStream input = ToBattleMod.class.getResourceAsStream(TEMPLATE)) {
             if (input == null) throw new IOException("Missing bundled datapack " + TEMPLATE);
             template = input.readAllBytes();
         }
+        return install(FMLPaths.GAMEDIR.get().resolve("tobattle_addons"), template);
+    }
+
+    static synchronized Path install(Path directory, byte[] template) throws IOException {
         int required;
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(template))) {
             required = -1;
@@ -66,7 +70,6 @@ public final class StandardDatapack {
             }
             if (required < 0) throw new IOException("Bundled datapack has no pack.mcmeta");
         }
-        Path directory = FMLPaths.GAMEDIR.get().resolve("tobattle_addons");
         Files.createDirectories(directory);
         Path target = directory.resolve("tobattle-standard.zip");
         boolean exists = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
@@ -76,15 +79,28 @@ public final class StandardDatapack {
             LOGGER.info("Keeping ToBattle datapack version {} (shipped {}): {}", current, required, target);
             return target;
         }
-        // Stage and validate the complete archive before replacing the old file in one atomic move.
+        // Keep the active archive in place until both the new ZIP and the backup are ready.
         Path staged = Files.createTempFile(directory, ".tobattle-standard-", ".tmp");
         try {
             Files.write(staged, template);
             if (version(staged) != required) throw new IOException("Staged datapack version mismatch");
+            if (exists) archive(target, directory.resolve("backups"), current);
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(staged); }
         LOGGER.info("Installed ToBattle datapack version {} (previous {}): {}", required, current, target);
         return target;
+    }
+
+    private static void archive(Path target, Path directory, int version) throws IOException {
+        Files.createDirectories(directory);
+        Path staged = Files.createTempFile(directory, "tobattle-standard-v" + version + "-", ".tmp");
+        String name = staged.getFileName().toString();
+        Path backup = staged.resolveSibling(name.substring(0, name.length() - 4) + ".zip.disabled");
+        try {
+            Files.copy(target, staged, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(staged, backup, StandardCopyOption.ATOMIC_MOVE);
+        } finally { Files.deleteIfExists(staged); }
+        LOGGER.info("Saved inactive backup of ToBattle datapack version {}: {}", version, backup);
     }
 
     private static int version(Path archive) throws IOException {

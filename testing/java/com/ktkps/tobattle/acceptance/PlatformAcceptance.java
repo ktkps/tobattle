@@ -12,6 +12,7 @@ public final class PlatformAcceptance {
         Path project = Path.of(args[0]); var checks = new Checks();
         var resources = new PackResources(project.resolve("testing/fixtures"));
         var content = MinecraftBattleContent.load(resources);
+        StandardDatapackAcceptance.run(checks);
         checks.run("inventory cards: face-on miniature transforms",()->{
             for(String item:new String[]{"card","deck"}){
                 var model=com.google.gson.JsonParser.parseString(Files.readString(project.resolve("src/main/resources/assets/tobattle/models/item/"+item+".json"))).getAsJsonObject();
